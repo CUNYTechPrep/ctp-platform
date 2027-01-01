@@ -106,7 +106,7 @@ export const NoSprintLeft: Story = { args: { page: null } };
 export const NoSprintLeftOnThisTeam: Story = {
   args: { page: null, here: "owls", teams: [{ id: "owls", name: "Night Owls" }, { id: "larks", name: "Larks" }] },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Night Owls has no sprint left to plan.")).toBeVisible();
+    await expect(canvas.getByText("Night Owls has no sprint to plan right now. A team plans each one in the class where it starts.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Night Owls" })).toHaveAttribute("aria-current", "page");
     await expect(canvas.getByRole("link", { name: "Larks" })).toHaveAttribute("href", "/me/team/brainstorm?team=larks");
   },
@@ -166,7 +166,7 @@ export const Moves: Story = {
 };
 
 const someday = { ...facts, issues: [...facts.issues, ...["Offline map", "Open a place in Maps", "Say how loud it is", "Show the way there", "Save a place for later", "Places with outlets", "Spanish", "Opening hours in summer"].map((title, index) => issue(30 + index, title, { week: null, due: null, assigneeIds: [], size: null }))] };
-/** What's for a later sprint: open issues without a week, and new cards. A long one is short at first. */
+/** What's for later: open issues without a week, and new cards. A long one is short at first. */
 export const Backlog: Story = {
   args: { page: pageOf(planned, {}, someday) },
   beforeEach: () => {

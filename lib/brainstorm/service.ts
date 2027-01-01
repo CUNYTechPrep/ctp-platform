@@ -6,6 +6,7 @@ import { addTokens, type AskRouter, type Tokens } from "../ai/classroom-router";
 import type { Db, Tx } from "../auth/store";
 import { notDroppedFrom } from "../cohorts/dropped";
 import { isFlagEnabled } from "../experiments/flags";
+import { repoOf } from "../github/store";
 import { takeTry } from "../homework/ai-tries";
 import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../homework/help-note";
 import { lockFellow } from "../homework/hints";
@@ -22,12 +23,19 @@ import { askBoard, askTrouble, plannedOn } from "./ask";
 import { withBacklog } from "./backlog";
 import { digest, emptyBoard, readBoard, suggest, takeStep, viewOf, type Board, type Refused, type Step } from "./board";
 import { loadFacts, type KnownFacts } from "./facts";
+import type { NewIssuePage } from "./new-issue";
 import { readItems } from "./outgoing";
+import { pickOf, toStep, type PickPage, type PickStep } from "./pick";
 import { ASKS_A_DAY, CHECKS_A_DAY, KEPT_FOR_ASKING, PAUSE, type AskedBoard, type BoardAnswer, type BoardPage } from "./shapes";
 
-const TEAM = { id: true, name: true, project: true, northStar: true, track: true, cohortId: true, semesterId: true, sectionId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true } } } as const;
+const TEAM = { id: true, name: true, project: true, northStar: true, track: true, cohortId: true, semesterId: true, sectionId: true, repoUrl: true, repoLabels: true, brainstorms: true, semester: { select: { startsOn: true } } } as const;
 /** The teams someone is on whose staff turned it on. A partner's team never has it, also when it has a partner since then. */
 export const brainstormsOnTeam = (userId: string, now: Date) => ({ ...plansOnTeam(userId, now), brainstorms: true, partners: { none: {} } });
+/** The teams someone is on that can pick their work on the plan of a sprint. A partner's team never can: nothing is written to a partner's repo. */
+export const picksOnTeam = (userId: string, now: Date) => ({ ...plansOnTeam(userId, now), partners: { none: {} } });
+/** A board is opened in Brainstorm, or by the plan of its sprint, which shows and changes much less of it. One new issue goes to GitHub without a board. */
+export type Way = "BOARD" | "PICK" | "ISSUE";
+const ON = { BOARD: brainstormsOnTeam, PICK: picksOnTeam, ISSUE: picksOnTeam } as const;
 const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: TEAM });
 export type Team = Awaited<ReturnType<typeof teamsFor>>[number];
 
@@ -42,41 +50,55 @@ const asksToday = (db: Db | Tx, teamId: string, now: Date, forHelp = false) => d
 /** Whether someone can open it, for the buttons that lead there. */
 export const canBrainstorm = async (db: Db, { userId, roles }: { userId: string; roles: readonly Role[] }, now: Date) => (await db.team.count({ where: brainstormsOnTeam(userId, now) })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
 
-export type About = { team: Team; userId: string; sprint: number; sprints: number[]; endsAt: Date; facts: KnownFacts; /** Asks again what GitHub says, for example once nobody else can change the board. */ look: (db: Db | Tx) => Promise<KnownFacts>; shares: string[]; members: { id: string; userId: string; name: string }[] };
-/** What a board is about: the sprint they asked for, or the first one that can still be planned. Null when there's none left. */
-async function loadAbout(db: Db, team: Team, userId: string, asked: number | null, now: Date): Promise<About | null> {
-  const set = TEAM_BADGES[team.track];
-  if (!set) return null;
-  const [all, closed, classes, rows, shared] = await Promise.all([
-    sprintsNow(db, team, now),
-    db.teamSprint.findMany({ where: { teamId: team.id, closedAt: { not: null } }, select: { sprint: true } }),
-    classesOf(db, team, team.sectionId),
+/** Who's on a team, and the other teams of its app. Those are looked up each time, so it stops when the sharing does. */
+async function around(db: Db, team: Team) {
+  const [rows, shared] = await Promise.all([
     db.teamMember.findMany({ where: { teamId: team.id, leftAt: null, user: { AND: [{ status: "ACTIVE" as const }, notDroppedFrom(team.cohortId)] } }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } }),
     sharedWith(db, [team.id]),
   ]);
-  const open = all.filter(({ sprint, is, lastClass }) => is !== "over" && lastClass !== null && !closed.some((one) => one.sprint === sprint));
+  const ids = shared.get(team.id)?.app?.others.map(({ id }) => id) ?? [];
+  return { members: rows.map(({ id, userId: who, user }) => ({ id, userId: who, name: user.name.trim() || NO_NAME })), others: ids.length === 0 ? [] : await teamsFor(db, { id: { in: ids } }) };
+}
+
+export type About = { team: Team; way: Way; userId: string; sprint: number; /** The ones open to plan. */ sprints: number[]; /** The ones that nobody plans yet. */ later: number[]; endsAt: Date; facts: KnownFacts; /** Asks again what GitHub says, for example once nobody else can change the board. */ look: (db: Db | Tx) => Promise<KnownFacts>; shares: string[]; members: { id: string; userId: string; name: string }[] };
+/** What a board is about: the sprint they asked for, or the first one that can be planned now. Null when there's none. A sprint opens in the class where it starts (sprintsNow). */
+async function loadAbout(db: Db, team: Team, userId: string, asked: number | null, now: Date, way: Way = "BOARD"): Promise<About | null> {
+  const set = TEAM_BADGES[team.track];
+  if (!set) return null;
+  const [all, closed, classes, { members, others }] = await Promise.all([
+    sprintsNow(db, team, now),
+    db.teamSprint.findMany({ where: { teamId: team.id, closedAt: { not: null } }, select: { sprint: true } }),
+    classesOf(db, team, team.sectionId),
+    around(db, team),
+  ]);
+  const open = all.filter(({ sprint, plans, lastClass }) => plans && lastClass !== null && !closed.some((one) => one.sprint === sprint));
   const one = open.find(({ sprint }) => sprint === asked) ?? (asked === null ? open[0] : undefined);
   if (!one) return null;
   const weeks = one.weeks.flatMap((week) => { const due = classes.find((each) => each.week === week)?.startsAt; return due ? [{ week, due }] : []; });
-  // The teams of the same app are looked up each time, so it stops when the sharing does.
-  const ids = shared.get(team.id)?.app?.others.map(({ id }) => id) ?? [];
-  const others = ids.length === 0 ? [] : await teamsFor(db, { id: { in: ids } });
-  const members = rows.map(({ id, userId: who, user }) => ({ id, userId: who, name: user.name.trim() || NO_NAME }));
   const look = (at: Db | Tx) => loadFacts(at as Db, team, others, set.sprints, weeks, members, now);
-  return { team, userId, sprint: one.sprint, sprints: open.map(({ sprint }) => sprint), endsAt: one.lastClass!, facts: await look(db), look, shares: others.map(({ name }) => name), members };
+  return { team, way, userId, sprint: one.sprint, sprints: open.map(({ sprint }) => sprint), later: all.flatMap(({ sprint, is, plans }) => (is === "ahead" && !plans ? [sprint] : [])), endsAt: one.lastClass!, facts: await look(db), look, shares: others.map(({ name }) => name), members };
+}
+
+/** The same for one new issue. It's in the Backlog, so it has no sprint. */
+async function aboutIssue(db: Db, team: Team, userId: string, now: Date): Promise<About | null> {
+  const set = TEAM_BADGES[team.track];
+  if (!set) return null;
+  const { members, others } = await around(db, team);
+  const look = (at: Db | Tx) => loadFacts(at as Db, team, others, set.sprints, [], members, now);
+  return { team, way: "ISSUE", userId, sprint: 0, sprints: [], later: [], endsAt: now, facts: await look(db), look, shares: others.map(({ name }) => name), members };
 }
 
 const ROW = { sprint: true, board: true, version: true, reviewed: true, updatedAt: true } as const;
 type Row = { sprint: number; board: unknown; version: number; reviewed: number; updatedAt: Date };
 const rowOf = (db: Db | Tx, teamId: string, sprint: number): Promise<Row | null> => db.sprintBoard.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: ROW });
 
-type Sprint = Pick<About, "sprint" | "sprints">;
+type Sprint = Pick<About, "sprint" | "sprints" | "later">;
 /** `row` is null before the first change. `board` has the team's whole Backlog, also what's still kept with other sprints. */
 type Shown = { row: Row | null; board: Board; gave: { row: Row; board: Board }[]; versions: string };
-function shownOf(rows: readonly Row[], { sprint, sprints }: Sprint): Shown {
+function shownOf(rows: readonly Row[], { sprint, sprints, later }: Sprint): Shown {
   const row = rows.find((one) => one.sprint === sprint) ?? null;
   const others = rows.filter((one) => one !== row);
-  const { board, gave } = withBacklog(row ? readBoard(row.board) : emptyBoard(sprint), others.map((one) => ({ sprint: one.sprint, board: readBoard(one.board), over: !sprints.includes(one.sprint) })));
+  const { board, gave } = withBacklog(row ? readBoard(row.board) : emptyBoard(sprint), others.map((one) => ({ sprint: one.sprint, board: readBoard(one.board), is: later.includes(one.sprint) ? ("later" as const) : sprints.includes(one.sprint) ? ("open" as const) : ("over" as const) })));
   return { row, board, gave: gave.map((one) => ({ row: others.find((other) => other.sprint === one.sprint)!, board: one.board })), versions: rows.map((one) => `${one.sprint}-${one.version}`).join("_") };
 }
 const rowsOf = (db: Db | Tx, teamId: string): Promise<Row[]> => db.sprintBoard.findMany({ where: { teamId }, orderBy: { sprint: "asc" }, select: ROW });
@@ -134,10 +156,14 @@ const othersOf = ({ issues, team }: KnownFacts, cards: readonly { key: string }[
 /** One of their teams, while they're on it and it has Brainstorm. */
 export const mine = async (db: Db, userId: string, teamId: string, now: Date) => (await teamsFor(db, { AND: [{ id: teamId }, brainstormsOnTeam(userId, now)] }))[0];
 
-/** What the board of one of their teams is about. Null for someone else, and for a sprint that's over. */
-export async function openBoard(db: Db, userId: string, { teamId, sprint }: { teamId: string; sprint: number }, now: Date): Promise<About | null> {
-  const team = await mine(db, userId, teamId, now);
-  return team ? loadAbout(db, team, userId, sprint, now) : null;
+/** One of their teams, while they're on it and it can do this. */
+export const mineFor = async (db: Db, userId: string, teamId: string, now: Date, way: Way) => (await teamsFor(db, { AND: [{ id: teamId }, ON[way](userId, now)] }))[0];
+
+/** What the board of one of their teams is about. Null for someone else, and for a sprint that's over. A new issue has neither a board nor a sprint. */
+export async function openBoard(db: Db, userId: string, { teamId, sprint }: { teamId: string; sprint: number }, now: Date, way: Way = "BOARD"): Promise<About | null> {
+  const team = await mineFor(db, userId, teamId, now, way);
+  if (!team) return null;
+  return way === "ISSUE" ? aboutIssue(db, team, userId, now) : loadAbout(db, team, userId, sprint, now, way);
 }
 /** The teams of someone that have it, and the board of the one they asked for, or of the first. */
 export async function loadBrainstorm(db: Db, userId: string, asked: { team: string | null; sprint: number | null }, hasAi: boolean, now: Date): Promise<{ teams: { id: string; name: string }[]; /** The team that's open. */ here: string | null; page: BoardPage | null }> {
@@ -160,15 +186,15 @@ export async function lookAtBoard(db: Db, userId: string, asked: { teamId: strin
 }
 
 /** Changes a board while nobody else can. Null when they left the team meanwhile, or it was turned off. `change` gets what GitHub says by then, because a card can have become an issue while this waited. */
-async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, sprint, sprints, endsAt, look }: About, now: Date, change: (board: Board, facts: KnownFacts) => T | Refused, /** The version that the AI looked at. */ looked: number | null = null): Promise<T | Refused | null> {
+async function changeBoard<T extends { board: Board }>(db: Db, { team, way, userId, sprint, sprints, later, endsAt, look }: About, now: Date, change: (board: Board, facts: KnownFacts) => T | Refused, /** The version that the AI looked at. */ looked: number | null = null): Promise<T | Refused | null> {
   return db.$transaction(async (tx) => {
     await lockFellow(tx, userId);
     await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${team.id} FOR NO KEY UPDATE`;
-    if ((await tx.team.count({ where: { AND: [{ id: team.id }, brainstormsOnTeam(userId, now)] } })) === 0) return null;
+    if ((await tx.team.count({ where: { AND: [{ id: team.id }, ON[way](userId, now)] } })) === 0) return null;
     const where = { teamId_sprint: { teamId: team.id, sprint } };
     if ((await tx.teamSprint.count({ where: { teamId: team.id, sprint, closedAt: { not: null } } })) > 0) return null;
     const row = await tx.sprintBoard.upsert({ where, create: { teamId: team.id, sprint, board: emptyBoard(sprint), endsAt, updatedAt: now }, update: { endsAt }, select: ROW });
-    const { board, gave } = shownOf(await rowsOf(tx, team.id), { sprint, sprints });
+    const { board, gave } = shownOf(await rowsOf(tx, team.id), { sprint, sprints, later });
     const result = change(board, await look(tx));
     if (!("board" in result)) return result;
     // The Backlog is here now, so it isn't kept with the other sprints anymore. That's no news for the AI there.
@@ -189,6 +215,48 @@ export async function takeBacklog(db: Db, about: About, now: Date): Promise<{ bo
   if ((await showBoard(db, about)).gave.length > 0) await changeBoard(db, about, now, (board) => ({ board }));
   const row = await rowOf(db, about.team.id, about.sprint);
   return row && { board: readBoard(row.board), version: row.version };
+}
+
+/** The work of a sprint, for the plan of someone on the team. Null where it can't be picked here: no app on the repo, a private one, or a sprint that isn't open to plan. */
+export async function loadPick(db: Db, userId: string, asked: { teamId: string; sprint: number }, now: Date): Promise<PickPage | null> {
+  const about = await openBoard(db, userId, asked, now, "PICK");
+  return about && toPick(db, about, now);
+}
+/** Its repo has the app, and we know that it's public. */
+const isPublic = async (db: Db, repoUrl: string | null) => repoUrl !== null && (await db.gitHubRepo.findUnique({ where: { fullName: repoOf(repoUrl) }, select: { private: true } }))?.private === false;
+async function toPick(db: Db, about: About, now: Date): Promise<PickPage | null> {
+  const { team, sprint, facts, members } = about;
+  if (!team.repoUrl || !facts.hasIssues || !(await isPublic(db, team.repoUrl))) return null;
+  const { board } = await showBoard(db, about);
+  const picks = pickOf(board, facts);
+  return { teamId: team.id, sprint, weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })), members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === about.userId })), ...picks, // Without Brainstorm they can't open what else is there.
+    waits: team.brainstorms ? picks.waits : 0, publishing: await publishingOf(db, team.id, now) };
+}
+
+/** Whether someone can add an issue to the Backlog of their team here, for the button that leads there. Anywhere else that button opens GitHub's own form. */
+export async function canAddIssue(db: Db, { userId, roles }: { userId: string; roles: readonly Role[] }, teamId: string, now: Date): Promise<boolean> {
+  const team = await mineFor(db, userId, teamId, now, "ISSUE");
+  return team !== undefined && (await isPublic(db, team.repoUrl)) && isFlagEnabled(db, "pick_work", { personId: userId, roles });
+}
+/** The form for one. Null where it can't be added here. */
+export async function loadNewIssue(db: Db, userId: string, teamId: string, now: Date): Promise<NewIssuePage | null> {
+  const about = await openBoard(db, userId, { teamId, sprint: 0 }, now, "ISSUE");
+  if (!about?.facts.hasIssues || !(await isPublic(db, about.team.repoUrl))) return null;
+  return { teamId, team: about.team.name, form: `https://github.com/${repoOf(about.team.repoUrl!)}/issues/new`, others: othersOf(about.facts, []) };
+}
+
+/** One change to the work on the plan. The steps are only about when, who and how big, for an issue that's on GitHub (pick.ts). */
+export async function stepOnPick(db: Db, who: string, { teamId, sprint, step }: PickStep, now: Date): Promise<{ is: "pick"; page: PickPage } | Refused | null> {
+  const about = await openBoard(db, who, { teamId, sprint }, now, "PICK");
+  if (!about || !(await toPick(db, about, now))) return null;
+  let { facts } = about;
+  const result = await changeBoard(db, about, now, (board, by) => {
+    facts = by;
+    return takeStep(board, toStep(step, by), by);
+  });
+  if (!result || !("board" in result)) return result;
+  const page = await toPick(db, { ...about, facts }, now);
+  return page && { is: "pick", page };
 }
 
 /** Every word that a step would put on the board. */

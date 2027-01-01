@@ -135,7 +135,7 @@ it("gives a team without a project its homework badges, and no roles", async () 
   await turnIn("Bo", 1);
   const [team] = (await board()).teams.filter(({ id }) => id === owls);
   expect(team).toMatchObject({ noProject: true, badges: [{ badge: "HOMEWORK", week: 1 }] });
-  expect(await mine("Ana")).toMatchObject({ noProject: true, milestone: null });
+  expect(await mine("Ana")).toMatchObject({ noProject: true, onGitHub: false, milestone: null });
   expect(await loadTeamRoles(db, ids.Ana!, now)).toEqual([]);
   expect(await pickRole(db, { actorId: ids.Ana!, teamId: owls!, sprint: 1, role: "TPM", member: null, seen: null }, now)).toMatchObject({ ok: false, status: 404 });
 });
@@ -327,6 +327,7 @@ it("counts for the class only teams that planned something for a week whose clas
     expect((await board(1, day("2093-03-22"))).together).toEqual([{ kind: "MILESTONE", done: 1, of: 1 }]);
     // Its class started and the feature is open.
     expect((await board(1, day("2093-03-30"))).together).toEqual([]);
+    expect(await mine("Ana")).toMatchObject({ onGitHub: true });
   } finally {
     await db.gitHubRepo.delete({ where: { id: repoId } });
   }

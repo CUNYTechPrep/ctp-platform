@@ -110,7 +110,7 @@ export function isMade(write: IssueWrite, issue: IssueNow): boolean {
 
 export type OnGitHub = { issues: ReadonlyMap<number, IssueNow | null>; labels: readonly string[]; milestones: readonly { number: number; week: number }[] };
 export type LeftOut = { title: string; why: string };
-type Team = { /** Its labels in a repo that teams share. */ own: readonly string[]; others: readonly string[]; repoId: string; /** The labels of this repo come from a file, so Publish makes none there. */ fixedLabels: boolean };
+type Team = { /** Its labels in a repo that teams share. */ own: readonly string[]; others: readonly string[]; repoId: string; /** The labels of this repo come from a file, so Publish makes none there. */ fixedLabels: boolean; /** It's for the plan of a sprint, so an issue from an earlier one gets no label that says so. */ picks?: boolean; /** It's for one new issue, which is on no board. */ alone?: boolean };
 
 const WAITING = { is: "waiting" } as const;
 const repoOf = (key: string) => key.slice(0, key.lastIndexOf("#"));
@@ -144,12 +144,13 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
     const at = spotOf(draft.place);
     need(names, at?.week);
     const mark = newMark();
-    cards.push({ is: "new", card: `d${draft.id}`, title: draft.title, body: [draft.done && `## Done when\n\n${draft.done}`, `From the team's board on CTP's platform (${mark})`].filter(Boolean).join("\n\n"), mark, labels: names, week: at?.week ?? null, who: personOf(at?.member ?? null), result: WAITING });
+    cards.push({ is: "new", card: `d${draft.id}`, title: draft.title, body: [draft.done && `## Done when\n\n${draft.done}`, `${team.alone ? "Added" : "From the team's board"} on CTP's platform (${mark})`].filter(Boolean).join("\n\n"), mark, labels: names, week: at?.week ?? null, who: personOf(at?.member ?? null), result: WAITING });
   }
   for (const [key, change] of Object.entries(board.changes)) {
     const issue = facts.issues.find((one) => one.key === key)!;
     const now = gitHub.issues.get(issue.number) ?? null;
-    const set = setOf(change, issue, facts, sprint, now, gitHub.milestones);
+    const { carried, ...rest } = setOf(change, issue, facts, sprint, now, gitHub.milestones);
+    const set: ChangeItem["set"] = team.picks || carried === undefined ? rest : { ...rest, carried };
     if (Object.keys(set).length === 0) {
       if (change.add) left.push({ title: issue.title, why: "GitHub has the words you added already. Undo the changes on the card." });
       continue;

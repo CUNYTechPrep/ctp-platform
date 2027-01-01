@@ -38,6 +38,6 @@ it("is late from the class it's due by, unless it's done", () => {
 it("says in one sentence how a team is doing", () => {
   const team = { id: "a", name: "Owls", is: "shown" as const, unplaced: 0, features: [feature(1, day(1), day(8), "done"), feature(2, day(1), day(8), "late")] };
   expect(teamWords(team)).toBe("1 of 2 features done, 1 late.");
-  expect(teamWords({ ...team, features: [], unplaced: 2 })).toBe("Nothing planned with a week yet. 2 more without a week.");
+  expect(teamWords({ ...team, features: [], unplaced: 2 })).toBe("Nothing planned with a week yet. 2 more in the Backlog.");
   expect(teamWords({ ...team, is: "private" })).toMatch(/private/);
 });

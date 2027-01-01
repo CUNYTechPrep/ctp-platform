@@ -37,7 +37,7 @@ soon as one team with that repo has a partner. When a team gets its partner late
 
 ## Publish writes issues
 
-A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it. That page has the rules. For the app:
+A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it, and the [work that it picks](brainstorm.md#picking-the-work-on-the-plan) for a sprint. That page has the rules. For the app:
 
 - **The key** is a secret of the Worker. `lib/github/write.ts` is the only file that reads it, and a test fails for another one. It never goes into a log, an error, the audit log or the database, and neither does what GitHub answers
 - **Each press gets a token of its own,** for one repo by its number, with **Issues** and nothing else. The platform checks that it is, and gives it back at the end
@@ -49,6 +49,7 @@ A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it. Tha
 
 - **A planned feature** is an issue with the label `type: feature` and a milestone that starts with `Week 5`. It's done when it's closed. Closed as not
   planned or as a duplicate, it doesn't count at all
+- **A bug, a chore or docs** of the team (`type: bug`, `type: chore`, `type: docs`), and an issue that only has a week, are in the sprint and in the Backlog like a feature. No badge and no milestone counts them
 - **The badge** comes when every planned feature of the week is done, also after class. A week with nothing planned has none
 - **A week that's still ahead** waits until it's the next class
 - **Moving a feature to a later week** isn't a miss, and nothing on the platform says that it moved
@@ -63,12 +64,12 @@ The labels `size: small`, `size: medium` and `size: large` are 1, 2 and 4 points
 
 ## What waits for what
 
-On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): the one on `/me/team` for
+On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): the one on `/me/team/others` for
 [teams of one app](teams.md#connected-teams), and the one on `/me/teams/work` for a track's TAs, instructors and staff.
 
 - **It's kept** when both repos have the app and a team. GitHub's docs don't say which repo gets the event for two repos, so the platform reads it from either side
 - **An arrow is there** as long as both features are open. An issue that isn't a planned feature is in the sentences below the chart, and not in it
-- **Two features in each other's way:** `clashOf()` in `lib/team-plan/clashes.ts` is the one rule. The feature that's waited for is open, and due on the same day, later, already late or without a week. The chart, the sprint of
+- **Two features in each other's way:** `clashOf()` in `lib/team-plan/clashes.ts` is the one rule. The feature that's waited for is open, and due on the same day, later, already late or without a week (in the Backlog). The chart, the sprint of
   both teams (`loadTeamWaits()`) and the line of each app on `/me/teams/work` go by it. It only warns, and nothing is stored
 - **On the chart** a feature that waits starts on the day the other one is due. Without room for that, only its end is there
 - **`nudgeOf()`** asks for one earlier feature while a sprint is planned and everything is due at its last class

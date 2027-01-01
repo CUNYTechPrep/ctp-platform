@@ -69,11 +69,13 @@ describe("a new card that Publish just made an issue of", () => {
 });
 
 describe("an issue on the board", () => {
-  it("is there from GitHub: this sprint's in its place, one left from before first, and none that's later, done or another team's", () => {
+  it("is there from GitHub: this sprint's in its place, one left from before first, one that's later in the Backlog, and none that's done or another team's", () => {
     const about = facts(issue(1, "Map", { assigneeIds: ["1", "9"] }), issue(2, "Left", { week: 4 }), issue(3, "No week", { week: null }), issue(4, "Later", { week: 7 }), issue(5, "Done", { open: false }), issue(6, "Theirs", { own: false }));
     const view = viewOf(EMPTY, about);
-    expect(view.cards.map(({ title, place, carried }) => [title, place, carried])).toEqual([["Left", null, 1], ["Map", { member: "ana", week: 5 }, null], ["No week", "backlog", null]]);
+    expect(view.cards.map(({ title, place, carried }) => [title, place, carried])).toEqual([["Left", null, 1], ["Map", { member: "ana", week: 5 }, null], ["No week", "backlog", null], ["Later", "backlog", null]]);
     expect(view.done).toBe(1);
+    // Its week stays on GitHub until someone moves it.
+    expect(view.cards.at(-1)!.changes).toEqual([]);
   });
   it("keeps only what's different, and says it in words", () => {
     const about = facts(issue(1, "Map", { assigneeIds: ["1"] }), issue(2, "Tiles"));
@@ -145,7 +147,7 @@ describe("the Backlog", () => {
   it("is never late itself, and what's planned can't wait for it", () => {
     expect(viewOf(after(about, later("r#1"), { is: "link", card: "r#1", by: "r#3", on: true }), about).warnings).toEqual([]);
     const view = viewOf(after(about, later("r#3"), { is: "link", card: "r#1", by: "r#3", on: true }), about);
-    expect(view.warnings[0]!.parts.map(({ text }) => text).join("")).toBe("You can't start Map until you finish Left, and that has no week yet.");
+    expect(view.warnings[0]!.parts.map(({ text }) => text).join("")).toBe("You can't start Map until you finish Left, and nobody planned that yet.");
   });
   it("can be what the AI suggests", () => {
     const { board } = suggest(EMPTY, [{ kind: "card", title: "Photos", done: "", size: null, week: 0, blockedBy: [] }, { kind: "change", card: "r#1", field: "week", value: "0" }, { kind: "change", card: "r#2", field: "week", value: "0" }], about);
@@ -247,9 +249,9 @@ describe("what the AI suggests", () => {
     expect(cut("ab😀", 3)).toBe("ab");
     expect(cut("ab😀", 4)).toBe("ab😀");
   });
-  it("goes when its card is another team's now, or in a later sprint", () => {
+  it("goes when its card is another team's now, or done", () => {
     const before = listed(change("size", "large"));
-    for (const more of [{ own: false }, { week: 9 }]) expect(settle(before, facts(issue(1, "Map", { size: "small", ...more }))).suggestions).toEqual([]);
+    for (const more of [{ own: false }, { open: false }]) expect(settle(before, facts(issue(1, "Map", { size: "small", ...more }))).suggestions).toEqual([]);
   });
   it("goes when its card does, and there are never many", () => {
     const next = takeStep(listed(change("text", "Fast", "d1")), { is: "undo", card: "d1" }, about);

@@ -6,16 +6,19 @@ for: homework
 
 ## Your team's page
 
-[Your team](/me/team) in the menu is there once CTP puts you on a web dev team. [Your dashboard](/me) links to it too. From the top it has:
+[Your team](/me/team) in the menu is there once CTP puts you on a web dev team. [Your dashboard](/me) links to it too. Its pages are at the top:
 
-- **[Your sprint](#your-teams-plan).** What you're building, who has which role, how it's going and your [standup notes](#standup-notes).
-- **Who's on the team.** Everyone, with their role this sprint, what they're on now, and whether their homework is **done** or **not yet**.
-- **[Other teams](#teams-that-yours-is-connected-with),** if yours builds an app with them or you help each other.
-- **[Team badges](#team-badges).** What the team finished together.
+- **[This sprint](/me/team).** What you're building, who has which role, and every issue of the sprint. [Your team's sprint](#your-teams-plan) says how it goes. A new team also has the pitch or the choice that it was put together for there. Once your project is filled in, it's further down.
+- **[Backlog](/me/team/backlog).** What you may [build later](#the-backlog).
+- **[Standup](/me/team/standup).** The [notes](#standup-notes) of each class.
+- **[People](/me/team/people).** Everyone, with their role this sprint, what they're on now, and whether their homework is **done** or **not yet**. Your [team badges](#team-badges) are there too.
+- **[Other teams](/me/team/others),** if yours [builds an app with them, or you help each other](#teams-that-yours-is-connected-with).
 
-Before a sprint starts, and on the page of another sprint, this week's [milestone](#your-milestone) has a part of its own.
+Before a sprint starts, this week's [milestone](#your-milestone) has a part of its own.
 
-A team that plans somewhere else has no sprint here, so its page starts with this week's milestone and who's on it. A team with an EPL partner mostly does, with the partner's own meetings and no roles here. Homework, team badges and levels work the same for them.
+On two teams? Pick one under its name. Every page has that choice.
+
+A team that plans somewhere else has no sprint here, so it has one page: this week's milestone, who's on it and its badges. That's how a team with an EPL partner starts, with the partner's own meetings and no roles here. If the partner wants you to plan here, ask CTP staff to turn it on. Then you have a sprint with a goal, roles, standup notes and a retro, and nothing from GitHub. Homework, team badges and levels work the same.
 
 Only the people on your team can open it. Your TAs, instructors and CTP staff have pages of their own.
 
@@ -23,8 +26,8 @@ Only the people on your team can open it. Your TAs, instructors and CTP staff ha
 
 CTP staff can connect your team with others, in two ways:
 
-- **You build one app together.** Then **Part of** and the app's name is at the top of your page. Press it for the other teams and [the timeline](#the-timeline-of-your-app).
-- **You help each other.** Each team has its own project, and you review each other's. They're under **Teams you help**.
+- **You build one app together.** [Other teams](/me/team/others) has them under the app's name, with [the timeline](#the-timeline-of-your-app).
+- **You help each other.** Each team has its own project, and you review each other's. They're on the same page, under **Teams you help**.
 
 Your team can be in one app, and help more than one other team. For each team you see what it builds, a link to its repo and its open pull requests, with which are drafts and which have a review.
 
@@ -32,12 +35,12 @@ Your team can be in one app, and help more than one other team. For each team yo
 - **They see the same of your team.** They don't see who opened or reviewed something here. GitHub does say it, to whoever can open the repo.
 - **If your repo is private,** your pull requests aren't on their page, unless your teams share that repo. The link to it isn't either when it has CTP's GitHub app. Without the app, we can't tell that it's private, so they see the link. GitHub still opens it only for people who may see it.
 - **The list needs CTP's [GitHub app](#your-milestone)** on that team's repo. Without it, only the link is there. A team with an EPL partner has no list.
-- **With Brainstorm,** a team of the same app and the AI there also get the titles of your issues, unless your repo is private and not shared. A team that you only help doesn't.
+- **With Brainstorm,** a team of the same app and the AI there also get the titles of your issues, unless your repo is private and not shared. A team that you only help doesn't. Without Brainstorm, a team of the same app sees them when it says what a [new issue](#a-new-issue) waits for.
 - They don't get your homework, plan, standup notes or keys. Your team's badges are on Sprint recap, connected or not.
 
 ### The timeline of your app
 
-Press **Part of** and the app's name on [your team's page](/me/team), and the timeline is under the other teams. It has the features of every team that builds the app. Teams that plan somewhere else aren't on it. A feature goes from the start of its sprint to the class it's due by, and it says if it's done or late.
+The timeline is on [Other teams](/me/team/others). It has the features of every team that builds the app. Teams that plan somewhere else aren't on it. A feature goes from the start of its sprint to the class it's due by, and it says if it's done or late.
 
 - **Does your feature wait for another team's?** Open your issue on GitHub, and under **Relationships** pick **Mark as blocked by**. Then an arrow goes from their feature to yours, and a sentence below says when theirs is due. Yours starts on the chart when theirs is due. If that leaves no time, [the plan of both teams says so](#two-features-in-each-others-way).
 - The other teams see what your features are called, when they're due and whether they're done. They don't see who does one. If your repo is private, its features stay with your team, unless the teams share that repo. Someone whose feature waits for one of yours only reads that something there is in the way.
@@ -63,33 +66,99 @@ Someone on your team might need a hand. Explain it or work side by side, and lea
 Your page has it when your repo has CTP's GitHub app. It's for teams with a repo of their own, and never goes on an EPL partner's repo. Ask CTP how to add it, pick only that one repo, and do it before you plan your first week.
 
 - Give each feature an issue with the label `type: feature` and a milestone with the week in its name, like `Week 5`. It's due by that week's class.
-- **Who's on the team** has the issues each of you is assigned to, and how many pull requests you reviewed this sprint. Your team sees it, and so do the TAs, instructors and CTP staff of your track.
-- The app can read issues, pull requests, builds and security alerts. It changes something only when someone on your team presses **Publish** in [Brainstorm](/docs/brainstorm#put-it-on-github): it makes and changes issues, with their labels and milestones. The platform doesn't read your code. It keeps titles and who opened them, also when that's someone outside CTP, and not what you write in them. Of an alert it keeps only when it opened and closed.
-- Moving a feature to a later week is good planning. It never counts against you.
+- **[People](/me/team/people)** has the issues each of you is assigned to, and how many pull requests you reviewed this sprint. Your team sees it, and so do the TAs, instructors and CTP staff of your track.
+- The app can read issues, pull requests, builds and security alerts. It changes something only when someone on your team says so, after they saw the list: when you [pick the work](#picking-the-work) of a sprint, when you [add an issue](#a-new-issue), or with **Publish** in [Brainstorm](/docs/brainstorm#put-it-on-github). It makes and changes issues, with their labels and milestones. The platform doesn't read your code. It keeps titles and who opened them, also when that's someone outside CTP, and not what you write in them. Of an alert it keeps only when it opened and closed.
+- Not this week after all? Give the feature another week of the sprint, or take off its milestone and it goes to the [Backlog](#the-backlog). That's good planning, and it never counts against you.
 
 ## Your team's plan
 
-[Your team's page](/me/team) has one sprint at a time, and opens the one that's on. The line at the top says where it is, and you can open every sprint of the semester. The TPM leads. If they aren't there, someone else presses **The TPM isn't here, I'll do it**, and the page says who wrote what.
+[Your team's page](/me/team) has one sprint at a time, and opens the one that's on. You can open the ones you finished too. The TPM leads. If they aren't there, someone else presses **The TPM isn't here, I'll do it**, and the page says who wrote what.
 
 Above the sprint is what you're building, and under that your **North Star**: one sentence that says who your project helps and what gets better for them. Anyone on the team can write it or change it, and it stays from sprint to sprint. If a teammate changes it while you're typing, the page shows you theirs and keeps yours in the box. When you plan, look at it again. Is it still true? You can start without one. Your team sees it on this page, and so do the TAs, instructors and CTP staff of your track.
 
-- **Plan.** Before the sprint there's one form: who has which role, the goal, who's away and what you need from another team. Leave out why someone's away. It also says how many features are in each week's milestone. You can plan later sprints too. Press **Start the sprint** when you're ready. Nobody did? It starts by itself at its first class.
-- **In progress.** The goal, who has which role, how many features are left, each feature by week and your [standup notes](#standup-notes). A feature says if it's late, if its pull request waits for a review, and if nobody has it yet. The plan and the roles can still change.
-- **Finished.** From an hour before the sprint's last class you write what went well, what to change and one thing to try. Save it, and then press **Finish the sprint**. It lists what to look at first, and none of it stops you. After that the plan, the roles, the retro and the standup notes are locked, and only CTP staff can open it again. The thing to try is on top of your next plan.
+- **Plan.** Press **Plan the sprint** on your team's page, and go through [three pages](#the-three-pages-of-a-plan): the goal and the work, the roles, and the start. You plan a sprint in the class where it starts, and Sprint 1 in Week 2's class. The page opens an hour before.
+- **In progress.** The goal, who has which role, how much is left, and [every issue of the sprint](#the-issues-of-a-sprint). Press **Change the plan or the roles** when something changes.
+- **Finished.** You look back together in the sprint's last class, and then [finish it](#finishing-a-sprint).
 
-The plan comes from GitHub, so that's where you change features and weeks. It's about the team. It never says who did what, and nobody gets a score from it. Finishing changes nothing about homework, levels or badges, and a sprint that nobody finishes ends all the same.
+The plan comes from GitHub, so that's where your features and weeks are. It's about the team, and nobody gets a score from it. Finishing changes nothing about homework, levels or badges, and a sprint that nobody finishes ends all the same.
 
 Your TAs, instructors and the CTP staff of your track see the same page. The platform teams also get a short version in Slack twice a week.
 
+### The three pages of a plan
+
+1. **Goal and work.** What works at the end that doesn't work now? Under it you [pick the work](#picking-the-work), from the [Backlog](#the-backlog).
+2. **Roles.** Who has [which role](#who-has-which-role), who sits out and who's away. Leave out why someone's away.
+3. **Start.** It says what's ready and what's still open, and what to look at first, like [two features in each other's way](#two-features-in-each-others-way). You write down what you need from another team here too.
+
+Press **Start the sprint** when you're ready and every role has someone. Nobody did? It starts by itself at its first class. With a role still empty it waits, and starts as soon as the last one has someone. Nothing else holds it back.
+
+### Picking the work
+
+Tick an issue in the Backlog, and it's in the sprint. Then say who does it, how big it is, and which class it's due by. Anyone on the team can do it, and every change is saved right away.
+
+- A large one takes the whole sprint, so it's due in the last week.
+- Under the list is how many points each of you has. It's there so nobody gets too much, and it isn't a score.
+- **Not on GitHub yet** is on what you changed. Press **Save and go on to Roles**, and you see everything that changes on GitHub: the week, the size and who does it. One more press puts it there. Your repo is public, so anyone can read it.
+- Someone without a GitHub account here can do an issue too. GitHub shows nobody on it then, and the page says so.
+- Someone changed an issue on GitHub meanwhile? It's left as it is, and the page says so.
+- Something missing? Add [a new issue](#a-new-issue), and it's in the Backlog.
+
+No boxes to tick? Then your team can't pick here: your repo is private, an EPL partner's, or without CTP's GitHub app, or this isn't switched on yet. Give the issue its week's milestone on GitHub, and it's in the sprint all the same.
+
+### The Backlog
+
+You only plan the sprint that's on, or the one that starts in today's class. Everything else you'd like to build goes in the Backlog. Nobody has to say when.
+
+- What's left from an earlier sprint is on top. It keeps its size and whoever has it, and nothing changes on GitHub.
+- Then come your open features on GitHub without a week's milestone. One with a week that's further ahead is there too.
+- It has [a page of its own](/me/team/backlog). You find it on the first page of the plan too, and next to the board in [Brainstorm](/docs/brainstorm#the-backlog).
+- Doing one now? [Tick it](#picking-the-work), or give it the milestone of one of this sprint's weeks on GitHub.
+- Did your team plan further ahead before? It's all still there: the features are in the Backlog, and what you wrote is on that sprint's page.
+
+### The issues of a sprint
+
+One line for each issue: who has it, how big it is, when it's due and how it's going. The sentence above the list counts what needs someone, and those are on top:
+
+- it's late
+- [another feature is in its way](#two-features-in-each-others-way)
+- its pull request waits for a review
+- nobody has it yet
+
+A bug, a chore or docs with the week's milestone is in the list too, and it says so. The points left and the badges only count features.
+
+Under the list are open pull requests that close none of these issues, with who opened each one. Your team sees that, and so do the TAs, instructors and CTP staff of your track. Working on something that isn't in the sprint? Talk to your team about it, and pick it if it belongs.
+
+### A new issue
+
+Press **New issue** in the [Backlog](/me/team/backlog), or on the first page of the plan.
+
+1. Give it a title, and say when it's **done**: what someone can check, one thing on each line.
+2. Pick its [size](#how-big-a-feature-is) and what kind it is, and what it **waits for** if something has to be done first.
+3. Press **Add to the Backlog**. You see exactly what goes to GitHub, and one more press puts it there.
+
+Your repo is public, so anyone can read it. Write it in plain words, and add links and pictures on GitHub.
+
+The button opens GitHub's own form when your team [can't pick its work here](#picking-the-work). What you save there is in the Backlog here too.
+
+### Finishing a sprint
+
+From an hour before the sprint's last class, your team's page has **Finish the sprint**. It opens a page to go through together:
+
+1. **What isn't done** goes back to the [Backlog](#the-backlog). It says what each issue waits for, as far as GitHub knows.
+2. **What's done,** and how many points that is.
+3. **The retro.** Write what went well, what to change and one thing to try. It's about how you work together, so leave names out. The thing to try is on top of your next plan.
+
+Then press **Finish the sprint**. It saves the retro with it, asks once more and lists what to look at first. None of it stops you. After that the plan, the roles, the retro and the standup notes are locked, and only CTP staff can open the sprint again.
+
 ### Two features in each other's way
 
-A feature can wait for another one with **Mark as blocked by** on GitHub. If the other one is due the same day, later, late or without a week, there's no time left to build yours after it. Then the plan has a warning, before the sprint and while it's on. The other team reads the same on its own page, unless your feature is in a private repo that you don't share. Two features of your own team count too.
+A feature can wait for another one with **Mark as blocked by** on GitHub. If the other one is due the same day, later, late or in the Backlog, there's no time left to build yours after it. Then the plan has a warning, before the sprint and while it's on. The other team reads the same on its own page, unless your feature is in a private repo that you don't share. Two features of your own team count too.
 
 There are three ways out:
 
 1. Do the first part early. Give what's waited for an earlier week.
 2. Agree on how the two parts fit together, and use sample data until the real one is done. Then both can start.
-3. Move the one that waits to the next sprint.
+3. Leave the one that waits for later. Take off its milestone, and it goes to the Backlog.
 
 The warning never stops a sprint, and it counts for nothing. If the other one is in a private repo, the platform can't tell when it's due. Ask that team.
 
@@ -116,15 +185,18 @@ Give the feature's issue on GitHub one of these labels. No label with that name 
 
 ### A pull request at its feature
 
-Write `Closes #12` in the pull request, with the number of the feature's issue. Then the plan shows it at that feature.
+Write `Closes #12` in the pull request, with the number of the feature's issue. Then [the list of issues](#the-issues-of-a-sprint) shows it at that feature.
 
 ## Who has which role
 
-Pick who's the TPM and who has DevOps, Security and Platform in the sprint's plan. Anyone on the team can, and it saves right away.
+Pick who's the TPM and who has DevOps, Security and Platform on the [Roles](/me/team/plan/roles) page of the plan. Anyone on the team can, and it saves right away.
 
-- Everyone should get a turn. You can pick for every sprint now and change it later.
-- One person can have two roles in a sprint.
-- When a sprint's last class starts you can still fill in what's empty, and you can't change a pick. Once the sprint is finished, nothing changes.
+- **Every role has someone before a sprint starts.** You pick them when you plan it, and can change them while it's on.
+- **Nobody has the same role twice** while someone on the team hasn't had it. The page crosses out whoever had it, with the sprint. Once everyone had it, it's open to all of you again.
+- **Everyone has one role.** Are there more of you than roles? Then someone sits out, and that counts like a role: nobody does it twice either. Pick who, or fill the roles, and whoever is left sits out. Are there fewer of you? Then some have two.
+- **Someone has another role already?** Pick them all the same. They give up the other one, and it's empty then.
+- Joined later, or did someone leave? It goes by who's on the team now.
+- When a sprint's last class starts you can still fill in what's empty, and you can't change a pick. Once the sprint is finished, nothing changes. Picked something for a later sprint before? It's still there when you plan it.
 - It says who a role badge is for. Pick before the sprint's last class. A role that's filled in later isn't counted.
 
 ## Brainstorm
@@ -133,7 +205,7 @@ If your staff turned it on, your team's page has a [Brainstorm](/docs/brainstorm
 
 ## Standup notes
 
-Your team does a standup in class. [Your team's page](/me/team) has a part for each class of the sprint, with three short boxes for each of you: **Did**, **Next** and **In the way**.
+Your team does a standup in class. [Standup](/me/team/standup) has a part for each class of the sprint, with three short boxes for each of you: **Did**, **Next** and **In the way**.
 
 - The TPM of the sprint writes them. If they aren't in class, someone who's there presses **The TPM isn't here, I'll write them**. The page says who wrote each one.
 - A week opens an hour before its class. Until then the page has the notes from the week before, and says when the new one opens.

@@ -12,7 +12,7 @@ Teams also had no place for what they're building it for.
 ## Decision
 
 - **A team has a setting for whether it plans on the platform.** While it's off, there are no sprints, roles, standup notes or timeline for it, the server refuses changes to them, and nothing reads as missed.
-- **It's a setting and not worked out from partners.** Picking a team's first partner in the form turns it off, and whoever saves sees that and can turn it on again. Teams that had a partner when this came in start with it off.
+- **It's a setting and not worked out from partners.** A team's first partner turns it off, in the form and on the server, and whoever saves sees that and can turn it on again when the partner wants it. Then the team has the goal, roles, standup notes and retro, and nothing that needs the GitHub app, which never goes on a partner's repo. Teams that had a partner when this came in start with it off.
 - **What a team wrote stays.** Turning the setting on again brings it back. A role badge that someone has stays theirs, and staff can still give one by hand.
 - **A team that plans here has a North Star:** one sentence on the sprint page, under what they build. Anyone on the team can change it. It's never needed to start a sprint.
 
