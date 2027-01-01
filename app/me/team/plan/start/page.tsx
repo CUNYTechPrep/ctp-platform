@@ -8,5 +8,6 @@ export const metadata: Metadata = { title: "Start the sprint | Your dashboard | 
 export const dynamic = "force-dynamic";
 
 export default async function PlanStartPage({ searchParams }: { searchParams: PlanAsked }) {
-  return <StartPage {...await openPlan(searchParams)} />;
+  const { pick, ...plan } = await openPlan(searchParams, { withWork: true });
+  return <StartPage {...plan} unsent={pick?.cards.filter(({ changed }) => changed).length} />;
 }

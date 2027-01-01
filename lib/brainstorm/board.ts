@@ -69,6 +69,7 @@ export const stepSchema = z.discriminatedUnion("is", [
   z.strictObject({ is: z.literal("add"), title, done: text }),
   z.strictObject({ is: z.literal("edit"), card: ref, rev: z.number().int(), title, text, size, type: z.enum(TYPES).optional() }),
   z.strictObject({ is: z.literal("move"), card: ref, place }),
+  z.strictObject({ is: z.literal("size"), card: ref, size }),
   z.strictObject({ is: z.literal("link"), card: ref, by: ref, on: z.boolean() }),
   z.strictObject({ is: z.literal("close"), card: ref, on: z.boolean() }),
   /** Takes a new card off the board, or lets go of the changes to an issue. */
@@ -297,6 +298,7 @@ export function takeStep(before: Board, step: Step, facts: Facts): { ok: true; b
       if (to?.member && !facts.members.some(({ id: one }) => one === to.member)) return no("They aren't on the team anymore.");
       return change(step.card, { place: to });
     }
+    case "size": return change(step.card, { size: step.size });
     case "link": {
       const { card, by, on } = step;
       const there = isDraft(by) ? board.drafts.some((one) => draftKey(one) === by) : facts.issues.some((one) => one.key === by && one.open);

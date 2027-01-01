@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AdvancementCard } from "@/components/advancement/card";
+import { AdvancementCard, READING } from "@/components/advancement/card";
 import { HelpIcon } from "@/components/ctp/help-icon";
 import { toast } from "@/components/ui/sonner";
 
@@ -12,15 +12,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { MAX_SPRINT_TEXT, SPRINT_PARTS, type SprintPart, type Written } from "@/lib/team-plan/sprint";
 
 import { sendSprint } from "./send";
 
-type Desk = { teamId: string; sprint: number; standIn: boolean; /** They're the TPM, or do it for them. */ writes: boolean; typed: Record<SprintPart, Typed | null>; type: (part: SprintPart, typed: Typed | null) => void; /** This is saved now. Anything typed since stays as it is. */ keepSaved: (part: SprintPart, sent: Typed) => void };
+type Desk = { teamId: string; sprint: number; standIn: boolean; /** They're the TPM, or do it for them. */ writes: boolean; typed: Record<SprintPart, Typed | null>; type: (part: SprintPart, typed: Typed | null) => void; /** All that's in the boxes, also when it's only a space more than what's saved. */ inBoxes: Desk["typed"]; /** This is saved now. Anything typed since stays as it is. */ keepSaved: (part: SprintPart, sent: Typed) => void };
 /** What someone typed, and when what it started from was written. */
 type Typed = { text: Record<string, string>; seen: string | null; /** It's saved, and the page doesn't have it yet. */ saved?: true };
 const NOTHING = { plan: null, retro: null };
-const DeskContext = createContext<Desk>({ teamId: "", sprint: 0, standIn: false, writes: false, typed: NOTHING, type: () => {}, keepSaved: () => {} });
+const DeskContext = createContext<Desk>({ teamId: "", sprint: 0, standIn: false, writes: false, typed: NOTHING, inBoxes: NOTHING, type: () => {}, keepSaved: () => {} });
 
 const textOf = (part: SprintPart, written: Written | null) => Object.fromEntries(SPRINT_PARTS[part].map(({ id }) => [id, written?.text[id] ?? ""]));
 const isNewer = (typed: Typed, written: Written | null) => typed.seen !== (written?.at ?? null);
@@ -65,7 +66,7 @@ export function SprintDesk({ teamId, sprint, tpm, written, open, finished, says 
   useAskBeforeLeaving(() => unsaved.length > 0, "What you typed about this sprint isn't saved yet, and leaving loses it. Leave anyway?");
   const tooLate = unsaved.filter((part) => finished || !open[part]).map((part) => <TooLate key={part} part={part} text={typed[part]!.text} onDrop={() => type(part, null)} />);
   return (
-    <DeskContext.Provider value={{ teamId, sprint, standIn, writes, typed, type, keepSaved }}>
+    <DeskContext.Provider value={{ teamId, sprint, standIn, writes, typed, inBoxes: all, type, keepSaved }}>
       {unsaved.length > 0 && <span hidden data-unsaved-sprint="" />}
       {tooLate}
       {!finished && says && <div className="grid gap-2">
@@ -146,9 +147,11 @@ export function SprintRead({ part, written }: { part: SprintPart; written: Writt
 
 /** What's typed in the boxes of one part, and saving it. */
 function useBoxes(part: SprintPart, written: Written | null) {
-  const { teamId, sprint, standIn, typed, type, keepSaved } = useContext(DeskContext);
+  const { teamId, sprint, standIn, typed, inBoxes, type, keepSaved } = useContext(DeskContext);
   const mine = typed[part];
-  const text = mine?.text ?? textOf(part, written);
+  const same = inBoxes[part];
+  // A space at the end is nothing to save, and it has to stay for the next word.
+  const text = mine?.text ?? (same && !isNewer(same, written) ? same.text : textOf(part, written));
   const save = async () => {
     const went = await send("/api/me/team-sprint", "PUT", { teamId, sprint, part, text, seen: mine ? mine.seen : (written?.at ?? null), standIn });
     if (went === "done" && mine) keepSaved(part, mine);
@@ -213,6 +216,10 @@ type StepProps = {
   back?: { href: string; text: string };
   /** Next to the button. */
   note?: string;
+  /** Asked once the plan is saved. True keeps them on the page, for something that comes first. */
+  waits?: () => boolean;
+  /** Something above has the buttons that go on. This one is back as soon as something is typed. */
+  hold?: boolean;
 };
 
 /** One page of the plan: a box with the cards around it. Whoever runs the sprint writes in it, and everyone else reads it. */
@@ -238,7 +245,7 @@ export function PlanStep(props: StepProps) {
 const boxOf = (box: StepProps["box"]) => SPRINT_PARTS.plan.find(({ id }) => id === box)!;
 const BoxCard = ({ box, children }: { box: StepProps["box"]; children: ReactNode }) => <AdvancementCard id={`plan-${box}`} title={boxOf(box).name}>{children}</AdvancementCard>;
 
-function PlanForm({ written, box, above, before, after, next, back, note }: StepProps) {
+function PlanForm({ written, box, above, before, after, next, back, note, waits, hold }: StepProps) {
   const { teamId, sprint, standIn } = useContext(DeskContext);
   const showAgain = useShowAgain();
   const router = useRouter();
@@ -254,6 +261,7 @@ function PlanForm({ written, box, above, before, after, next, back, note }: Step
     if (went === "done" && starts) went = await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "start" }, `Sprint ${sprint} is on`, boxes.changed ? "The plan is saved, and the sprint didn't start" : "The sprint didn't start");
     else if (went === "done" && (boxes.changed || !next)) toast.success("The plan is saved");
     setBusy(false);
+    if (went === "done" && !starts && waits?.()) return showAgain(boxes.changed ? "done" : null);
     const to = went !== "done" ? undefined : starts ? `/me/team?sprint=${sprint}` : next?.href;
     if (to) return router.push(to);
     // The plan can be saved without the start. The page has to know, or the next save looks like someone else's came first.
@@ -265,7 +273,8 @@ function PlanForm({ written, box, above, before, after, next, back, note }: Step
   return (
     <form
       aria-label={`Plan of Sprint ${sprint}`}
-      className="grid gap-8"
+      data-wide=""
+      className={cn("grid gap-8", READING)}
       onSubmit={(event) => {
         event.preventDefault();
         void run((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === START);
@@ -283,7 +292,7 @@ function PlanForm({ written, box, above, before, after, next, back, note }: Step
         {!next && <div>{save}</div>}
       </BoxCard>
       {after}
-      {next && (
+      {next && !(hold && !boxes.changed) && (
         <div className="flex flex-wrap items-center gap-3">
           {save}
           {back && <Button asChild variant="ghost"><Link href={back.href}>Back to {back.text}</Link></Button>}
