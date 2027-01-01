@@ -14,7 +14,7 @@ const refused = createFetchStub(() => jsonResponse({ error: "conflict", message:
 const cohorts = ["C12"];
 const entries = { of: 6, turnedIn: 5, missing: 1, excused: 1, section: "Friday 3:00 PM", last: 7 };
 const sections = [{ publicId: null, id: "friday", name: "Friday 3:00 PM" }, { publicId: null, id: "tuesday", name: "Tuesday 6:30 PM" }];
-const toward = { level: 2 as const, next: 3 as const, parts: [{ id: "agents" as const, week: 6 }, { id: "execution" as const, week: 4 }, { id: "ownership" as const, week: null }, { id: "collaboration" as const, week: 5 }], without: [], waits: false, noLevel: [] };
+const toward = { level: 2 as const, next: 3 as const, parts: [{ id: "agents" as const, week: 6 }, { id: "execution" as const, week: 4 }, { id: "ownership" as const, week: null }, { id: "collaboration" as const, week: 5 }], without: [], noLevel: [] };
 const rows: ComponentProps<typeof FellowsView>["list"]["rows"] = [
   { publicId: null, id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const], mine: true, entries, toward, checkIns: [], toGive: [] },
   { publicId: null, id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [], mine: true, entries: { of: 0, turnedIn: 0, missing: 0, excused: 0, section: "Tuesday 6:30 PM", last: null }, toward: null, checkIns: [], toGive: [] },
@@ -122,7 +122,7 @@ export const ReadyWithTheEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Ready, with the evidence" })).toHaveAttribute("aria-current");
-    await expect(canvas.getByText("4 of 4 parts accepted at FE3")).toBeVisible();
+    await expect(canvas.getByText("4 of 4 parts accepted for FE3")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/fellows/maya?ready=2");
   },
 };
@@ -154,6 +154,8 @@ export const NobodyFound: Story = { args: { list: { total: 0, page: 1, sections,
 export const GivesALevel: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await open(canvasElement, "Omar Reyes");
+    // Nobody skips a level.
+    await expect(dialog.getAllByRole("button", { name: /^FE/ }).map(({ textContent }) => textContent)).toEqual(["FE2"]);
     await userEvent.click(dialog.getByRole("button", { name: "FE2" }));
     await expect(dialog.getByRole("heading", { name: "Give Omar Reyes the FE2 badge?" })).toBeVisible();
     await expect(post.spy).not.toHaveBeenCalled();

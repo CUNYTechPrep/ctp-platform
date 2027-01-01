@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
 import { saysWhy } from "@/lib/admin/audit-note";
-import { LEVELS, levelLabel, ROLE_BADGES, roleBadgeLabel, type BadgeChange, type Badges, type Level } from "@/lib/badges/badges";
+import { goesFor, LEVELS, levelLabel, ROLE_BADGES, roleBadgeLabel, type BadgeChange, type Badges, type Level } from "@/lib/badges/badges";
 
 /** How a change is said in the question, on the button and when it's done. */
 function inWords(change: BadgeChange, name: string) {
@@ -107,7 +107,7 @@ export function ChangeBadges({ userId, name, badges, isFellow, moveTo }: { userI
                 Level
               </h3>
               <div className="flex flex-wrap gap-2">
-                {LEVELS.map((level) =>
+                {LEVELS.filter((level) => level <= goesFor(badges.level)).map((level) =>
                   level === badges.level ? (
                     <span key={level} className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">
                       {levelLabel(level)}

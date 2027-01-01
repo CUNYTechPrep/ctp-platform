@@ -6,17 +6,19 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CodeRunner } from "@/components/homework/code-runner";
 import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
-import { EntryBox, EntryList } from "@/components/homework/entry-box";
-import type { Helper } from "@/components/homework/kudos-box";
+import { ClaimBox, EntryBox, EntryList } from "@/components/homework/entry-box";
+import { KudosBox, type Helper } from "@/components/homework/kudos-box";
 import { QuestionSet, QuestionStatus, type QuestionsOnPage } from "@/components/homework/question-set";
 import { HintPanel } from "@/components/homework/hint-panel";
 import { EntryWork } from "@/components/homework/entry-work";
-import { PickPreview, PickTurns, toPicked, type ChatToPick } from "@/components/homework/pick-turns";
+import { PickPreview, PickTurns } from "@/components/homework/pick-turns";
 import { SaveNote } from "@/components/homework/save-note";
 import { FollowUps } from "@/components/homework/follow-ups";
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
+import { TurnedInEntry, type EntryPart, type TurnedIn } from "@/components/homework/turned-in-entry";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
+import { usePicking } from "@/components/homework/use-picking";
 import { useChatDrawing, useDesk, type ChatDrawing, type Desk } from "@/components/homework/use-chat-drawing";
 import { useInterview, type Post } from "@/components/homework/use-interview";
 import { useReady } from "@/components/homework/use-ready";
@@ -28,9 +30,8 @@ import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { Drawn } from "@/lib/homework/describe-drawing";
 import { drawChatKey } from "@/lib/homework/kept-draw-chat";
 import type { DiagramType } from "@/lib/homework/diagram-types";
-import { MAX_LINK_CHARS, MAX_PICKS, MAX_PICKED, MAX_TURNS_CHARS, NO_CLAIMS, turnsLength, type Claims, type Entry } from "@/lib/homework/entry";
+import { DIMENSIONS, MAX_LINK_CHARS, NO_CLAIMS, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 import type { EntryWorkFor } from "@/lib/homework/entry-work";
-import { pickedOf } from "@/lib/homework/agent-logs";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
 import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
@@ -56,7 +57,7 @@ export type AnswerProps = DraftOwner & {
   /** Whether they turn in a link to a pull request, which is saved as the body. */
   repo?: boolean;
   /** The weekly self-advocacy entry. Null for everything else. */
-  entry: { claims: Claims; before: Entry[]; helpers: Helper[]; /** What they can pick from, next to it. */ work?: EntryWorkFor | null } | null;
+  entry: { claims: Claims; before: Entry[]; helpers: Helper[]; /** What they can pick from, next to it. */ work?: EntryWorkFor | null; /** What the platform has once it's turned in, with the feedback on it. */ turnedIn?: TurnedIn | null } | null;
   /** Set for a set of questions. */
   questions?: QuestionsOnPage | null;
   /** The chat with the interviewer, which also gives the hints. Null when this problem has a hint button instead. */
@@ -147,11 +148,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const [claims, setClaims] = useState(entry?.claims ?? NO_CLAIMS);
   const [replies, setReplies] = useState(questions?.replies ?? {});
   const [showsKey, setShowsKey] = useState(false);
-  /** The chat they're picking turns from now, and which ones. */
-  const [chat, setChat] = useState<ChatToPick | null>(null);
-  const [chosen, setChosen] = useState<Set<number>>(new Set());
-  const [cameBack, setCameBack] = useState(false);
   const [turningIn, setTurningIn] = useState(false);
+  /** They turned it in on this page. */
+  const [justNow, setJustNow] = useState(false);
+  /** The parts of a turned-in entry that they're changing here. */
+  const [changing, setChanging] = useState<EntryPart[]>([]);
   const router = useRouter();
   // The first save starts the work, and the badge above comes from the server.
   const started = useRef(updatedAt !== null);
@@ -176,23 +177,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     change({ claims: next });
   }
 
-  const picked = claims.agents.picked ?? [];
-  const already = chat ? pickedOf(chat.from, chat.turns, picked) : new Set<number>();
-  const adding = chat && toPicked(chat, chosen);
-  const fits = !adding || (picked.length < MAX_PICKS && adding.turns.length <= MAX_PICKED && turnsLength({ ...claims.agents, picked: [...picked, adding] }) <= MAX_TURNS_CHARS);
-  const startPicking = (next: ChatToPick) => {
-    setChat(next);
-    setChosen(new Set());
-  };
-  const stopPicking = () => {
-    setChat(null);
-    setCameBack(true);
-  };
-  function addPicked() {
-    if (!adding || !fits) return;
-    saveClaims({ ...claims, agents: { ...claims.agents, picked: [...picked, adding] } });
-    stopPicking();
-  }
+  const picking = usePicking(claims.agents, (agents) => saveClaims({ ...claims, agents }));
+  const { chat } = picking;
 
   async function askForHint(): Promise<HintState | null> {
     // The server reads the saved work, so save it first.
@@ -251,13 +237,21 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     // What they see has to be what gets turned in, so nothing can change meanwhile.
     setTurningIn(true);
     try {
-      return await sendIn();
+      const problem = await sendIn();
+      setJustNow(problem === null);
+      return problem;
     } finally {
       setTurningIn(false);
     }
   }
 
   const desk = useDesk(drawing?.answers ?? [], drawing?.type);
+  const turnedInEntry = mode === "look" ? null : (entry?.turnedIn ?? null);
+  /** Every part, until it's turned in. Then only the ones they press Change it for. */
+  const canChange = (part: EntryPart) => mode === "work" && (!turnedInEntry || changing.includes(part));
+  const preview = mode === "work" && chat && <PickPreview chat={chat} chosen={picking.chosen} fits={picking.fits} onAdd={picking.add} onCancel={picking.stop} />;
+  const boxFor = (id: Dimension) => <ClaimBox dimension={id} level={entry?.work?.level ?? null} claim={claims[id]} startsFocused picking={id === "agents" ? preview : undefined} onChange={(patch) => saveClaims({ ...claims, [id]: { ...claims[id], ...patch } })} />;
+  const turnInBox = <TurnInBox view={turnIn} justNow={justNow} blanks={questions && mode === "work" ? unanswered(questions.questions, replies) : undefined} onTurnIn={turnItIn} onAskExcuse={askExcuse} />;
   /** With an interviewer, one chat does both. */
   const oneChat = canDescribe && interview !== null;
   const interviewer = interview && (
@@ -266,6 +260,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
 
   const work = (
     <div className="grid min-w-0 content-start gap-6">
+      {turnedInEntry && turnInBox}
       {questions?.staffKey && mode === "look" && (
         <Button type="button" variant="outline" size="sm" className="w-fit" aria-pressed={showsKey} onClick={() => setShowsKey(!showsKey)}>
           {showsKey ? "Hide the right answers" : "Show the right answers"}
@@ -316,6 +311,14 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                     change({ answers });
                   }} onDescribe={canDescribe && !oneChat ? describe : undefined} editor={oneChat ? desk.editor : undefined} chatKey={drawChatKey(userId, itemId, mode === "look")} />
               )
+            ) : entry && turnedInEntry ? (
+              <TurnedInEntry
+                entry={turnedInEntry}
+                claims={claims}
+                canChange={mode === "work"}
+                boxes={{ ...Object.fromEntries(DIMENSIONS.filter(({ id }) => canChange(id)).map(({ id }) => [id, boxFor(id)])), ...(canChange("kudos") && { kudos: <KudosBox kudos={claims.kudos} helpers={entry.helpers} readOnly={false} onChange={(kudos) => saveClaims({ ...claims, kudos })} /> }) }}
+                onChange={(part) => setChanging([...changing, part])}
+              />
             ) : entry ? (
               <EntryBox
                 claims={claims}
@@ -323,7 +326,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 helpers={entry.helpers}
                 readOnly={mode === "closed"}
                 onChange={saveClaims}
-                picking={mode === "work" && chat && <PickPreview chat={chat} chosen={chosen} fits={fits} onAdd={addPicked} onCancel={stopPicking} />}
+                picking={preview}
               />
             ) : repo ? (
               <PullLink initial={body} turnedIn={turnIn.turnedIn !== null} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
@@ -335,11 +338,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
             )}
           </div>
           {/* Not inside the inert part, because a screen reader skips everything in there. */}
-          {mode === "work" && <SaveNote state={ready ? draft.state : "loading"} why={draft.why} kept={draft.kept} />}
+          {mode === "work" && (!turnedInEntry || changing.length > 0 || restored) && <SaveNote state={ready ? draft.state : "loading"} why={draft.why} kept={draft.kept} />}
         </div>
       )}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
-      {mode !== "look" && <TurnInBox view={turnIn} blanks={questions && mode === "work" ? unanswered(questions.questions, replies) : undefined} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
+      {mode !== "look" && !turnedInEntry && turnInBox}
       {followUps && mode !== "look" && (turnIn.turnedIn ? (
         <FollowUps title={title} itemId={itemId} userId={userId} first={followUps} post={post} changed={changed} ready={ready} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
       ) : (
@@ -348,14 +351,15 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
       {entry && <EntryList title="Your entries from other weeks" entries={entry.before} by="you" />}
     </div>
   );
-  if (entry?.work && mode === "work")
+  // Next to a turned-in entry only while they change a part that takes something from there.
+  if (entry?.work && mode === "work" && (!turnedInEntry || DIMENSIONS.some(({ id }) => canChange(id))))
     return (
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
         <div className="min-w-0 self-start rounded-xl bg-muted/60 p-4 sm:p-5" inert={turningIn || !ready}>
           {chat ? (
-            <PickTurns chat={chat} already={already} chosen={chosen} onChoose={setChosen} onBack={stopPicking} itemId={itemId} userId={userId} toClaude={toClaude} post={post} />
+            <PickTurns chat={chat} already={picking.already} chosen={picking.chosen} onChoose={picking.setChosen} onBack={picking.stop} itemId={itemId} userId={userId} toClaude={toClaude} post={post} />
           ) : (
-            <EntryWork work={entry.work} claims={claims} userId={userId} cameBack={cameBack} onUse={(dimension, link) => saveClaims({ ...claims, [dimension]: { ...claims[dimension], link } })} onPick={startPicking} />
+            <EntryWork work={entry.work} claims={claims} takes={canChange} userId={userId} cameBack={picking.cameBack} onUse={(dimension, link) => saveClaims({ ...claims, [dimension]: { ...claims[dimension], link } })} onPick={picking.start} />
           )}
         </div>
         <section aria-labelledby="your-entry" className="grid min-w-0 content-start gap-4">
@@ -366,6 +370,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
         </section>
       </div>
     );
+  if (turnedInEntry) return <div className="max-w-3xl">{work}</div>;
   if (!beside) return work;
   // With an interviewer, the problem is the first thing said in the chat.
   const problem = interviewer || beside;

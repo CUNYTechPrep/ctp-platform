@@ -10,7 +10,8 @@ import type { Db, Tx } from "../auth/store";
 import { canAnswerFor, type HomeworkViewer } from "../homework/access";
 import { toClaims, DIMENSIONS, type Claim, type Claims, type Dimension } from "../homework/entry";
 import type { TrackName } from "../permissions";
-import { LEVELS, levelLabel } from "./badges";
+import { isRunning } from "../semesters";
+import { badgesFrom, goesFor, LEVELS, levelLabel } from "./badges";
 import type { EntryFeedback, FeedbackChange, Rounds } from "./evidence";
 
 /** Stands for the words, the link and the turns of one part. */
@@ -49,10 +50,14 @@ export type FeedbackResult = { ok: true } | { ok: false; status: 404 | 409; mess
 const NOT_THERE = { ok: false, status: 404, message: "That entry isn't there, or it isn't yours to answer." } as const;
 const CHANGED = { ok: false, status: 409, message: "This part changed since you opened the page. It shows the latest now, so look again." } as const;
 
+const MOVED = { ok: false, status: 409, message: "Their level changed since you opened the page, so this would count for another one. It shows the latest now, so look again." } as const;
+
 const ENTRY = { status: true, claims: true, userId: true, item: { select: { kind: true, week: true, semesterId: true, track: true, sectionId: true } } } as const;
 const isTurnedIn = (entry: { status: string; item: { kind: string } } | null) => entry?.status === "SUBMITTED" && entry.item.kind === "ENTRY";
+/** Since when someone is at their level. Null when they never moved up. */
+export const levelAtOf = async (db: Pick<Db | Tx, "badge">, userId: string): Promise<Date | null> => (await db.badge.findUnique({ where: { userId_kind: { userId, kind: "LEVEL" } }, select: { levelAt: true } }))?.levelAt ?? null;
 /** The fellow can save at the same moment, and two people can answer. The second one waits here, and then sees what the first did. */
-const lockEntry = (tx: Tx, id: string) => tx.$queryRaw`SELECT "id" FROM "submissions" WHERE "id" = ${id} FOR UPDATE`;
+export const lockEntry = (tx: Tx, id: string) => tx.$queryRaw`SELECT "id" FROM "submissions" WHERE "id" = ${id} FOR UPDATE`;
 
 /** From the staff of the fellow's track, or an instructor. Saves it and writes it to the audit log, or does neither. */
 export async function giveFeedback(db: Db, { actorId, ...change }: FeedbackChange & { actorId: string }, now = new Date()): Promise<FeedbackResult> {
@@ -85,7 +90,7 @@ export async function giveFeedbackAsReviewer(db: Db, viewer: HomeworkViewer, cha
     });
     if (!entry || !isTurnedIn(entry)) return NOT_THERE;
     const { semesterId, track, sectionId } = entry.item;
-    if (!canAnswerFor(viewer, { userId: entry.userId, authorClosed: entry.user.status === "CLOSED", semesterId, track, sectionId, authorSections: entry.user.sectionMemberships.map(({ section }) => section) })) return NOT_THERE;
+    if (!canAnswerFor(viewer, { userId: entry.userId, authorClosed: entry.user.status === "CLOSED", semesterId, track, sectionId, authorSections: entry.user.sectionMemberships.map(({ section }) => section) }) || !(await isRunning(tx, semesterId, now))) return NOT_THERE;
     return save(tx, viewer.userId, entry, change, now);
   });
 }
@@ -94,24 +99,25 @@ type EntryToAnswer = { userId: string; claims: unknown; item: { week: number; tr
 
 const no = (message: string) => ({ ok: false, status: 409, message }) as const;
 
-async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionId, part, says, level = null, note = "", seen }: FeedbackChange, now: Date): Promise<FeedbackResult> {
+async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionId, part, says, note = "", seen }: FeedbackChange, now: Date): Promise<FeedbackResult> {
   const claims = toClaims(entry.claims);
   const words = wordsOf(claims, part);
   const before = await tx.evidenceFeedback.findFirst({ where: { submissionId, part }, orderBy: { at: "desc" }, select: FEEDBACK });
   if (words !== seen.words || (before?.at.toISOString() ?? null) !== seen.at) return CHANGED;
+  const next = goesFor(badgesFrom(await tx.badge.findMany({ where: { userId: entry.userId, kind: "LEVEL" }, select: { kind: true, level: true } })).level);
+  if (next !== seen.goesFor) return MOVED;
   /** The last answer is about what the part says now. */
   const same = before !== null && before.words === words;
   const was = same && before.accepted;
   const [accepted, notYet] = [says === "accepted", says === "not-yet"];
   if (accepted && claims[part].text.trim() === "") return no("There's nothing written in this part.");
-  // Only a note on something that was accepted before there were levels goes without one.
-  if (accepted && level === null && !(was && before.level === null)) return no("Pick the level it shows.");
   if (notYet && !note) return no("Say what's missing, so they know what to change.");
   if (says === "note" && !note) return no("Write a note first.");
   // It stays open until it's accepted, so a note alone can't close it.
   if (says === "note" && before?.notYet) return no("They're still working on this part. Accept it, or say what's still missing.");
   if (says === "taken-back" && before && !same) return no("They changed this part since that answer. Say what you think of it now.");
-  const shows = accepted ? level : null;
+  // One that stands keeps the level it was accepted for, also after they moved up.
+  const shows = !accepted ? null : ((was ? levelOf(before) : null) ?? next);
 
   // Always later than the last answer, because the newest one counts.
   const at = before && now <= before.at ? new Date(before.at.getTime() + 1) : now;
@@ -121,7 +127,7 @@ async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionI
     await tx.evidenceFeedback.delete({ where: last });
   } else if (last && same && before.accepted === accepted && before.notYet === notYet) {
     // The same answer to the same words, with another note or level, is that answer put right.
-    await tx.evidenceFeedback.update({ where: last, data: { level: shows, note, at } });
+    await tx.evidenceFeedback.update({ where: last, data: { level: shows, note, at, resentAt: null } });
   } else await tx.evidenceFeedback.create({ data: { submissionId, part, accepted, notYet, level: shows, note, words, claim: claims[part], at } });
 
   const [isNew, named] = accepted ? [!(was && before.level === shows), "evidence.accepted"] : notYet ? [!(same && before.notYet), "evidence.not_yet"] : [was, "evidence.taken_back"];

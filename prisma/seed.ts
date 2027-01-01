@@ -43,6 +43,7 @@ import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data
 import { fakeSections, fakeSpringStart } from "../lib/dev-data/fake-sections";
 import { decideSeed } from "../lib/dev-data/seed-guard";
 import type { Diagram } from "../lib/homework/diagram";
+import { wordsOf } from "../lib/badges/feedback";
 import { checkSolutions } from "../scripts/homework/check-solutions";
 import { importProblems } from "../lib/homework/import";
 import { parseProblems } from "../lib/homework/problem-files";
@@ -844,6 +845,10 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
     };
     const before = (days: number) => new Date(due.getTime() - days * day);
     for (const [index, week] of [1, 2].entries()) if (mayaId) await save(`seed-entry-maya-${week}`, mayaId, week, SEED_ENTRIES[index]!, new Date(Math.min(before(1 - index * 7).getTime(), Date.now())));
+    // One of Maya's parts still waits for her. An answer that's there already stays as it is.
+    const [answered] = SEED_ENTRIES;
+    const first = await db.submission.findUnique({ where: { id: "seed-entry-maya-1" }, select: { id: true, submittedAt: true, _count: { select: { feedback: true } } } });
+    if (first?.submittedAt && first._count.feedback === 0) await db.evidenceFeedback.create({ data: { submissionId: first.id, part: "collaboration", accepted: false, notYet: true, note: "What came out of it? Link the review or the decision.", words: wordsOf(answered!, "collaboration"), claim: answered!.collaboration, at: new Date(first.submittedAt.getTime() + 60_000) } });
     for (const [index, userId] of others.entries()) {
       if (index % 2 === 1) continue;
       const kudos = index < 3 ? { noOne: false, people: [{ who: "Maya Okafor", helpedWith: "reading a failing test", now: "I start from the first line that's red", ...(index < 2 && to && { to }) }] } : { noOne: true, people: [] };

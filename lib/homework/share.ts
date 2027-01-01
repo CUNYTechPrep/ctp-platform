@@ -2,6 +2,7 @@
 // the note, and other fellows see neither.
 
 import type { Db } from "../auth/store";
+import { closedByMoving } from "../badges/evidence";
 import { notDroppedFrom } from "../cohorts/dropped";
 import { canAnswerFor, reviewSections, type HomeworkViewer, type ReviewSection } from "./access";
 import type { HomeworkKindName } from "./problem-files";
@@ -54,6 +55,30 @@ export async function flaggedSections(db: Db, viewer: HomeworkViewer): Promise<{
   if (!viewer.places.some(({ role }) => role !== "FELLOW")) return [];
   const sections = await reviewSections(db, viewer);
   const counted = await Promise.all(sections.map(async (section) => ({ slug: section.slug, name: section.name, count: await countFlagged(db, section) })));
+  return counted.filter(({ count }) => count > 0);
+}
+
+/** The sections they answer for with claims that got "not yet" and came again. Those can be from any week, and the list of a section opens on the newest one. */
+export async function sentAgainSections(db: Db, viewer: HomeworkViewer): Promise<{ slug: string; name: string; count: number }[]> {
+  if (!viewer.places.some(({ role }) => role !== "FELLOW")) return [];
+  const sections = (await reviewSections(db, viewer)).filter(({ mayAnswer }) => mayAnswer);
+  const counted = await Promise.all(
+    sections.map(async (section) => {
+      const { user, OR, item } = flaggedIn(section, "ENTRY").submission;
+      // Someone who changed tracks has entries that only the other track answers.
+      const about = { user, OR, item: { ...item, track: section.track }, userId: { not: viewer.userId } };
+      const entries = await db.submission.findMany({
+        where: { ...about, status: "SUBMITTED", feedback: { some: { notYet: true, resentAt: { not: null } } } },
+        select: { feedback: { orderBy: { at: "asc" }, select: { part: true, at: true, notYet: true, resentAt: true } }, user: { select: { badges: { where: { kind: "LEVEL" }, select: { levelAt: true } } } } },
+      });
+      const open = entries.flatMap(({ feedback, user: { badges } }) => {
+        // Only the newest answer to a part counts.
+        const newest = [...new Map(feedback.map((answer) => [answer.part, answer])).values()];
+        return newest.filter(({ notYet, resentAt, at }) => notYet && resentAt !== null && !closedByMoving({ notYet, at: at.toISOString() }, badges[0]?.levelAt ?? null));
+      });
+      return { slug: section.slug, name: section.name, count: open.length };
+    }),
+  );
   return counted.filter(({ count }) => count > 0);
 }
 

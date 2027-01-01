@@ -9,7 +9,7 @@ const over = (now: Date) => sprintsOver("WEB_DEV", classes, now);
 
 it("has a sprint as over once everything of its last week is due", () => {
   expect(over(day(5, -1))).toEqual([]);
-  expect(over(day(5)).map(({ weeks, demo }) => [weeks, demo])).toEqual([[[3, 4], day(4)]]);
+  expect(over(day(5))).toEqual([{ weeks: [3, 4], over: day(5) }]);
   expect(over(day(7)).map(({ weeks }) => weeks)).toEqual([[3, 4], [5, 6]]);
   // No class comes after the last one.
   expect(over(day(13, -1))).toHaveLength(4);
@@ -18,13 +18,15 @@ it("has a sprint as over once everything of its last week is due", () => {
   expect(sprintsOver("DATA_SCIENCE", classes, day(9))).toEqual([]);
 });
 
-it("has a sprint for its note from the demo on, a week before it's over", () => {
+it("has a sprint's demo in the middle of the next one, so the first promotion call is in Week 6", () => {
   const done = (now: Date) => demosDone("WEB_DEV", classes, now).map(({ weeks }) => weeks);
-  expect(done(day(4, -1))).toEqual([]);
-  expect(done(day(4))).toEqual([[3, 4]]);
-  expect(done(day(6, 1))).toEqual([[3, 4], [5, 6]]);
-  expect(over(day(6, 1)).map(({ weeks }) => weeks)).toEqual([[3, 4]]);
-  expect(done(day(13))).toHaveLength(5);
+  expect(done(day(6, -1))).toEqual([]);
+  expect(demosDone("WEB_DEV", classes, day(6))).toEqual([{ weeks: [3, 4], over: day(5), demo: day(6) }]);
+  // The weeks with a promotion call, as in the syllabus. The last sprint has its own demo.
+  expect(demosDone("WEB_DEV", classes, day(13)).map(({ weeks, demo }) => [weeks.at(-1), classes.find(({ startsAt }) => startsAt.getTime() === demo.getTime())!.week])).toEqual([[4, 6], [6, 8], [8, 10], [10, 12], [13, 13]]);
+  expect(done(day(13, -1))).toHaveLength(4);
+  // Without a class in Week 6 it's at the next one.
+  expect(demosDone("WEB_DEV", classes.filter(({ week }) => week !== 6), day(7))).toEqual([{ weeks: [3, 4], over: day(5), demo: day(7) }]);
   expect(demosDone("DATA_SCIENCE", classes, day(9))).toEqual([]);
 });
 
@@ -45,8 +47,10 @@ it("needs everything that's due, and no more than two late in the last two sprin
 
 it("leaves someone out from when they move up until the next sprint is over", () => {
   const at = (levelAt: Date, now: Date, more = {}) => ready({ level: 2, levelAt, over: over(now), weeks: weeks(more, 8) });
-  // Right after the demo, or a few days into the next sprint: it's for the sprint before.
-  for (const levelAt of [day(6, 1), day(7, 30)]) expect([day(7), day(8), day(9, -1), day(9)].map((now) => at(levelAt, now))).toEqual([false, false, false, true]);
+  // At the Week 6 call, or a few days after it: they're back for the call in Week 8.
+  for (const levelAt of [day(5, 1), day(6, 1), day(6, 90)]) expect([day(6, 91), day(7, -1), day(7), day(8, 1)].map((now) => at(levelAt, now))).toEqual([false, false, true, true]);
+  // From the class of Week 7 on, a move is for Weeks 5 and 6.
+  expect([day(7, 30), day(8), day(9, -1), day(9)].map((now) => at(day(7, 1), now))).toEqual([false, false, false, true]);
   // An entry from before doesn't count again.
   expect(at(day(7, 1), day(9), { 7: { entry: EXCUSED }, 8: { entry: EXCUSED } })).toBe(false);
 });

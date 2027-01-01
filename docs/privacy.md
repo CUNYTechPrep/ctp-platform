@@ -44,7 +44,7 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
 
 What a browser keeps goes by account, so the page doesn't show it to the next person who signs in. It's still on that computer until someone
 clears it, and the help pages say that too. [Homework that isn't saved yet](../content/docs/homework.mdx#saving) is kept there as well, for
-up to 30 days, and so are a [project pitch and a vote](../content/docs/project-pitches.mdx) that aren't saved. Those two only stay until rankings close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
+up to 30 days, and so are a [claim that they're changing to send again](../content/docs/self-advocacy.mdx#when-a-part-gets-not-yet) and a [project pitch and a vote](../content/docs/project-pitches.mdx) that aren't saved. A pitch and a vote only stay until rankings close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
 
 ## Who sees a fellow's work
 
@@ -91,13 +91,15 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   line that says so. A name they typed, and kudos from before the page said this, stay with the staff, the TAs and the instructors
   ([homework.md](homework.md#the-advancement-page), [self-advocacy](../content/docs/self-advocacy.mdx#who-helped-you))
 - **Feedback on a weekly entry** is for the fellow, the TAs of their section, the instructors and the staff of their track. It doesn't say who wrote it. The audit log does, without the note.
-  Which level a part was accepted at is for the same people, the fellow included.
+  Which level a part was accepted for is for the same people, the fellow included.
   We keep every answer to a part, with what the fellow had written there when someone read it, so they can look back at what changed. Those earlier words and answers are for the same people as the
   feedback, and for nobody else: a TA of another section reads only the entry as it is now. What a fellow changes and nobody answered isn't kept
   ([homework.md](homework.md#the-advancement-page))
+- **A fellow's level** is for them, their instructors, the staff of their track and the TAs of their own section. Those TAs see it where they answer a weekly entry, because an accept is for the next level.
+  Everyone else, a TA of another section too, sees it only when the fellow shows it ([profiles.md](profiles.md#badges), [your advancement](../content/docs/advancement.mdx#who-sees-what))
 - **The note after a sprint** is for the fellow once it's sent, and for their instructors and the staff of their track. Before that it's only on the screen of whoever writes it
   ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx#the-note-after-each-sprint))
-- **A reason to check in with a fellow,** like two entries in a row without anyone who helped, is only for their instructors. Their own TA sees that one too. We save it
+- **A reason to check in with a fellow,** like two entries in a row without anyone who helped, is only for their instructors. Their own TA sees that one too, and a sprint where nothing was accepted. We save it
   nowhere, and nobody is sorted by it ([homework.md](homework.md#the-advancement-page))
 - **Why someone asked to be excused** is for them, their own TA and their instructors. It never goes to Claude, a log, an export or an
   analytics view, and it's deleted when the work is turned in ([homework.md](homework.md#the-pages),

@@ -95,6 +95,13 @@ export const PAGES = {
   "/me/ai-help": { variants: [{ name: "my AI help, moved", path: "/me/ai-help", expect: { ...everyone(redirect("/me/ai")), "signed-out": redirect("/sign-in") } }] },
   "/me/agent-logs": { variants: [{ name: "my agent logs, moved", path: "/me/agent-logs", expect: { ...everyone(redirect("/me/ai")), "signed-out": redirect("/sign-in") } }] },
   "/me/advancement": { variants: [{ name: "my advancement", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  // Seeded: Maya's collaboration claim of week 1 got a "not yet".
+  "/me/advancement/claims/[id]/[part]": {
+    variants: [
+      { name: "every version of my claim", path: "/me/advancement/claims/{work:maya's entry}/collaboration", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "a claim that isn't there", path: "/me/advancement/claims/gate-nothing/collaboration", expect: { ...FELLOW_ONLY_PART, fellow: status(404) } },
+    ],
+  },
   "/me/team": {
     variants: [
       { name: "my team, with its sprint", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
@@ -425,6 +432,7 @@ export const PAGES = {
   "/homework/week/[week]/[slug]": {
     variants: [
       { name: "a code problem", path: "/homework/week/1/longest-name", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "a weekly entry that's in", path: "/homework/week/1/self-advocacy-1", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a writing exercise", path: "/homework/week/1/library-hold", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a system design exercise", path: "/homework/week/2/photo-wall", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a quiz", path: "/homework/week/2/park-quiz", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
@@ -433,6 +441,12 @@ export const PAGES = {
       { name: "the team tour", path: "/homework/week/2/team-tour", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "project pitches and ranking", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
+    ],
+  },
+  "/homework/week/[week]/[slug]/claim/[part]": {
+    variants: [
+      { name: "a claim to send again", path: "/homework/week/1/self-advocacy-1/claim/collaboration", matrix: ALL_COMBOS, expect: { "signed-out": redirect("/sign-in"), fellow: page(), partner: status(404), staff: status(404) } },
+      { name: "a part that isn't there", path: "/homework/week/1/self-advocacy-1/claim/gate-nothing", /* Not a part that an entry can have, so it says that before anyone signs in. */ expect: everyone(status(404)) },
     ],
   },
   "/homework/review": {
@@ -771,6 +785,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
+    route: "/api/admin/homework-excuses",
+    method: "POST",
+    path: "/api/admin/homework-excuses",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/evidence",
     method: "POST",
     path: "/api/admin/evidence",
@@ -900,6 +920,12 @@ export const APIS = [
     route: "/api/homework/items/[id]/submit",
     method: "POST",
     path: "/api/homework/items/gate-nothing/submit",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
+  },
+  {
+    route: "/api/homework/items/[id]/claim",
+    method: "POST",
+    path: "/api/homework/items/gate-nothing/claim",
     expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {

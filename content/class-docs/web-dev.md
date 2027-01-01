@@ -184,7 +184,7 @@ It's the same ladder on every track: a team, your own project or interview prep.
 
 - **Every week:** one claim for each dimension in your weekly entry, each with something that shows it and a sentence or two on why it's strong. Nothing strong to claim in a dimension yet? Say what you did and what's next.
 - **After each sprint demo:** I read your entries and promote you when the evidence is there. My feedback tells you which dimensions have moved and where you still need work. Week 13 is the last call.
-- **Once you move up, the level is yours.** Keep showing it, with at least one claim at that level or higher every sprint. If a sprint goes by without one, your TA or I will check in, and your next move up waits until you show it again.
+- **Once you move up, the level is yours.** If a sprint goes by without an accepted claim, your TA or I will check in. Your next move up doesn't wait for that.
 - **Your grade:** your level is your grade for the spring, and you choose whether to share it on your CTP profile.
 
 ### Before you can move up

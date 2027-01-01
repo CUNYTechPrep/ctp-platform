@@ -2,6 +2,8 @@
 import Link from "next/link";
 
 import { More } from "@/components/advancement/card";
+import { VersionBefore } from "@/components/advancement/changed-claim";
+import { FeedbackToRead } from "@/components/advancement/evidence";
 import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { eachPart, PartAtEveryLevel } from "@/components/advancement/rubric";
 import { FoldOnPhone } from "@/components/ctp/fold-on-phone";
@@ -9,7 +11,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { PreviousNext } from "@/components/ctp/previous-next";
 import { AppMap } from "@/components/homework/app-map";
 import { DesignAnswerView } from "@/components/homework/design-answers";
-import { ClaimLink, ClaimList, EntryList } from "@/components/homework/entry-box";
+import { ClaimLink, ClaimList, ClaimToRead, EntryList } from "@/components/homework/entry-box";
 import { InlineCode } from "@/components/homework/inline-code";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
@@ -18,11 +20,16 @@ import { ReadCode } from "@/components/homework/read-code";
 import { ShareFlag } from "@/components/homework/share-flag";
 import { SolutionBox } from "@/components/homework/solution-box";
 import { PitchText } from "@/components/pitches/pitch-text";
-import { DIMENSIONS } from "@/lib/homework/entry";
+import { goesFor, levelLabel } from "@/lib/badges/badges";
+import { answeredVersion } from "@/lib/badges/claim-history";
+import { changeInWords } from "@/lib/badges/new-words";
+import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
 import type { Solution } from "@/lib/homework/problem-files";
 import { scoreInWords, scoreOf } from "@/lib/homework/questions";
 import type { ReviewedWork } from "@/lib/homework/review";
-import { shortClassTime } from "@/lib/homework/weeks";
+import { longDay, shortClassTime } from "@/lib/homework/weeks";
+
+const NAMES = Object.fromEntries(DIMENSIONS.map(({ id, name }) => [id, name])) as Record<Dimension, string>;
 
 type Props = {
   submissionId: string;
@@ -65,11 +72,59 @@ function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">)
   if (kind === "TICK") return <p>Nothing to read. They tick this one off.</p>;
   if (kind === "REPO") return <ClaimLink link={work.body} />;
   if (kind !== "ENTRY") return <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>;
-  const give = feedback && Object.fromEntries(DIMENSIONS.map(({ id: part, name }) => [part, <GiveFeedback key={part} fromHomework submissionId={submissionId} who={work.fellow} check={work.checks[part]} part={part} about={`${name}, Week ${work.week}`} empty={work.claims[part].text.trim() === ""} state={feedback[part]} />]));
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} asks={feedback && work.ladder ? eachPart((part) => <PartAtEveryLevel part={part} />) : undefined} feedback={give ?? undefined} />
+    <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
+      {feedback && <CountsFor work={work} />}
+      <ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} asks={levelsFor(work)} feedback={feedback ? Object.fromEntries(DIMENSIONS.map(({ id }) => [id, answerTo(submissionId, work, id)])) : undefined} />
     </div>
+  );
+}
+
+const levelsFor = ({ feedback, ladder }: ReviewedWork) => (feedback && ladder ? eachPart((part) => <PartAtEveryLevel part={part} />) : undefined);
+
+function CountsFor({ work: { fellow, level } }: { work: ReviewedWork }) {
+  return level && <p>{fellow} is at {levelLabel(level)}, so what you accept counts for {levelLabel(goesFor(level))}. Only you, their instructors and the CTP staff see their level here.</p>;
+}
+
+/** The buttons under one part, or a box for the next answer when it changed. */
+function answerTo(submissionId: string, work: ReviewedWork, id: Dimension) {
+  const { fellow, claims, week, checks, level } = work;
+  // From an earlier semester: only to read.
+  if (level === null) return <FeedbackToRead key={id} feedback={work.feedback![id].feedback} by="They read" />;
+  const before = <VersionBefore claims={claims} part={id} by={fellow} version={answeredVersion(work.rounds?.[id] ?? [], work.submittedAt?.toISOString() ?? null)} />;
+  return <GiveFeedback key={id} fromHomework submissionId={submissionId} who={fellow} goesFor={goesFor(level)} check={checks[id]} part={id} about={`${NAMES[id]}, Week ${week}`} empty={claims[id].text.trim() === ""} before={before} state={work.feedback![id]} />;
+}
+
+/** An entry with something to look at again: each part that changed comes first, in a card of its own. */
+function ChangedEntry({ submissionId, work, changed }: { submissionId: string; work: ReviewedWork; changed: Dimension[] }) {
+  const { claims, fellow } = work;
+  const asks = levelsFor(work);
+  return (
+    <>
+      <CountsFor work={work} />
+      {changed.map((id) => {
+        const last = work.rounds?.[id].at(-1);
+        return (
+          <section key={id} aria-labelledby={`changed-${id}`} className="grid gap-3 rounded-lg border border-border bg-card p-4">
+            <div>
+              <h2 id={`changed-${id}`} className="font-heading text-xl font-semibold">
+                {NAMES[id]} changed after the {work.feedback![id].feedback?.notYet ? "note" : "feedback"}
+              </h2>
+              {last && <p className="text-sm text-muted-foreground">{changeInWords(last, claims[id], longDay)}</p>}
+            </div>
+            {asks?.[id]}
+            <ClaimToRead claims={claims} dimension={id} by={fellow} before={last?.claim} />
+            {answerTo(submissionId, work, id)}
+          </section>
+        );
+      })}
+      <section aria-labelledby="work" className="grid gap-3 rounded-lg border border-border bg-card p-4">
+        <h2 id="work" className="font-heading text-xl font-semibold">
+          The rest of the entry
+        </h2>
+        <ClaimList claims={claims} by={fellow} asks={asks} without={changed} feedback={Object.fromEntries(DIMENSIONS.map(({ id }) => [id, answerTo(submissionId, work, id)]))} />
+      </section>
+    </>
   );
 }
 
@@ -80,6 +135,7 @@ export function WorkView({ submissionId, work, solution, back, keep = "" }: Prop
   // On time says enough. A quiz ends for everyone at once.
   const due = work.due && !onTime ? ` ${work.quiz ? "The quiz closed" : "It was due"} ${shortClassTime(work.due)}.` : "";
   const isEntry = work.kind === "ENTRY";
+  const changed = DIMENSIONS.flatMap(({ id }) => (work.feedback?.[id].feedback?.changed ? [id] : []));
   const to = (neighbor: ReviewedWork["next"]) => neighbor && { href: `/homework/review/${encodeURIComponent(neighbor.submissionId)}${keep}`, name: neighbor.name };
   const others = (label: string) => <PreviousNext label={label} previous={to(work.previous)} next={to(work.next)} />;
 
@@ -92,13 +148,17 @@ export function WorkView({ submissionId, work, solution, back, keep = "" }: Prop
   );
   const theirs = (
     <div className="grid min-w-0 content-start gap-6">
-      <section aria-labelledby="work" className="grid gap-3">
-        <h2 id="work" className="font-heading text-xl font-semibold">
-          Their work
-        </h2>
-        {work.questions?.key && <p className="font-medium">{scoreInWords(scoreOf(work.questions.questions, work.questions.replies, work.questions.key))}</p>}
-        <TheirWork submissionId={submissionId} work={work} />
-      </section>
+      {changed.length > 0 ? (
+        <ChangedEntry submissionId={submissionId} work={work} changed={changed} />
+      ) : (
+        <section aria-labelledby="work" className="grid gap-3">
+          <h2 id="work" className="font-heading text-xl font-semibold">
+            Their work
+          </h2>
+          {work.questions?.key && <p className="font-medium">{scoreInWords(scoreOf(work.questions.questions, work.questions.replies, work.questions.key))}</p>}
+          <TheirWork submissionId={submissionId} work={work} />
+        </section>
+      )}
       {isEntry && <More text="What was asked">{asked}</More>}
       {work.share && <ShareFlag submissionId={submissionId} fellow={work.fellow} note={work.share.note} left={work.share.left} />}
       <EntryList title="Entries from other weeks" entries={work.entries} by={work.own ? "you" : work.fellow} />
