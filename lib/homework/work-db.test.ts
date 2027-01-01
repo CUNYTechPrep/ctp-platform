@@ -852,6 +852,18 @@ describe("a claim that got “not yet”", () => {
     }
   });
 
+  it("still knows its own send when the semester ended before the answer arrived", async () => {
+    const seen = (await seenNow("collaboration")) as SendClaimInput["seen"];
+    expect(await send("My review caught a bug.", day(1))).toMatchObject({ ok: true });
+    await db.cohort.update({ where: { id: cohortId }, data: { endsOn: day(10) } });
+    try {
+      expect(await send("My review caught a bug.", day(20), { seen })).toEqual({ ok: true, updatedAt: day(1) });
+      expect(await send("Something else.", day(20), { seen })).toEqual({ ok: false, reason: "over" });
+    } finally {
+      await db.cohort.update({ where: { id: cohortId }, data: { endsOn: null } });
+    }
+  });
+
   it("needs something new that could be turned in, and hides keys", async () => {
     expect(await send("I reviewed a pull request.", day(1), { claim: { text: "I reviewed a pull request.", link: "https://example.com/pull/7" } })).toEqual({ ok: false, reason: "unchanged" });
     expect(await send(" ", day(1))).toMatchObject({ ok: false, reason: "unfinished", message: expect.stringContaining("Collaboration is still empty") });
@@ -994,6 +1006,21 @@ describe("asking to be excused", () => {
     // Asking again doesn't undo a yes.
     await ask("cy", "longest-name", "Another reason");
     expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: REASON });
+  });
+
+  it.each(["ta", "cy"])("waits for the account of %s before it holds the request", async (who) => {
+    await ask("cy", "longest-name");
+    const [{ id }, { userId }] = [await request(), await viewerOf(who)];
+    const { answered } = await db.$transaction(async (tx) => {
+      // As in excuseOldWork: the accounts first, and then the requests.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+      const answered = answer("ta", true);
+      await expect.poll(async () => (await db.$queryRaw<{ waits: bigint }[]>`SELECT count(*) AS waits FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%ORDER BY id FOR SHARE%'`)[0]!.waits > 0n).toBe(true);
+      await tx.$queryRaw`SELECT id FROM excuse_requests WHERE id = ${id} FOR UPDATE NOWAIT`;
+      // In an object, because the transaction would wait for a promise on its own.
+      return { answered };
+    });
+    expect(await answered).toBe("answered");
   });
 
   it("leaves the item past due after a no, and they can ask again or turn it in late", async () => {

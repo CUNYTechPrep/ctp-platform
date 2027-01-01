@@ -102,6 +102,8 @@ export function SendClaim({ itemId, userId, part, claims: saved, state: { words,
 
   async function send() {
     setSending(true);
+    // What the last try said isn't about this one.
+    setProblem(null);
     const { text, link, turns, picked } = claims[part] as Claims["agents"];
     const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/claim`, { openedBy: userId, part, claim: { text, link, ...(part === "agents" && { ...(turns !== undefined && { turns }), ...(picked && { picked }) }) }, seen: { words, at: feedback?.at } });
     setSending(false);
