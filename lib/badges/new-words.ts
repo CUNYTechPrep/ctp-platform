@@ -73,10 +73,16 @@ export function hasNew(before: Claim, now: Claim): boolean {
   return link || text.some(({ isNew }) => isNew) || turns.some(({ isNew }) => isNew) || picked.includes(true);
 }
 
+/** The same turns from chats, and not in the same order: they took one out and picked it again. */
+function inAnotherOrder(before: Claim, now: Claim): boolean {
+  const [was, is] = [before.picked ?? [], now.picked ?? []];
+  return was.length === is.length && is.some((one, at) => !sameTurns(one, was[at]!));
+}
+
 /** What the page says over a part that changed after its last answer. `day` writes a date. */
 export function changeInWords({ claim, accepted, level, resentAt }: Pick<Round, "claim" | "accepted" | "level" | "resentAt">, now: Claim, day: (date: Date) => string): string {
   const when = resentAt ? `Sent again on ${day(new Date(resentAt))}.` : "Changed after the last answer.";
   const was = accepted ? ` It was accepted${level ? ` for FE${level}` : ""} before that.` : "";
-  const marks = claim === null ? "The platform didn't keep what it said before, so it can't show what's new." : hasNew(claim, now) ? "What's new is underlined." : hasNew(now, claim) ? "Something was taken out, and nothing is new." : "Only spaces or lines changed.";
+  const marks = claim === null ? "The platform didn't keep what it said before, so it can't show what's new." : hasNew(claim, now) ? "What's new is underlined." : hasNew(now, claim) ? "Something was taken out, and nothing is new." : inAnotherOrder(claim, now) ? "Nothing is new. The turns from chats are in another order." : "Only spaces or lines changed.";
   return `${when}${was} ${marks}`;
 }

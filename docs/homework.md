@@ -573,7 +573,7 @@ their answer.
   where nothing is turned in. What the fellow had asked about gets a yes and keeps its reason. The page gives a number and never a title, and the server refuses when the number changed. The audit log has one line for all of
   it: `excuse.old_work` or `excuse.old_work_taken_back`, with the number, the week and how many had got a no
 - Each answer writes `excuse.approved` or `excuse.declined` to the audit log in the same
-  transaction, with the homework and the answer before it. Never the reason.
+  transaction, with the homework and the answer before it. Never the reason. It locks the two accounts and then the request, in the same order as excusing everything at once
 
 **Sharing an answer in class** (`lib/homework/share.ts`). A TA or an instructor who reads an answer can flag it
 to be shown in class, with a **Note for Fellow**, like what to talk about. `/homework/share` lists

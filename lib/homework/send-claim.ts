@@ -41,8 +41,6 @@ export async function sendClaim(db: Db, { place, userId, itemId, input, now }: {
   return db.$transaction(async (tx): Promise<SendClaimResult> => {
     const found = await tx.submission.findFirst({ where: theirs, select: { id: true } });
     if (!found) return { ok: false, reason: "missing" };
-    // Someone without a place in the next semester still opens their old homework. Nobody would answer this.
-    if (!(await isRunning(tx, place.semesterId, now))) return { ok: false, reason: "over" };
     // An answer can arrive at this very moment. Whoever is second sees what the first did.
     await lockEntry(tx, found.id);
     const entry = await tx.submission.findUniqueOrThrow({ where: { id: found.id }, select: { claims: true, updatedAt: true } });
@@ -53,6 +51,8 @@ export async function sendClaim(db: Db, { place, userId, itemId, input, now }: {
     const [words, newWords] = [wordsOf(before, part), wordsOf(sent, part)];
     // It arrived before, and only the answer got lost.
     if (words === newWords && seen.words !== words) return { ok: true, updatedAt: entry.updatedAt };
+    // Someone without a place in the next semester still opens their old homework. Nobody would answer this.
+    if (!(await isRunning(tx, place.semesterId, now))) return { ok: false, reason: "over" };
     if (!last?.notYet) return { ok: false, reason: "closed" };
     if (closedByMoving({ notYet: true, at: last.at.toISOString() }, await levelAtOf(tx, userId))) return { ok: false, reason: "moved-up" };
     if (seen.words !== words || seen.at !== last.at.toISOString()) return { ok: false, reason: "stale" };

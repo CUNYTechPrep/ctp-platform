@@ -54,5 +54,8 @@ it("says what happened since the last answer", () => {
   expect(changeInWords(round, now, day)).toBe("Sent again on Tuesday, March 9. What's new is underlined.");
   expect(changeInWords({ ...round, accepted: true, level: 2, resentAt: null }, claim({ text: "I reviewed" }), day)).toBe("Changed after the last answer. It was accepted for FE2 before that. Something was taken out, and nothing is new.");
   expect(changeInWords(round, claim({ text: "I reviewed it.\n" }), day)).toBe("Sent again on Tuesday, March 9. Only spaces or lines changed.");
+  const [one, two] = [turns("one"), turns("two")];
+  expect(changeInWords({ ...round, claim: claim({ picked: [one, two] }) }, claim({ picked: [two, one] }), day)).toBe("Sent again on Tuesday, March 9. Nothing is new. The turns from chats are in another order.");
+  expect(changeInWords({ ...round, claim: claim({ picked: [one, two] }) }, claim({ picked: [two] }), day)).toMatch(/Something was taken out, and nothing is new\.$/);
   expect(changeInWords({ ...round, claim: null }, now, day)).toMatch(/didn't keep what it said before/);
 });
