@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { MAX_SPRINT_TEXT, SPRINT_PARTS, type SprintPart, type Written } from "@/lib/team-plan/sprint";
+import { MAX_SPRINT_TEXT, RETRO_EMPTY, SPRINT_PARTS, type SprintPart, type Written } from "@/lib/team-plan/sprint";
 
 import { sendSprint } from "./send";
 
@@ -36,7 +36,7 @@ function stillTyped(part: SprintPart, typed: Typed | null, written: Written | nu
 export function KeepSprint({ sprint }: { sprint: number }) {
   useEffect(() => {
     const { pathname, search } = window.location;
-    if (pathname !== "/me/team" || /[?&]sprint=/.test(search)) return;
+    if (!["/me/team", "/me/team/finish"].includes(pathname) || /[?&]sprint=/.test(search)) return;
     const query = new URLSearchParams(search);
     query.set("sprint", String(sprint));
     window.history.replaceState(window.history.state, "", `${pathname}?${query}`);
@@ -52,7 +52,7 @@ export function StandInForPlan({ children }: { children: ReactNode }) {
 }
 
 /** Says who runs the sprint, and lets someone else do it when the TPM isn't there. */
-export function SprintDesk({ teamId, sprint, tpm, written, open, finished, says = true, children }: { teamId: string; sprint: number; tpm: { name: string; you: boolean } | null; written: Record<SprintPart, Written | null>; /** What can still change. */ open: Record<SprintPart, boolean>; finished: boolean; /** Off where there's nothing to write now. */ says?: boolean; children: ReactNode }) {
+export function SprintDesk({ teamId, sprint, tpm, written, open, finished, children }: { teamId: string; sprint: number; tpm: { name: string; you: boolean } | null; written: Record<SprintPart, Written | null>; /** What can still change. */ open: Record<SprintPart, boolean>; finished: boolean; children: ReactNode }) {
   const [here, setHere] = useState(false);
   const plan = useContext(StandInContext);
   const key = `${teamId} ${sprint}`;
@@ -72,7 +72,7 @@ export function SprintDesk({ teamId, sprint, tpm, written, open, finished, says 
     <DeskContext.Provider value={{ teamId, sprint, standIn, writes, typed, inBoxes: all, type, keepSaved }}>
       {unsaved.length > 0 && <span hidden data-unsaved-sprint="" />}
       {tooLate}
-      {!finished && says && <div className="grid gap-2">
+      {!finished && <div className="grid gap-2">
         <p ref={line} tabIndex={-1} className="outline-none">{tpm === null ? `Nobody is TPM of Sprint ${sprint}, so anyone on the team can write here.` : tpm.you ? `You're the TPM of Sprint ${sprint}. Go through this with your team.` : standIn ? `You're doing this for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM of Sprint ${sprint}, and leads this.`}</p>
         {!writes && (
           <Button type="button" variant="outline" size="sm" className="w-fit" onClick={setStandIn}>
@@ -119,7 +119,7 @@ function useShowAgain() {
       // The class they're writing standup notes for stays picked too, and so does the team.
       const query = new URLSearchParams(window.location.search);
       const kept = ["week", "team"].flatMap((name) => { const value = query.get(name); return value ? [[name, value]] : []; });
-      const page = window.location.pathname.startsWith("/me/team/plan") ? window.location.pathname : "/me/team";
+      const page = /^\/me\/team\/(plan|finish)/.test(window.location.pathname) ? window.location.pathname : "/me/team";
       window.history.replaceState(window.history.state, "", `${page}?${new URLSearchParams([["sprint", String(sprint)], ...kept])}`);
     }
     router.refresh();
@@ -315,50 +315,68 @@ export function StartButton({ disabled }: { disabled: boolean }) {
   return writes && <div className="flex items-center gap-1"><Button type="submit" value={START} disabled={disabled}>Start the sprint</Button><HelpIcon about="starting a sprint" /></div>;
 }
 
+const RetroCard = ({ children }: { children: ReactNode }) => <AdvancementCard id="retro" title="Retro">{children}</AdvancementCard>;
+
 function Retro({ written, before }: { written: Written | null; before: string[] }) {
-  const { teamId, sprint, standIn, typed } = useContext(DeskContext);
+  const { teamId, sprint, standIn } = useContext(DeskContext);
   const showAgain = useShowAgain();
+  const router = useRouter();
   const boxes = useBoxes("retro", written);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Finishing locks all of it, so what's typed would be lost.
-  const first = boxes.changed ? "retro" : typed.plan && !typed.plan.saved ? "plan" : null;
+  const finish = useRef<HTMLButtonElement>(null);
+  // What they typed is saved with the same press, so that's what the question is about.
+  const empties = SPRINT_PARTS.retro.every(({ id }) => boxes.text[id]!.trim() === "");
+  const first = boxes.changed ? [...before.filter((one) => one !== RETRO_EMPTY), ...(empties ? [RETRO_EMPTY] : [])] : before;
 
   async function run(finishes: boolean) {
     setBusy(true);
-    const went = finishes ? await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish" }, `Sprint ${sprint} is finished`) : await boxes.save();
+    const saved: Went = finishes && !boxes.changed ? "done" : await boxes.save();
+    const went: Went = saved === "done" && finishes ? await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish" }, `Sprint ${sprint} is finished`, boxes.changed ? "The retro is saved, and the sprint isn't finished" : undefined) : saved;
     if (went === "done" && !finishes) toast.success("The retro is saved");
     setAsking(false);
-    showAgain(went);
     setBusy(false);
+    if (went === "done" && finishes) {
+      // The address only has the team for someone with more than one.
+      const team = new URLSearchParams(window.location.search).get("team");
+      return router.push(`/me/team?${new URLSearchParams({ sprint: String(sprint), ...(team && { team }) })}`);
+    }
+    // The retro can be saved without the finish. The page has to know, or the next save looks like someone else's came first.
+    showAgain(went ?? (finishes && boxes.changed && saved === "done" ? "done" : null));
   }
 
   return (
     <form
       aria-label={`Retro of Sprint ${sprint}`}
-      className="grid gap-4"
+      data-wide=""
+      className={cn("grid gap-8", READING)}
       onSubmit={(event) => {
         event.preventDefault();
         void run(false);
       }}
     >
-      <p>Look back with your team first. It&apos;s about how you work together, so leave names out.</p>
-      <Boxes part="retro" boxes={boxes} busy={busy} written={written} />
-      <div className="flex flex-wrap gap-3">
-        <Button type="button" disabled={busy} onClick={() => setAsking(true)}>Finish the sprint</Button>
-        <Button type="submit" variant="outline" disabled={!boxes.changed || boxes.newer || busy}>Save the retro</Button>
-        <HelpIcon about="finishing a sprint" className="-ml-2" />
+      <RetroCard>
+        <p>Look back with your team first. It&apos;s about how you work together, so leave names out.</p>
+        <Boxes part="retro" boxes={boxes} busy={busy} written={written} />
+      </RetroCard>
+      <div className="grid gap-2">
+        <div className="flex flex-wrap gap-3">
+          <Button ref={finish} type="button" disabled={busy} onClick={() => setAsking(true)}>Finish the sprint</Button>
+          <Button type="submit" variant="outline" disabled={!boxes.changed || boxes.newer || busy}>Save the retro</Button>
+          <HelpIcon about="finishing a sprint" className="-ml-2" />
+        </div>
+        <p className="text-sm text-muted-foreground">It asks once more, and then locks the plan, the roles, the retro and the standup notes.</p>
       </div>
       <Dialog open={asking} onOpenChange={(next) => !busy && setAsking(next)}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); finish.current?.focus(); }}>
           <DialogHeader>
-            <DialogTitle>{first ? `Save the ${first} first` : `Finish Sprint ${sprint}?`}</DialogTitle>
-            <DialogDescription>{first ? `What you typed in the ${first} isn't saved yet, and nothing can change once the sprint is finished.` : "It locks the plan, the roles, the retro and the standup notes. Only CTP staff can open it again. It changes nothing about homework, levels or badges."}</DialogDescription>
+            <DialogTitle>{boxes.newer ? "Look at the retro first" : `Finish Sprint ${sprint}?`}</DialogTitle>
+            <DialogDescription>{boxes.newer ? "Someone else saved the retro while you typed, and nothing can change once the sprint is finished." : `${boxes.changed ? "It saves the retro you typed, and then locks the plan, the roles, the retro and the standup notes." : "It locks the plan, the roles, the retro and the standup notes."} Only CTP staff can open it again. It changes nothing about homework, levels or badges.`}</DialogDescription>
           </DialogHeader>
-          {!first && before.length > 0 && <><p>Look at these first. None of them stops you.</p><ul className="list-disc pl-5">{before.map((one) => <li key={one}>{one}</li>)}</ul></>}
+          {!boxes.newer && first.length > 0 && <><p>Look at these first. None of them stops you.</p><ul className="list-disc pl-5">{first.map((one) => <li key={one}>{one}</li>)}</ul></>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => setAsking(false)} disabled={busy}>Go back</Button>
-            {!first && <Button type="button" onClick={() => void run(true)} disabled={busy}>{busy ? "Finishing…" : "Finish and lock it"}</Button>}
+            {!boxes.newer && <Button type="button" onClick={() => void run(true)} disabled={busy}>{busy ? "Finishing…" : boxes.changed ? "Save, finish and lock it" : "Finish and lock it"}</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -369,7 +387,13 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
 /** The last step: the retro, and then it locks. */
 export function FinishSprint({ written, before }: { written: Written | null; before: string[] }) {
   const { writes, typed } = useContext(DeskContext);
-  return writes || (typed.retro && !typed.retro.saved) ? <Retro written={written} before={before} /> : <><p>The TPM does this with the team. Someone else can when the TPM isn&apos;t here, with the button above.</p>{written && <SprintRead part="retro" written={written} />}</>;
+  if (writes || (typed.retro && !typed.retro.saved)) return <Retro written={written} before={before} />;
+  return (
+    <>
+      <RetroCard><SprintRead part="retro" written={written} /></RetroCard>
+      <p>The TPM finishes the sprint with the team. Someone else can when the TPM isn&apos;t here, with the button above.</p>
+    </>
+  );
 }
 
 /** For the staff of the track. */

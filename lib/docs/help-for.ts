@@ -13,7 +13,7 @@ export const HELP_FOR = {
   "picking work": "your-team#picking-the-work",
   "picking roles": "your-team#who-has-which-role",
   "starting a sprint": "your-team#your-teams-plan",
-  "finishing a sprint": "your-team#your-teams-plan",
+  "finishing a sprint": "your-team#finishing-a-sprint",
   "the issues of a sprint": "your-team#the-issues-of-a-sprint",
   "your milestone": "your-team#your-milestone",
   "making a key": "token-use#your-keys",

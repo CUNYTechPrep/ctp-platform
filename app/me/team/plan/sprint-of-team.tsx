@@ -10,7 +10,7 @@ import { BacklogTable, IssuesCard } from "@/components/team-plan/issues-card";
 import { SITS } from "@/components/team-plan/pick-role";
 import { Row, Rows } from "@/components/team-plan/plan-parts";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
-import { FinishSprint, ReopenSprint, SprintDesk, SprintRead } from "@/components/team-plan/sprint-writer";
+import { ReopenSprint, SprintRead } from "@/components/team-plan/sprint-writer";
 import { Button } from "@/components/ui/button";
 import { shortClassTime } from "@/lib/homework/weeks";
 import { weeksInWords } from "@/lib/team-badges/board";
@@ -41,7 +41,7 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
 function StateLine({ team: { stage, ends, open, canStart, needs, starts, late }, own }: { team: TeamSprintPage; own: boolean }) {
   const words =
     stage === "plan" ? (late ? "It starts as soon as every role has someone." : `${canStart && !needs ? "Nobody has to press start: it" : "It"} starts by itself ${starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}${needs ? ", once every role has someone" : ""}.`)
-    : open.retro ? <>In progress. {own ? <><a href="#finish" className={LINK}>Finish the sprint</a> when you&apos;ve looked back with your team.</> : "The team can finish it now."}</>
+    : open.retro ? <>In progress. {own ? "Look back with your team, and then finish it." : "The team can finish it now."}</>
     : `In progress. ${own ? "You" : "The team"} can finish it from an hour before class${ends ? ` on ${SHORT_DAY.format(ends)}` : ", the last one of the sprint"}.`;
   return <p className="text-sm text-muted-foreground">{words}</p>;
 }
@@ -202,6 +202,7 @@ function SprintCard({ team, own, reopens }: { team: TeamSprintPage; own?: Own; r
       {roles}
       <StateLine team={team} own={own !== undefined} />
       {!work && <NoApp team={team} />}
+      {own && open.retro && <Button asChild className="w-fit"><Link href={`/me/team/finish?${new URLSearchParams({ sprint: String(sprint), ...(own.several && { team: id }) })}`}>Finish the sprint</Link></Button>}
       {own ? (
         <p><Link href={planAt()} className={LINK}>{open.plan ? "Change the plan or the roles" : "The whole plan, and the roles"}</Link></p>
       ) : (plan || tryNow) && (
@@ -226,10 +227,10 @@ const Wide = ({ className, children }: { className?: string; children: ReactNode
 
 /** One sprint of one team, and only the stage it's in. `beside` goes next to the sprint, where there's room. Without `own` someone only reads it, and gets the standup notes and the Backlog here too. */
 export function SprintOfTeam({ team, own, beside, reopens = false }: { team: TeamSprintPage; own?: Own; beside?: ReactNode; /** They're staff of its track. */ reopens?: boolean }) {
-  const { id, name, sprint, stage, tpm, plan, retro, work, open, before, notes, coming } = team;
+  const { id, name, sprint, stage, retro, work, open, notes, coming } = team;
   const pick = own && open.plan ? `/me/team/plan?${new URLSearchParams({ sprint: String(sprint), ...(own.several && { team: id }) })}` : undefined;
-  const parts = (
-    <>
+  return (
+    <section aria-label={name} data-sprint={sprint} data-wide="" className={`grid gap-8 ${READING}`}>
       <div data-wide="" className={`grid gap-8 lg:gap-x-6 ${beside ? "lg:grid-cols-2" : ""}`}>
         {/* On a phone the sprint and its issues are first. */}
         {beside && <div className="grid min-w-0 max-lg:order-1">{beside}</div>}
@@ -240,14 +241,7 @@ export function SprintOfTeam({ team, own, beside, reopens = false }: { team: Tea
       {!own && stage !== "finished" && work && work.backlog.length > 0 && <AdvancementCard id={`backlog-${id}`} title="Backlog"><BacklogTable work={work} /></AdvancementCard>}
       {!own && stage === "progress" && <Standups team={team} />}
       {!own && stage !== "progress" && notes.length > 0 && <More text={stage === "plan" ? "Standup notes before the sprint" : "Standup notes"}>{notes.map((one) => <Part key={one.week} title={`Week ${one.week}`}><Notes of={one} /></Part>)}</More>}
-      {stage === "progress" && open.retro && (
-        <section id="finish" className="scroll-mt-20">
-          <AdvancementCard id={`finish-${id}`} title="Finish the sprint">
-            {own ? <FinishSprint written={retro} before={before} /> : <><p>The team can finish it now.</p>{retro && <SprintRead part="retro" written={retro} />}</>}
-          </AdvancementCard>
-        </section>
-      )}
-    </>
+      {!own && stage === "progress" && retro && <AdvancementCard id={`retro-${id}`} title="Retro"><SprintRead part="retro" written={retro} /></AdvancementCard>}
+    </section>
   );
-  return <section aria-label={name} data-sprint={sprint} data-wide="" className={`grid gap-8 ${READING}`}>{own ? <SprintDesk teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={stage === "finished"} says={stage === "progress" && open.retro}>{parts}</SprintDesk> : parts}</section>;
 }

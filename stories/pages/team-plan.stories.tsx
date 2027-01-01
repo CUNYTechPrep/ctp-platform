@@ -217,11 +217,13 @@ export const OnTwoTeams: Story = {
 
 /** Around the last class: the retro is the last step, and then it locks. */
 export const Finishing: Story = {
-  args: { teams: [ending] },
+  args: { on: "finish", teams: [ending] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("link", { name: "Finish the sprint" })).toHaveAttribute("href", "#finish");
-    await expect(canvas.getByText("3 features weren't done by the last class: 8 of 11 points.")).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Goes back to the Backlog, 3 issues" })).toBeVisible();
+    await expect(rowsOf(canvas, "Goes back to the Backlog")).toHaveLength(3);
+    await expect(canvas.getByRole("heading", { name: "Done, 2 of 5 issues" })).toBeVisible();
+    await expect(canvas.getByText("3 of 11 points.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
     await waitFor(() => expect(dialog.getByText(/3 features aren't done/)).toBeVisible());
@@ -229,13 +231,97 @@ export const Finishing: Story = {
     await expect(post.spy).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Finish and lock it" }));
     await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "POST", { teamId: "owls", sprint: 2, standIn: false, step: "finish" }]]));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2"));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** What they typed in the retro is saved with the same press, before it locks. */
+export const FinishingWithTheRetro: Story = {
+  tags: ["!design-system"],
+  args: { on: "finish", teams: [ending] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
+    await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/3 features aren't done/)).toBeVisible());
+    await expect(dialog.queryByText(/The retro is empty/)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Save, finish and lock it" }));
+    await waitFor(() => expect(sent().map(([, method, body]) => [method, (body as { step?: string }).step ?? null])).toEqual([["PUT", null], ["POST", "finish"]]));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2"));
+  },
+};
+
+/** They took out what was saved, so it asks about an empty retro again. */
+export const FinishingWithoutTheRetro: Story = {
+  tags: ["!design-system"],
+  args: { on: "finish", teams: [{ ...ending, retro: { text: { wentWell: "Pairing", change: "", tryNext: "" }, at: "2027-03-19T12:00:00.000Z", by: "Ana Lima" }, before: [] }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.clear(canvas.getByRole("textbox", { name: "What went well" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/The retro is empty/)).toBeVisible());
+  },
+};
+
+/** From an hour before the last class, the team's page has the way there. */
+export const ReadyToFinish: Story = {
+  args: { teams: [ending] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("In progress. Look back with your team, and then finish it.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Finish the sprint" })).toHaveAttribute("href", "/me/team/finish?sprint=2");
+    await expect(canvas.getByText("3 features weren't done by the last class: 8 of 11 points.")).toBeVisible();
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+  },
+};
+
+/** Everyone else on the team reads it, until they say that the TPM isn't there. */
+export const FinishingWithoutTheTpm: Story = {
+  args: { on: "finish", teams: [{ ...ending, tpm: { name: "Ben Cole", you: false } }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: "Finish the sprint" })).toBeNull();
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "The TPM isn't here, I'll do it" }));
+    await expect(canvas.getByRole("button", { name: "Finish the sprint" })).toBeVisible();
+  },
+};
+
+/** Nothing is left. */
+export const FinishingEverything: Story = {
+  args: { on: "finish", teams: [{ ...ending, work: ending.work && { ...ending.work, weeks: ending.work.weeks.map((week) => ({ ...week, features: week.features.filter(({ done }) => done) })) } }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Done, 2 of 2 issues" })).toBeVisible();
+    await expect(canvas.queryByText(/Goes back/)).toBeNull();
+  },
+};
+
+/** The page opens an hour before the last class. */
+export const TooEarlyToFinish: Story = {
+  tags: ["!design-system"],
+  args: { on: "finish", teams: [progress] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("You can finish Sprint 2 from an hour before class on Fri, Mar 12.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Finish the sprint" })).toBeNull();
+  },
+};
+
+/** A partner's team has nothing from GitHub, so it only has the retro. */
+export const PartnersTeamFinishes: Story = {
+  args: { on: "finish", teams: [{ ...ending, partner: true, work: null }] },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).not.toHaveTextContent(/GitHub|Backlog|[Mm]ilestone/);
   },
 };
 
 /** What didn't save stays in its boxes. */
 export const ChangedMeanwhile: Story = {
-  args: { teams: [ending] },
+  args: { on: "finish", teams: [ending] },
   beforeEach: late.install,
   play: async ({ canvasElement }) => {
     late.spy.mockClear();
@@ -253,7 +339,7 @@ export const ChangedMeanwhile: Story = {
 
 /** Signed out since the page opened. It stays as it is, so what's typed isn't lost. */
 export const NotSaved: Story = {
-  args: { teams: [ending] },
+  args: { on: "finish", teams: [ending] },
   beforeEach: signedOut.install,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -269,31 +355,31 @@ export const NotSaved: Story = {
 
 const theirs = { text: { wentWell: "The new map.", change: "", tryNext: "" }, at: "2027-03-12T20:30:00.000Z", by: "Ben Cole" };
 /** The page gets something newer, like it does after a save or when someone comes back to it. */
-function Newer({ teams, next, frame }: { teams: OwnSprint[]; next: OwnSprint; frame: Parameters<typeof OwnPlanView>[0]["frame"] }) {
+function Newer({ teams, next, ...page }: Pick<Parameters<typeof OwnPlanView>[0], "frame" | "teams" | "on"> & { next: OwnSprint }) {
   const [now, setNow] = useState(teams);
   return (
     <>
       <button type="button" onClick={() => setNow([next])}>The page gets newer</button>
-      <OwnPlanView frame={frame} teams={now} />
+      <OwnPlanView {...page} teams={now} />
     </>
   );
 }
 
 /** Typed words aren't lost: not when a teammate saves first, not by finishing the sprint, and not by leaving without a question. */
 export const TypedAndNotSaved: Story = {
-  args: { teams: [ending] },
-  render: ({ frame, teams }) => <Newer frame={frame} teams={teams} next={{ ...ending, retro: theirs }} />,
+  args: { on: "finish", teams: [ending] },
+  render: ({ frame, teams, on }) => <Newer frame={frame} teams={teams} on={on} next={{ ...ending, retro: theirs }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
     const ask = spyOn(window, "confirm").mockReturnValue(false);
-    await userEvent.click(canvas.getByRole("link", { name: "Sprint 3" }));
+    await userEvent.click(canvas.getAllByRole("link", { name: "Your team" })[0]!);
     await expect(ask).toHaveBeenCalledOnce();
     ask.mockRestore();
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByRole("heading", { name: "Save the retro first" })).toBeVisible());
-    await expect(dialog.queryByRole("button", { name: "Finish and lock it" })).toBeNull();
+    await waitFor(() => expect(dialog.getByText(/^It saves the retro you typed, and then locks/)).toBeVisible());
+    await expect(dialog.getByRole("button", { name: "Save, finish and lock it" })).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Go back" }));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "The page gets newer" }));
@@ -309,8 +395,8 @@ export const TypedAndNotSaved: Story = {
 
 /** A teammate finished the sprint while someone typed. Their words stay on the page, to copy. */
 export const FinishedWhileTyping: Story = {
-  args: { teams: [ending] },
-  render: ({ frame, teams }) => <Newer frame={frame} teams={teams} next={finished} />,
+  args: { on: "finish", teams: [ending] },
+  render: ({ frame, teams, on }) => <Newer frame={frame} teams={teams} on={on} next={finished} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Standups on time");
