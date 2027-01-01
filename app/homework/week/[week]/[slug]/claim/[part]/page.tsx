@@ -31,13 +31,13 @@ export default async function ChangeClaimPage({ params }: { params: Promise<{ we
       const [userId, now] = [session.user.id, new Date()];
       // The same check as on the entry's own page.
       const problem = (await loadProblem(db, place, userId, week, slug, false, now)) ?? notFound();
-      const entry = (await loadOwnEntry(db, userId, { itemId: problem.itemId })) ?? notFound();
+      const entry = (await loadOwnEntry(db, userId, { itemId: problem.itemId }, now)) ?? notFound();
       return { entry, title: problem.title, userId, work: await loadEntryWork(db, viewer, userId, week, now), over: !canStillChange("SUBMITTED", problem.due, now) };
     }),
   ]);
   const state = entry.feedback[part];
-  // Someone accepted it since, it never got a "not yet", or they moved up. The entry says where it stands.
-  if (!state.feedback?.notYet || entry.closed.includes(part)) redirect(back);
+  // Someone accepted it since, it never got a "not yet", they moved up, or the semester is over. The entry says where it stands.
+  if (!state.feedback?.notYet || entry.closed.includes(part) || entry.ended) redirect(back);
   return (
     <div>
       <PageHeader back={{ href: back, text: `${title}, Week ${week}` }} title={`Change your ${name} claim`} description={over ? `Week ${week} is over, and only a claim with “Not yet” can still change.` : "It stays open until it's accepted, also after the entry is due."} />

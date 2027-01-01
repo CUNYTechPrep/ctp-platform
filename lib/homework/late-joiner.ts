@@ -53,9 +53,12 @@ export async function excuseOldWork(db: Db, { actorId, userId, joined, seen, ref
     if (!there || there.status === "CLOSED" || !managesFellow(manager, there.cohortMemberships, now) || !managesTeams(manager, place)) return NOT_THERE;
     const audit = (action: string, count: number, more = {}) => writeAudit(tx, { actorId, action, targetType: "user", targetId: userId, metadata: { count, sectionId: place.sectionId, ...more }, note });
 
+    // A TA who answers a request locks its row too (excuses.ts). So nobody's answer changes between the count and the write.
+    await tx.$queryRaw`SELECT id FROM excuse_requests WHERE "userId" = ${userId} ORDER BY id FOR UPDATE`;
     if (joined === null) {
-      const { count } = await tx.excuseRequest.deleteMany({ where: givenAtOnce(userId, place) });
-      if (count === 0) return CHANGED;
+      const count = await countGivenAtOnce(tx, userId, place);
+      if (count === 0 || count !== seen) return CHANGED;
+      await tx.excuseRequest.deleteMany({ where: givenAtOnce(userId, place) });
       await audit("excuse.old_work_taken_back", count);
       return { ok: true, count };
     }

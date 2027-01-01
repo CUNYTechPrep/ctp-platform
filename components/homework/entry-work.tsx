@@ -195,7 +195,9 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, t
   const older = items.filter((item) => item.week !== week && item.submissionId !== null);
   const canLink = ({ kind, submissionId }: WorkItem) => submissionId !== null && kind !== "TICK";
   const gitHub = activity.gitHub;
-  const toUse = mine.filter(canLink).length + now.length + (gitHub ? new Set(GROUPS.flatMap(({ id }) => gitHub[id].map(({ link }) => link))).size : 0);
+  const links = mine.filter(canLink).length + (gitHub ? new Set(GROUPS.flatMap(({ id }) => gitHub[id].map(({ link }) => link))).size : 0);
+  // Only what still goes somewhere: a link in the other three parts, and turns of a chat in Agents.
+  const toUse = (LINKED.some(({ id }) => takes(id)) ? links : 0) + (takes("agents") ? now.length : 0);
   const list = "divide-y divide-border";
   const row = (chat: Chat) => <ChatRow key={chat.id} chat={chat} claims={claims} onPick={onPick} />;
   const piece = (item: WorkItem) => {

@@ -251,7 +251,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const canChange = (part: EntryPart) => mode === "work" && (!turnedInEntry || changing.includes(part));
   const preview = mode === "work" && chat && <PickPreview chat={chat} chosen={picking.chosen} fits={picking.fits} onAdd={picking.add} onCancel={picking.stop} />;
   const boxFor = (id: Dimension) => <ClaimBox dimension={id} level={entry?.work?.level ?? null} claim={claims[id]} startsFocused picking={id === "agents" ? preview : undefined} onChange={(patch) => saveClaims({ ...claims, [id]: { ...claims[id], ...patch } })} />;
-  const turnInBox = <TurnInBox view={turnIn} justNow={justNow} blanks={questions && mode === "work" ? unanswered(questions.questions, replies) : undefined} onTurnIn={turnItIn} onAskExcuse={askExcuse} />;
+  const turnInBox = <TurnInBox view={{ ...turnIn, ended: turnedInEntry?.ended }} justNow={justNow} blanks={questions && mode === "work" ? unanswered(questions.questions, replies) : undefined} onTurnIn={turnItIn} onAskExcuse={askExcuse} />;
   /** With an interviewer, one chat does both. */
   const oneChat = canDescribe && interview !== null;
   const interviewer = interview && (

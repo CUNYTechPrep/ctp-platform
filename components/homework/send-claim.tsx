@@ -20,7 +20,7 @@ import type { Level } from "@/lib/badges/badges";
 import { newSaveName } from "@/lib/homework/draft-saver";
 import type { Claim, Claims, Dimension } from "@/lib/homework/entry";
 import type { EntryWorkFor } from "@/lib/homework/entry-work";
-import { copiesOf, dropCopy, workKeeper, workKey } from "@/lib/homework/kept-work";
+import { copiesOf, dropCopy, dropOldWork, workKeeper, workKey, type Copy } from "@/lib/homework/kept-work";
 import { longDay } from "@/lib/homework/weeks";
 
 export type SendClaimProps = {
@@ -72,12 +72,16 @@ export function SendClaim({ itemId, userId, part, claims: saved, state: { words,
   }, [problem, sending]);
   const keeper = useRef<ReturnType<typeof workKeeper> | null>(null);
   const name = useRef("");
+  /** What this browser had when the page opened. */
+  const older = useRef<Copy[]>([]);
   const isNew = !sameClaim(claims[part], saved[part]);
   useAskBeforeLeaving(() => !sent.current && isNew && !kept, "Your change isn't sent yet, and this browser can't keep it. Leave anyway?");
 
   useEffect(() => {
     try {
-      const [copy] = copiesOf(localStorage, userId, keptAs(itemId, part));
+      dropOldWork(localStorage, new Date());
+      older.current = copiesOf(localStorage, userId, keptAs(itemId, part));
+      const [copy] = older.current;
       keeper.current = workKeeper(workKey(userId, keptAs(itemId, part)), copy);
       name.current = newSaveName();
       const theirs = copy?.work.patch.claims?.[part];
@@ -104,7 +108,12 @@ export function SendClaim({ itemId, userId, part, claims: saved, state: { words,
     if (answer?.status !== 200) return setProblem((answer?.data as { message?: string } | undefined)?.message ?? "The platform can't be reached right now. Try again in a moment.");
     sent.current = true;
     keeper.current?.keep(null);
-    for (const copy of copiesHere(userId, keptAs(itemId, part))) dropCopy(localStorage, copy);
+    // Only those, because another tab can have words that nobody has sent.
+    try {
+      for (const copy of older.current) dropCopy(localStorage, copy);
+    } catch {
+      // The browser doesn't let us.
+    }
     toast.success("Sent again", { description: "Whoever reads it sees what changed." });
     router.push(back);
     router.refresh();
@@ -156,12 +165,4 @@ export function SendClaim({ itemId, userId, part, claims: saved, state: { words,
       {box}
     </div>
   );
-}
-
-function copiesHere(userId: string, id: string) {
-  try {
-    return copiesOf(localStorage, userId, id);
-  } catch {
-    return [];
-  }
 }

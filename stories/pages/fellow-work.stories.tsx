@@ -212,11 +212,15 @@ export const AnswersWithTheKeyboard: Story = {
     try {
       const canvas = within(canvasElement);
       const group = () => canvas.getByRole("group", { name: "Feedback on Collaboration, Week 1" });
+      // A note they've started on another part is still there after that.
+      await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 1" })).getByRole("button", { name: "Write a note" }));
+      await userEvent.type(canvas.getByRole("textbox", { name: "A note for them", description: /They read this on their advancement page/ }), "Link the test too.");
       within(group()).getByRole("button", { name: "Accept for FE2" }).focus();
       await userEvent.keyboard("{Enter}");
       await waitFor(() => expect(canvas.queryByRole("region", { name: /^Collaboration changed/ })).toBeNull());
       await waitFor(() => expect(group()).toHaveFocus());
       await expect(within(group()).getByText("Accepted as evidence for FE2")).toBeVisible();
+      await expect(canvas.getByRole("textbox", { name: "A note for them" })).toHaveValue("Link the test too.");
     } finally {
       post.mockRestore();
     }

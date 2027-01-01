@@ -7,6 +7,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { closedByMoving } from "../badges/evidence";
 import { FEEDBACK, levelAtOf, lockEntry, wordsOf } from "../badges/feedback";
+import { isRunning } from "../semesters";
 import type { HomeworkPlace } from "./access";
 import { nextUpdate } from "./drafts";
 import { claimsSchema, safeClaims, toClaims, unfinishedClaim, type Claims } from "./entry";
@@ -26,7 +27,7 @@ export const sendClaimSchema = z.discriminatedUnion("part", [
   z.object({ ...page, part: z.enum(["execution", "ownership", "collaboration"]), claim: execution }).strict(),
 ]);
 export type SendClaimInput = z.infer<typeof sendClaimSchema>;
-export type SendClaimResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "closed" | "moved-up" | "stale" | "unchanged" } | { ok: false; reason: "unfinished"; message: string };
+export type SendClaimResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "closed" | "over" | "moved-up" | "stale" | "unchanged" } | { ok: false; reason: "unfinished"; message: string };
 
 /**
  * Puts what they sent in place of that part. When they turned the entry in, whether that was on time and the rest of the entry stay as
@@ -40,6 +41,8 @@ export async function sendClaim(db: Db, { place, userId, itemId, input, now }: {
   return db.$transaction(async (tx): Promise<SendClaimResult> => {
     const found = await tx.submission.findFirst({ where: theirs, select: { id: true } });
     if (!found) return { ok: false, reason: "missing" };
+    // Someone without a place in the next semester still opens their old homework. Nobody would answer this.
+    if (!(await isRunning(tx, place.semesterId, now))) return { ok: false, reason: "over" };
     // An answer can arrive at this very moment. Whoever is second sees what the first did.
     await lockEntry(tx, found.id);
     const entry = await tx.submission.findUniqueOrThrow({ where: { id: found.id }, select: { claims: true, updatedAt: true } });

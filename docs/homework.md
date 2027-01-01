@@ -463,7 +463,7 @@ While a fellow can still change their entry, its page has two sides (`components
 - **Pick a part** (`pick-turns.tsx`) shows a chat turn by turn, already without what looks like a secret. What they check shows next to it the way staff
   will read it, and goes in Agents only when they press the button.
 - **Once it's turned in** (`turned-in-entry.tsx`), the page shows each part with its feedback instead of the boxes. Until the entry is due, **Change it** opens the box of one part, and asks first when that part was accepted.
-  After that, only a part with "not yet" can change, and it comes first.
+  After that, only a part with "not yet" can change, until the semester is over, and it comes first.
 - The entry keeps the words of those turns, who said them, which kind of chat it was, and where something in between is left out. It has
   no date, title or id, so nothing leads back to the rest of the chat.
 
@@ -605,7 +605,7 @@ optional, or something they chose to do.
 A part of a weekly entry whose newest answer is "not yet" stays open until someone accepts it, also after its week is due. The rest of the entry closes as always, and so does a part that's accepted,
 has only a note, or that nobody answered. `sendClaim()` (`lib/homework/send-claim.ts`, `POST /api/homework/items/[id]/claim`) puts one part in place:
 
-- The fellow can send it as often as it takes, also while the last one still waits for a look. It ends with their semester, and when they're dropped
+- The fellow can send it as often as it takes, also while the last one still waits for a look. It ends with their semester (`isRunning()`), also for someone without a place in the next one, and when they're dropped
 - When they turned the entry in stays the same, so it's never late. Their level doesn't change
 - It has to say something new, and pass what turning in asks of that part
 - The words that got the answer are kept with it. A version that nobody answered is gone once they send another

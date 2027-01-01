@@ -837,6 +837,21 @@ describe("a claim that got “not yet”", () => {
     expect(await send("My review caught a bug.", day(2))).toEqual({ ok: false, reason: "closed" });
   });
 
+  it("ends with the semester, also for someone who has no place in the next one", async () => {
+    const own = async () => (await loadOwnEntry(db, people.cy!.id, { itemId: await itemId(SLUG) }, day(20)))!.ended;
+    const waits = async () => (await loadOpenClaims(db, people.cy!.place, people.cy!.id, day(20))).length;
+    expect([await own(), await waits()]).toEqual([false, 1]);
+    await db.cohort.update({ where: { id: cohortId }, data: { endsOn: day(10) } });
+    try {
+      expect([await own(), await waits()]).toEqual([true, 0]);
+      const before = await row();
+      expect(await send("Too late.", day(20))).toEqual({ ok: false, reason: "over" });
+      expect((await row()).claims).toEqual(before.claims);
+    } finally {
+      await db.cohort.update({ where: { id: cohortId }, data: { endsOn: null } });
+    }
+  });
+
   it("needs something new that could be turned in, and hides keys", async () => {
     expect(await send("I reviewed a pull request.", day(1), { claim: { text: "I reviewed a pull request.", link: "https://example.com/pull/7" } })).toEqual({ ok: false, reason: "unchanged" });
     expect(await send(" ", day(1))).toMatchObject({ ok: false, reason: "unfinished", message: expect.stringContaining("Collaboration is still empty") });
