@@ -357,6 +357,30 @@ export const SomeoneSavedFirstByKeyboard: Story = {
   },
 };
 
+/** A teammate finished the sprint while they typed. The box is gone, so the keyboard goes to what they typed. */
+export const FinishedWhileTheyTyped: Story = {
+  tags: ["!design-system"],
+  render: function Render(args) {
+    const [now, setNow] = useState(args.team);
+    return (
+      <>
+        <button type="button" onClick={() => setNow({ ...owls, stage: "finished", over: true, open: { plan: false, retro: false } })}>Someone finishes it</button>
+        <PlanOf {...args} team={now} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Goal" }), " Also at night.");
+    canvas.getByRole("button", { name: "Save and go on to Roles" }).focus();
+    // Without the mouse, so the page is what takes the place away.
+    canvas.getByRole("button", { name: "Someone finishes it" }).click();
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveFocus());
+    await expect(canvas.getByRole("alert")).toHaveTextContent("What you typed in the plan isn't saved");
+    await expect(canvas.getByText("Search works for every campus. Also at night.")).toBeVisible();
+  },
+};
+
 /** Keeping what they typed only keeps the box on this page. Ben changed another one meanwhile, and that stays. */
 export const KeepsTheirsToo: Story = {
   ...SomeoneSavedFirst,

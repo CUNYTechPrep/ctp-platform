@@ -86,11 +86,17 @@ export function SprintDesk({ teamId, sprint, tpm, written, open, finished, child
   );
 }
 
+/** What the keyboard was on is gone, or it can't be pressed anymore. */
+const lostPlace = () => document.activeElement === document.body || (document.activeElement?.matches(":disabled") ?? false);
+
 /** What someone typed until it was too late to save it, to copy. */
 function TooLate({ part, text, onDrop }: { part: SprintPart; text: Record<string, string>; onDrop: () => void }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  // The boxes are gone by now, and the keyboard's place with them.
+  useEffect(() => { if (lostPlace()) line.current?.focus(); }, []);
   return (
     <section aria-label={`What you typed in the ${part}`} className="grid gap-3 rounded-lg border border-border bg-muted p-4">
-      <p role="alert" className="font-medium">What you typed in the {part} isn&apos;t saved, and it can&apos;t be anymore. Copy it from here if you need it.</p>
+      <p ref={line} tabIndex={-1} role="alert" className="font-medium outline-none">What you typed in the {part} isn&apos;t saved, and it can&apos;t be anymore. Copy it from here if you need it.</p>
       <Said part={part} text={text} />
       <Button type="button" size="sm" variant="outline" className="w-fit" onClick={onDrop}>Drop what I typed</Button>
     </section>
@@ -179,7 +185,7 @@ type Boxed = ReturnType<typeof useBoxes>;
 function Meanwhile({ part, boxes: { newer, keep, drop }, written }: { part: SprintPart; boxes: Boxed; written: Written | null }) {
   const line = useRef<HTMLParagraphElement>(null);
   // Save can't be pressed until they picked, and the keyboard's place goes with it.
-  useEffect(() => { if (newer && (document.activeElement === document.body || document.activeElement?.matches(":disabled"))) line.current?.focus(); }, [newer]);
+  useEffect(() => { if (newer && lostPlace()) line.current?.focus(); }, [newer]);
   /** These buttons go away, so it goes on in the box. */
   const pick = (which: () => void) => (event: MouseEvent<HTMLButtonElement>) => { event.currentTarget.form?.querySelector("textarea")?.focus(); which(); };
   if (!newer) return written && <p className="text-sm text-muted-foreground">{written.by ?? "Someone on the team"} wrote this</p>;
