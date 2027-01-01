@@ -32,14 +32,25 @@ describe("the work of a sprint", () => {
     // It never says whose anything is.
     expect(JSON.stringify(work)).not.toMatch(/assignee|reviewer|author/i);
   });
+  it("puts what a week without a class left in the Backlog, from the next class on", () => {
+    const left = (now: Date) => sprintWork(repo([feature(1, 2)]), [3, 4], classes.filter(({ week }) => week !== 2), now).backlog.map(({ note }) => note);
+    // Week 3 has its class on day 14.
+    expect([left(day(8)), left(day(14))]).toEqual([[], ["Left from Week 2"]]);
+  });
   it("has the other kinds too, next to the features", () => {
     const other = (number: number, week: number | null, kind: "bug" | null = "bug") => ({ ...feature(number, week, { size: "small" }), assigneeIds: ["5"], kind });
     const work = sprintWork({ ...repo([feature(1, 2), feature(2, null)], [{ ...PULL, number: 20, closing: [3] }]), others: [other(3, 2), other(4, null), other(5, 3, null), other(6, 1)] }, [2, 3], classes, day(8));
     expect(allOf(work).map(({ number, kind, week }) => [number, kind, week])).toEqual([[1, undefined, 2], [3, "bug", 2], [5, undefined, 3]]);
     expect([featuresOf(work).length, work.weeks[0]!.others[0]!.pulls.length, work.also]).toEqual([1, 1, []]);
     expect(work.backlog.map(({ number, kind, note }) => [number, kind, note])).toEqual([[6, "bug", "Left from Week 1"], [2, undefined, null], [4, "bug", null]]);
+    // A finished sprint keeps their sizes too.
+    const kept = sprintWork({ ...repo([]), others: [other(3, 2)] }, [2, 3], classes, day(8), { kept: new Map([[3, "large"]]) });
+    expect(allOf(kept).map(({ size }) => size)).toEqual(["large"]);
     // The points left are about the features.
     expect(work.burndown!.features).toBe(1);
+  });
+  it("says what someone outside the team opened", () => {
+    expect(sprintWork(repo([feature(1, 1), feature(2, null), feature(3, null)]), [2, 3], classes, day(8), { outside: new Set([3]) }).backlog.map(({ note }) => note)).toEqual(["Left from Week 1", null, "From outside your team"]);
   });
   it("leaves out of the Backlog what's in the sprint that's planned now", () => {
     const plan = repo([feature(1, 1), feature(2, 2), feature(3, 4), feature(4, null), feature(5, null, { closed: day(1) })]);
@@ -48,7 +59,7 @@ describe("the work of a sprint", () => {
   });
   it("keeps a pull request that's still open when its feature is done", () => {
     const { also } = sprintWork(repo([feature(3, 2, { closed: day(6) })], [{ ...PULL, number: 20, closing: [3] }]), [2, 3], classes, day(8));
-    expect(also.map(({ number }) => number)).toEqual([20]);
+    expect(also).toMatchObject([{ number: 20, for: "done", by: null }]);
   });
   it("doesn't call a week that's still ahead left from before", () => {
     expect(sprintWork(repo([feature(1, 2)]), [3, 4], classes, day(1)).backlog).toEqual([]);

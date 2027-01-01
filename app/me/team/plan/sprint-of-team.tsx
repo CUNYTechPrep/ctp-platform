@@ -7,6 +7,7 @@ import { OpensNext } from "@/components/standup/opens-next";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Burndown, SizeKey } from "@/components/team-plan/burndown";
 import { BacklogTable, IssuesCard } from "@/components/team-plan/issues-card";
+import { TakenCard } from "@/components/team-plan/taken-card";
 import { SITS } from "@/components/team-plan/pick-role";
 import { Row, Rows } from "@/components/team-plan/plan-parts";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
@@ -135,7 +136,7 @@ export function Standups({ team: { id, stage, notes, ask, starts, sprint }, own 
 
 const Finished = ({ closed: { at, by, features } }: { closed: SprintClosed }) => (
   <p>
-    {by ?? "Someone on the team"} finished it on {DAY.format(at)}{features ? (features.all === 0 ? ", with nothing planned on GitHub." : `, with ${features.done} of ${some(features.all, "feature")} done.`) : "."}
+    {by ?? "Someone on the team"} finished it on {DAY.format(at)}{features ? (features.all === 0 ? ", with no features planned." : `, with ${features.done} of ${some(features.all, "feature")} done.`) : "."}
     {features && features.left.length > 0 && ` Left: ${new Intl.ListFormat("en").format(features.left.map((number) => `#${number}`))}.`}
   </p>
 );
@@ -180,7 +181,7 @@ function SprintCard({ team, own, reopens }: { team: TeamSprintPage; own?: Own; r
           <>
             {tryNow && <TryNow text={tryNow} />}
             <SprintRead part="plan" written={plan} />
-            <Part title="Roles">{roles}</Part>
+            <Part title="Roles">{roles}{needs && <p>{needs}</p>}</Part>
             {!work && <NoApp team={team} />}
           </>
         )}
@@ -239,6 +240,7 @@ export function SprintOfTeam({ team, own, beside, reopens = false }: { team: Tea
         {stage === "plan" && !coming && <Wide><BeforeItStarts team={team} own={own !== undefined} /></Wide>}
         {stage !== "plan" && <><Wide><IssuesCard team={team} people={own?.people} labels={own?.labels} pick={pick} /></Wide><Wide className="max-lg:order-2"><PointsLeft team={team} /></Wide></>}
       </div>
+      {!own && stage !== "finished" && <TakenCard id={`taken-${id}`} taken={team.taken} />}
       {!own && stage !== "finished" && work && work.backlog.length > 0 && <AdvancementCard id={`backlog-${id}`} title="Backlog"><BacklogTable work={work} /></AdvancementCard>}
       {!own && stage === "progress" && <Standups team={team} />}
       {!own && stage !== "progress" && notes.length > 0 && <More text={stage === "plan" ? "Standup notes before the sprint" : "Standup notes"}>{notes.map((one) => <Part key={one.week} title={`Week ${one.week}`}><Notes of={one} /></Part>)}</More>}

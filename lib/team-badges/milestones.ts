@@ -4,12 +4,14 @@
 
 import type { Db } from "../auth/store";
 import { repoOf } from "../github/repo-name";
+import { teamsWith } from "../github/repo-teams";
 import { sizeOf, type Size } from "../team-plan/sizes";
 
 const FEATURE = "type: feature";
 /** Work that isn't a feature. It's in a sprint all the same, and no badge looks at it. */
 const OTHER_KINDS = ["bug", "chore", "docs"] as const;
-export const kindOf = (labels: readonly string[]) => OTHER_KINDS.find((kind) => labels.includes(`type: ${kind}`)) ?? null;
+/** Null for a feature, also when it has another kind too. */
+export const kindOf = (labels: readonly string[]) => (labels.includes(FEATURE) ? null : OTHER_KINDS.find((kind) => labels.includes(`type: ${kind}`)) ?? null);
 export type OtherWork = PlannedFeature & { assigneeIds: string[]; /** Null for one that only has a week. */ kind: (typeof OTHER_KINDS)[number] | null };
 
 export type RepoTeam = { id: string; repoUrl: string | null; repoLabels: readonly string[] };
@@ -18,14 +20,14 @@ export type Plan = { url: string; features: Feature[]; /** The milestone has iss
 /** `opened` is null for one from before the platform kept it. */
 export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | null; /** Null without a size label. */ size: Size | null; opened: Date | null; closed: Date | null };
 export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean; /** The issues it says it closes. */ closing: number[]; /** GitHub's number for who opened it. Null for one from before we looked. */ authorId: string | null };
-export type RepoWork = { url: string; /** GitHub's number for the repo. */ repoId: string; /** Also when no event has said it yet. */ isPrivate: boolean; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's issues of another kind, and the ones with a week and no kind. */ others: OtherWork[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { number: number; title: string; labels: string[]; assigneeIds: string[]; /** Null for one from before we looked. */ authorId: string | null; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
+export type RepoWork = { url: string; /** GitHub's number for the repo. */ repoId: string; /** Also when no event has said it yet. */ isPrivate: boolean; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's issues of another kind, and the ones without a kind that have a week or the team's label. */ others: OtherWork[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { number: number; title: string; labels: string[]; assigneeIds: string[]; /** Null for one from before we looked. */ authorId: string | null; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
 
-/** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app, or when it has an EPL partner: an event that came just as it got one can have left something. `since` leaves out an earlier semester. */
+/** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app, or when a team with that repo has an EPL partner: an event that came just as it got one can have left something. `since` leaves out an earlier semester. */
 export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Date): Promise<Map<string, RepoWork>> {
   const withRepo = teams.flatMap((team) => (team.repoUrl ? [{ ...team, name: repoOf(team.repoUrl) }] : []));
   if (withRepo.length === 0) return new Map();
-  const followed = new Set((await db.teamPartner.findMany({ where: { teamId: { in: withRepo.map(({ id }) => id) } }, select: { teamId: true } })).map(({ teamId }) => teamId));
-  const linked = withRepo.filter(({ id }) => !followed.has(id));
+  const partners = new Set((await teamsWith(db, withRepo.map(({ name }) => name))).flatMap(({ repo, partner }) => (partner ? [repo] : [])));
+  const linked = withRepo.filter(({ name }) => !partners.has(name));
   if (linked.length === 0) return new Map();
   const repos = await db.gitHubRepo.findMany({ where: { fullName: { in: linked.map(({ name }) => name) } }, include: { milestones: true, issues: { orderBy: { number: "asc" } }, reviews: { where: { submittedAt: { gte: since } } } } });
   return new Map(
@@ -39,8 +41,8 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
       const url = `https://github.com/${name}`;
       const show = ({ number, title, week, labels, openedAt, closedAt }: (typeof issues)[number]) => ({ number, title, url: `${url}/issues/${number}`, done: closedAt !== null, week, size: sizeOf(labels), opened: openedAt, closed: closedAt });
       const features = planned.map(show);
-      // Only who works on a repo can give an issue a label or a week.
-      const others = issues.filter(({ labels, week }) => !labels.includes(FEATURE) && isOwn(labels) && (week !== null || kindOf(labels) !== null)).map((issue) => ({ ...show(issue), assigneeIds: issue.assigneeIds, kind: kindOf(issue.labels) }));
+      // An issue template can put a kind on for anyone, so the Backlog says when someone else opened it (writers.ts).
+      const others = issues.filter(({ labels, week }) => !labels.includes(FEATURE) && isOwn(labels) && (repoLabels.length > 0 || week !== null || kindOf(labels) !== null)).map((issue) => ({ ...show(issue), assigneeIds: issue.assigneeIds, kind: kindOf(issue.labels) }));
       const pulls = repo.issues.filter(({ pull, labels, closedAt }) => pull && isOwn(labels) && (closedAt === null || closedAt >= since)).map(({ number, title, draft, closedAt, mergeSha, closing, authorId }) => {
         const reviews = repo.reviews.filter((review) => review.pull === number);
         return { number, title, url: `${url}/pull/${number}`, draft, reviewed: reviews.length > 0, approved: reviews.some(({ approved }) => approved), closed: closedAt, merged: mergeSha !== null, closing, authorId };

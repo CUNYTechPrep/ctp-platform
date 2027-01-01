@@ -118,10 +118,11 @@ function Platform({ helper: { url, since, open, merged } }: { helper: Extract<Ro
 }
 
 /** What helps whoever has the role. Everyone on the team can open it. */
-export function RoleHelp({ helper }: { helper: RoleHelper }) {
+export function RoleHelp({ helper, team }: { helper: RoleHelper; /** Its id. */ team: string }) {
+  const query = new URLSearchParams({ team });
   if (helper.role === "TPM") return (
     <p>
-      <Link href="/me/team" className="font-medium text-link underline underline-offset-4">Your team&apos;s plan</Link> has everything for the sprint. Before it starts you plan it with your team. While it&apos;s on, it shows what&apos;s done, late and blocked. <Link href="/me/team/standup" className="font-medium text-link underline underline-offset-4">Standup</Link> has a question to ask and the notes. At the end you look back together and finish it.
+      <Link href={`/me/team?${query}`} className="font-medium text-link underline underline-offset-4">Your team&apos;s plan</Link> has everything for the sprint. Before it starts you plan it with your team. While it&apos;s on, it shows what&apos;s done, late and blocked. <Link href={`/me/team/standup?${query}`} className="font-medium text-link underline underline-offset-4">Standup</Link> has a question to ask and the notes. At the end you look back together and finish it.
     </p>
   );
   return helper.role === "DEVOPS" ? <DevOps helper={helper} /> : helper.role === "SECURITY" ? <Security helper={helper} /> : <Platform helper={helper} />;

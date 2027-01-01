@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 
-import type { Size } from "../team-plan/sizes";
+import { pointsOf, type Size } from "../team-plan/sizes";
 import { placeOnGitHub, settle, spotOf, viewOf, type Board, type Facts, type Step } from "./board";
 import type { BoardPage, Week } from "./shapes";
 
@@ -80,14 +80,17 @@ export function pickOf(before: Board, facts: Facts): Pick<PickPage, "cards" | "p
   const all = settle(before, facts);
   const board = onlyPicks(all);
   const sends = picksToSend(all, facts).changes;
-  const { cards, points, done } = viewOf(board, facts);
+  const view = viewOf(board, facts);
   const kinds = new Map(facts.issues.map(({ key, kind }) => [key, kind]));
   // One that the team closes in Brainstorm isn't work for this sprint.
   const closes = new Set(Object.entries(all.changes).flatMap(([key, { close }]) => (close ? [key] : [])));
+  const cards = view.cards.filter(({ key }) => !closes.has(key));
+  const points: PickPage["points"] = {};
+  for (const { place, size } of cards) { const member = spotOf(place)?.member; if (member) points[member] = (points[member] ?? 0) + pointsOf(size); }
   return {
-    cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried }) => (number === null || url === null || closes.has(key) ? [] : [{ key, ...(kinds.get(key) && { kind: kinds.get(key)! }), number, title, url, size, spot: spotOf(place), with: others, left: carried, changed: sends[key] !== undefined, noAccount: board.changes[key] !== undefined && sends[key] === undefined }])),
+    cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried }) => (number === null || url === null ? [] : [{ key, ...(kinds.get(key) && { kind: kinds.get(key)! }), number, title, url, size, spot: spotOf(place), with: others, left: carried, changed: sends[key] !== undefined, noAccount: board.changes[key] !== undefined && sends[key] === undefined }])),
     points,
-    done,
+    done: view.done,
     waits: all.drafts.length + Object.values(all.changes).filter(isMore).length,
   };
 }

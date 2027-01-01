@@ -176,6 +176,7 @@ component with fixture data:
 | `app/class-docs` and its pages | `syllabus-view.tsx`, `show/show-view.tsx`, `[page]/class-page-view.tsx` | `pages/class-docs` |
 | `app/me/team`, `/backlog`, `/standup`, `/people`, `/others`, `app/me/teams` | `team-view.tsx` has all the pages of a team, `linked-teams-card.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/me/teams/work`, `app/me/teams/work/[team]` | `work-view.tsx`, `team-view.tsx` | `pages/team-notes`, `pages/team-plan` |
+| `app/me/team/backlog?show=all` | `SharedBacklogPage` in `team-view.tsx`, `components/team-plan/shared-backlog.tsx` | `pages/shared-backlog` |
 | `app/me/team/backlog/new` | `new-issue-view.tsx`, `components/team-plan/new-issue.tsx` | `pages/new-issue` |
 | `app/me/team/finish` | `team/finish/finish-view.tsx` | `pages/team-plan` |
 | `app/me/team/plan`, `/roles`, `/start` | `team/plan/plan-steps.tsx`, `components/team-plan/pick-work.tsx` | `pages/plan-sprint`, `components/team-plan/pick-role` |

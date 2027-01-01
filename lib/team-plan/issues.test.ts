@@ -24,6 +24,11 @@ describe("the issues of a sprint", () => {
     expect(issues.map(({ number, is, waitsFor, holdsUp }) => [number, is, waitsFor, holdsUp])).toEqual([[1, "blocked", [mine], []], [2, "open", [], [theirs]]]);
     expect(rest.clashes).toEqual([elsewhere]);
   });
+  it("have one that waits for a review before one that nobody has, and then the others", () => {
+    const pull = { number: 20, url: "#20", waits: "No review yet" };
+    const { issues } = issuesOf(work(feature(1, 2), feature(2, 2, { nobody: true }), feature(3, 2, { pulls: [pull] }), feature(4, 2, { pulls: [{ ...pull, waits: "Approved" }] })), none);
+    expect(issues.map(({ number }) => number)).toEqual([3, 2, 1, 4]);
+  });
   it("aren't blocked once they're done", () => expect(issuesOf(work(feature(1, 2, { done: true })), { clashes: [clash(["#1", null], ["#2", null])], waits: [] }).issues[0]!.is).toBe("done"));
 });
 
@@ -34,6 +39,11 @@ describe("what needs someone", () => {
     expect(says(feature(1, 2, { late: true }))).toBe("One is late.");
     expect(says(feature(1, 2, { nobody: true }), feature(2, 2, { nobody: true }))).toBe("Two have nobody yet.");
     expect(says(feature(1, 2, { late: true }), feature(2, 3, { nobody: true }), feature(3, 3, { nobody: true }))).toBe("Three need someone: one is late and two have nobody yet.");
+  });
+  it("counts one that waits for a review", () => {
+    const pulls = [{ number: 20, url: "#20", waits: "No review yet" }];
+    expect(says(feature(1, 2, { pulls }))).toBe("One waits for a review.");
+    expect(says(feature(1, 2, { pulls, nobody: true }), feature(2, 2, { pulls }), feature(3, 2, { nobody: true }))).toBe("Three need someone: two wait for a review and one has nobody yet.");
   });
   it("counts one that's late and has nobody once", () => expect(says(feature(1, 2, { late: true, nobody: true }))).toBe("One is late."));
 });

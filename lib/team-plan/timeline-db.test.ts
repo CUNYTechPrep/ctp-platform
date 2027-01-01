@@ -94,9 +94,14 @@ it("finds two features of one team without an app", async () => {
   await link("cats", 1, "cats", 2);
   await db.gitHubIssue.updateMany({ where: { repoId: repo("cats"), number: 1 }, data: { milestone: 2 } });
   try {
-    expect(waitLines(await loadTeamWaits(db, ids["team-cats"]!, now)).map(({ parts }) => parts.map(({ text }) => text).join(""))).toEqual(["cats 1 can't start until cats finishes cats 2, and both are due Mar 13."]);
+    const says = async () => waitLines(await loadTeamWaits(db, ids["team-cats"]!, now)).map(({ parts }) => parts.map(({ text }) => text).join(""));
+    const line = ["cats 1 can't start until cats finishes cats 2, and both are due Mar 13."];
+    expect(await says()).toEqual(line);
+    // A bug can wait too.
+    await db.gitHubIssue.updateMany({ where: { repoId: repo("cats"), number: 1 }, data: { labels: ["type: bug"] } });
+    expect(await says()).toEqual(line);
   } finally {
-    await db.gitHubIssue.updateMany({ where: { repoId: repo("cats"), number: 1 }, data: { milestone: 1 } });
+    await db.gitHubIssue.updateMany({ where: { repoId: repo("cats"), number: 1 }, data: { milestone: 1, labels: ["type: feature"] } });
   }
 });
 

@@ -8,7 +8,9 @@ export type IssueIs = "late" | "blocked" | "open" | "done";
 export type SprintIssue = SprintFeature & { due: Date | null; is: IssueIs; /** What it waits for. */ waitsFor: PlanClash[]; /** Another team's that waits for this one. */ holdsUp: PlanClash[] };
 export type SprintIssues = { issues: SprintIssue[]; /** What waits for what, and isn't about one of them. */ rest: PlanClashes };
 
-const ORDER: Record<IssueIs, number> = { late: 0, blocked: 1, open: 2, done: 3 };
+/** A pull request of it has no review yet. */
+const inReview = ({ is, pulls }: SprintIssue) => is === "open" && pulls.some(({ waits }) => /no review yet/i.test(waits));
+const rank = (one: SprintIssue) => ({ late: 0, blocked: 1, open: inReview(one) ? 2 : one.nobody ? 3 : 4, done: 5 })[one.is];
 
 export function issuesOf({ weeks }: SprintWork, { clashes, waits }: PlanClashes): SprintIssues {
   const issues = weeks.flatMap(({ due, features, others }) =>
@@ -20,7 +22,7 @@ export function issuesOf({ weeks }: SprintWork, { clashes, waits }: PlanClashes)
   );
   const shown = new Set(issues.flatMap(({ waitsFor, holdsUp }) => [...waitsFor, ...holdsUp]));
   return {
-    issues: issues.sort((a, b) => ORDER[a.is] - ORDER[b.is] || (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity) || a.number - b.number),
+    issues: issues.sort((a, b) => rank(a) - rank(b) || (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity) || a.number - b.number),
     rest: { clashes: clashes.filter((clash) => !shown.has(clash)), waits },
   };
 }
@@ -34,7 +36,8 @@ export function needsSomeone(issues: readonly SprintIssue[]): { start: string; r
   const kinds = [
     { count: count(({ is }) => is === "late"), one: "is late", more: "are late" },
     { count: count(({ is }) => is === "blocked"), one: "is blocked", more: "are blocked" },
-    { count: count(({ is, nobody }) => is === "open" && nobody), one: "has nobody yet", more: "have nobody yet" },
+    { count: count(inReview), one: "waits for a review", more: "wait for a review" },
+    { count: count((one) => one.is === "open" && one.nobody && !inReview(one)), one: "has nobody yet", more: "have nobody yet" },
   ].filter((kind) => kind.count > 0);
   const all = kinds.reduce((sum, kind) => sum + kind.count, 0);
   if (kinds.length === 0) return null;

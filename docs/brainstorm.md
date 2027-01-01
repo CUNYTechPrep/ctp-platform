@@ -113,6 +113,25 @@ The first page of a sprint's plan (`/me/team/plan`) has the same issues as the b
 - **When GitHub's answer gets lost,** the page doesn't let them send it again, and the next list of the team looks for it
 - `POST /api/me/team-issues` makes the list, and `PUT` sends it. The audit log has "Added an issue", without its words
 
+## Every issue of a shared repo
+
+`/me/team/backlog?show=all` has every open issue of a repo that two or more teams have now, for the people on those teams (`loadShared`). The record: [One backlog for teams in one repo](adr/2026-12-31-one-backlog-for-teams-in-one-repo.md).
+
+- **Which repo** comes from the team that someone is on, and never from the browser. It has to be public, with the app, and no team with an EPL partner may have it, of any year. Anywhere else this page isn't there
+- **It says which team has an issue,** and never who. `sharedPage()` is the only place that decides what's in it
+- **What's free:** `whyNotFree()` (`lib/brainstorm/shared.ts`) decides it for the page, for the list, and once more by what GitHub says right before the change. Open, nobody assigned, no `status:` label, and no label of a team that has or had the repo. Someone on a team of the repo or on CTP staff opened it, a team added it here, or it has a week
+- **Taking one** is a list of one for [Publish](#publish), with `way` `TAKE`. Only the one who looked at it can press it, because it says who gets assigned. It's behind `pick_work`
+- **On GitHub** it adds the team's label, and then the person. It never replaces what's there, and never makes a label. When another team's label is there after ours, it stops and says so
+- **Two teams at once:** `issue_takes` has a row while someone takes an issue. After 90 seconds it counts for nothing for an issue that no team had
+- **Limits:** five a day for a team, and each counts as two of its changes that day
+- **One that another team of the same app has** can move too, behind the flag `take_from_team` as well. `takenFrom()` decides which: open, nobody assigned, no milestone, never in a week, a day old, and no label but that one team's. When that team planned something with it here, or a pull request closes it, the page says "Ask them first" and nothing more (`heldBy`)
+- **How it moves** (`lib/brainstorm/take.ts`): our label goes on, their label comes off, then the person. In between it has both labels, and the platform doesn't change it for either team. When something isn't right before their last label is off, everything goes back as it was
+- **The dialog says** which open issues of that team wait for it on GitHub. They still wait for it after it moved
+- **One that stopped halfway** stays in `issue_takes`. The next list of either team finishes it, or takes our label off when it can't move anymore or this is switched off
+- **The other team sees it:** "Taken by another team" is on its Backlog, and on the page that staff have of the team, until its next sprint starts. It says which team, and not who (`lib/brainstorm/taken.ts`)
+- **Its limits:** three a day out of one team's Backlog, whoever takes them. They count for the five, too, and each as three changes
+- `POST /api/me/team-issues/take` makes the list, and `PUT /api/me/team-issues` sends it. The audit log has the team, the team that had it, the repo and the number, and the staff of both teams can read it
+
 **Try it:** `pnpm github:practice` is a made-up GitHub with the repos of your local database. It prints the line for `.dev.vars`.
 
 Staff see what the AI used at `/admin/tokens`: in all totals, and by team and week.

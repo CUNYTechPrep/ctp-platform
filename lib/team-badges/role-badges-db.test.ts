@@ -34,7 +34,7 @@ const OVER = at(13);
 
 let run = 0;
 async function send(name: string, payload: object) {
-  const event = readEvent(name, { installation: { id: APP }, repository: REPO, ...payload });
+  const event = readEvent(name, { installation: { id: APP }, repository: REPO, ...payload }, null);
   if (event === "unreadable") throw new Error(`${name} is unreadable`);
   if (event) await keepEvent(db, event);
 }

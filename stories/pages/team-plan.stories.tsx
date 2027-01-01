@@ -164,10 +164,34 @@ export const NextSprint: Story = {
 /** With the app's key they add an issue here, and otherwise on GitHub. */
 export const AddsToTheBacklog: Story = {
   tags: ["!design-system"],
-  args: { on: "backlog", teams: [{ ...planning, work: { ...planning.work!, backlog: [...planning.work!.backlog, { number: 41, title: "Broken link on the help page", url: "https://github.com/example-night-owls/study-map/issues/41", done: false, size: "small", note: null, kind: "bug" }] } }], adds: true },
+  args: { on: "backlog", teams: [{ ...planning, work: { ...planning.work!, backlog: [...planning.work!.backlog, { number: 41, title: "Broken link on the help page", url: "https://github.com/example-night-owls/study-map/issues/41", done: false, size: "small", note: null, kind: "bug" }] } }], adds: true, shares: true },
   play: async ({ canvasElement }) => {
     await expect(rowsOf(within(canvasElement), "Backlog").at(-1)).toBe("Broken link on the help page #41, bugSmall");
     await expect(within(canvasElement).getByRole("link", { name: "New issue" })).toHaveAttribute("href", "/me/team/backlog/new");
+    // Another team has the same repo.
+    await expect(within(canvasElement).getByRole("link", { name: "All teams" })).toHaveAttribute("href", "/me/team/backlog?show=all");
+  },
+};
+
+/** Another team of the app took one. It's there until this team's next sprint starts. */
+export const TakenByAnotherTeam: Story = {
+  args: { on: "backlog", teams: [{ ...planning, taken: [{ number: 40, title: "Saved rooms", url: "https://github.com/example-night-owls/study-map/issues/40", by: "Early Birds", at: "2027-03-11T20:00:00.000Z" }] }], adds: true, shares: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(rowsOf(canvas, "Taken by another team")).toEqual(["Saved rooms #40Early BirdsThu, Mar 11"]);
+    await expect(canvas.getByText("One issue left your Backlog.")).toBeVisible();
+    await expect(canvas.getByText(/Talk to the team that took it\.$/)).toBeVisible();
+  },
+};
+
+/** Nothing comes after the last sprint, so it doesn't promise one. */
+export const TheBacklogAfterTheLastSprint: Story = {
+  args: { teams: [{ ...finished, later: [], sprints: [1, finished.sprint] }], on: "backlog" },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^\d+ issues?\. The last sprint is finished, so there's no next one to plan\./)).toBeVisible();
+    await expect(canvas.queryByText(/for when you plan the next sprint/)).toBeNull();
   },
 };
 
@@ -189,7 +213,7 @@ export const InProgress: Story = {
     await expect(canvas.getByText("In progress. You can finish it from an hour before class on Fri, Mar 12.")).toBeVisible();
     await expect(canvas.getByText(/^2 of 5 done\./)).toHaveTextContent("2 of 5 done. Two need someone: one is late and one has nobody yet.");
     await expect(rowsOf(canvas, "Issues of this sprint")).toEqual([
-      "Sign-in errors #5Pull request #21: no review yet. Who can look today?Someone elseNo sizeFri, Mar 5Late", "Search by campus #7Someone elseLargeFri, Mar 12Open", "Rooms by floor #9Nobody yetNo sizeFri, Mar 12Open",
+      "Sign-in errors #5Pull request #21: no review yet. Who can look today?Someone elseNo sizeFri, Mar 5Late", "Rooms by floor #9Nobody yetNo sizeFri, Mar 12Open", "Search by campus #7Someone elseLargeFri, Mar 12Open",
       "Search by name #4Someone elseSmallFri, Mar 5Done", "Subway directions #6Someone elseNo sizeFri, Mar 12Done",
     ]);
     await expect(within(canvas.getByRole("list", { name: "Not one of this sprint's issues" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Colors #22: a pull request that closes no issue. Draft."]);
@@ -219,8 +243,16 @@ export const WhoHasWhat: Story = {
   args: { teams: [{ ...progress, work: byWho(progress.work!) }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(rowsOf(canvas, "Issues of this sprint")[1]).toBe("Search by campus #7Maya Okafor and Ben ColeLargeFri, Mar 12Open");
+    await expect(rowsOf(canvas, "Issues of this sprint")[2]).toBe("Search by campus #7Maya Okafor and Ben ColeLargeFri, Mar 12Open");
     await expect(canvas.getByText(/closes no issue/)).toHaveTextContent("Colors #22: a pull request of Maya's that closes no issue. Draft.");
+  },
+};
+/** One that's done can still have an open pull request. */
+export const DoneWithAPull: Story = {
+  tags: ["!design-system"],
+  args: { teams: [{ ...progress, work: { ...progress.work!, also: [{ ...progress.work!.also[0]!, for: "done" }] } }] },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/for an issue that's done/)).toHaveTextContent("Colors #22: a pull request for an issue that's done. Draft.");
   },
 };
 /** Someone on two teams has one of them open, and the address says which. */
@@ -244,14 +276,15 @@ export const Finishing: Story = {
     await expect(rowsOf(canvas, "Goes back to the Backlog")).toHaveLength(3);
     await expect(canvas.getByRole("heading", { name: "Done, 2 of 5 issues" })).toBeVisible();
     await expect(canvas.getByText("3 of 11 points.")).toBeVisible();
+    await expect(canvas.getByText(/Without a size label it counts as medium\.$/)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
     await waitFor(() => expect(dialog.getByText(/3 issues aren't done/)).toBeVisible());
     await expect(dialog.getByText(/The retro is empty/)).toBeVisible();
     await expect(post.spy).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Finish and lock it" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "POST", { teamId: "owls", sprint: 2, standIn: false, step: "finish" }]]));
-    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2"));
+    await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "POST", { teamId: "owls", sprint: 2, standIn: false, step: "finish", retro: { wentWell: "", change: "", tryNext: "" } }]]));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2&team=owls"));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
   },
 };
@@ -269,7 +302,7 @@ export const FinishingWithTheRetro: Story = {
     await expect(dialog.queryByText(/The retro is empty/)).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Save, finish and lock it" }));
     await waitFor(() => expect(sent().map(([, method, body]) => [method, (body as { step?: string }).step ?? null])).toEqual([["PUT", null], ["POST", "finish"]]));
-    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2"));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2&team=owls"));
   },
 };
 
