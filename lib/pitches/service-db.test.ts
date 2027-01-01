@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { loadManager } from "../admin/managers";
 import { fellowPlace, loadHomeworkViewer, reviewSections } from "../homework/access";
 import { saveDraft } from "../homework/drafts";
 import { loadWeeks } from "../homework/fellow";
@@ -18,8 +19,11 @@ import { loadReviewedWork, loadSectionGrid } from "../homework/review";
 import { changeList, loadProjects } from "./list";
 import { loadPicks } from "./picks";
 import { freeName, saveSizes, saveTeams, type SaveTeams } from "./save-teams";
-import { PREP, type ListChange, type Picked, type PitchInput, type VoteInput } from "./rules";
+import type { ListChange } from "./list-change";
+import { PREP, type Picked, type PitchInput, type VoteInput } from "./rules";
 import { lockSection, onTheList, picksOf } from "./on-the-list";
+import { loadOwnTeams } from "../team-badges/service";
+import { loadTeams, saveTeam, teamsOf, type NextStep } from "../teams/service";
 import { loadPitchPage, savePitch, saveVote, withdrawPitch } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -494,6 +498,40 @@ describe("the voting list", () => {
     expect((await projects("Data", "data"))!.copyFrom).toEqual([]);
   });
 
+  it("holds a choice's sizes, partner, repo and labels for whoever changes the list, and for nobody else", async () => {
+    const choice = async (title: string, by = "Teacher", section = "friday") => (await projects(by, section))!.lines.find((one) => one.title === title)!;
+    const usual = { sizes: { min: 3, max: 5 }, partners: [], repoUrl: "", repoLabels: [] };
+    expect((await choice("Alpha")).starts).toEqual(usual);
+    const has = { sizes: { min: 2, max: 4 }, partners: [ids.Partner!], repoUrl: "https://github.com/example/map", repoLabels: ["module: map"] };
+    // The partner has to work with the cohort first.
+    expect(await change({ do: "add", title: "Delta", about: "", ...has })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Only an EPL partner of this cohort/) });
+    await db.partnerCohort.create({ data: { userId: ids.Partner!, cohortId: COHORT } });
+    try {
+      expect(await change({ do: "add", title: "Delta", about: "", ...has })).toMatchObject({ ok: true, page: { partners: [{ id: ids.Partner, name: `Partner ${RUN}` }] } });
+      const delta = await choice("Delta");
+      expect(delta.starts).toEqual(has);
+      expect((await picks()).options.find(({ title }) => title === "Delta")).toMatchObject({ sizes: { min: 2, max: 4 } });
+      expect(JSON.stringify([await projects("Ta"), await page("Ana")])).not.toMatch(/example\/map|module: map|Partner/);
+      const edit = (more: Partial<Extract<ListChange, { do: "edit" }>>, expected: string) => change({ do: "edit", id: delta.id, title: "Delta", about: "", expected, ...more });
+      // The same again changes nothing, and what's left out stays.
+      await edit({ ...has }, delta.updatedAt);
+      expect((await choice("Delta")).updatedAt).toBe(delta.updatedAt);
+      await edit({ title: "Delta two" }, delta.updatedAt);
+      expect((await choice("Delta two")).starts).toEqual(has);
+      // Copied without the labels, because each team in a repo needs its own.
+      expect(await change({ do: "copy", from: sections.friday! }, { section: "tuesday" })).toMatchObject({ ok: true });
+      expect((await choice("Delta two", "Teacher", "tuesday")).starts).toEqual({ ...has, repoLabels: [] });
+      await edit({ title: "Delta two", sizes: usual.sizes, partners: [], repoUrl: "", repoLabels: [] }, (await choice("Delta two")).updatedAt);
+      expect((await choice("Delta two")).starts).toEqual(usual);
+      expect(await db.projectChoice.findUniqueOrThrow({ where: { id: delta.id }, select: { minPeople: true, repoUrl: true } })).toEqual({ minPeople: null, repoUrl: null });
+      expect(JSON.stringify(await log())).not.toMatch(/Delta|example\/map/);
+    } finally {
+      // With their place in the cohort, a partner is off the choices too.
+      await db.partnerCohort.deleteMany({ where: { userId: ids.Partner! } });
+    }
+    expect((await choice("Delta two", "Teacher", "tuesday")).starts?.partners).toEqual([]);
+  });
+
   it("needs two dates in order", async () => {
     for (const [pitches, votes] of [["2095-02-06T17:00", "2095-02-05T17:00"], ["", "2095-02-05T17:00"], ["soon", "later"]]) expect(await change({ do: "dates", pitches: pitches!, votes: votes! })).toMatchObject({ ok: false, status: 422 });
     expect(await change({ do: "dates", pitches: "2095-02-05T17:00", votes: "2095-02-05T17:00" })).toMatchObject({ ok: true, page: { dates: { set: true, clocks: { votes: "2095-02-05T17:00" } } } });
@@ -698,6 +736,99 @@ describe("teams from a draft", () => {
     await db.cohortMembership.updateMany({ where: { userId: ids.Bo! }, data: { droppedAt: now } });
     expect(await save([{ key: alpha, teamId: null, people: of("Ana", "Bo") }])).toMatchObject({ ok: false, status: 409 });
     expect(await teams()).toEqual([]);
+  });
+
+  const staffSee = async () => (await loadTeams(db, (await loadManager(db, ids.Teacher!, now))!, COHORT, "SPRING", { at: now }))!.teams;
+  const as = (name: string) => ({ userId: ids[name]!, roles: ["FELLOW" as const], dropped: false });
+  /** What the dashboard and the team's page say, which is the same. */
+  const reads = async (name: string, when = now) => {
+    const [own] = await teamsOf(db, as(name), async () => ({ state: "unavailable" }), async () => ({ state: "off" }), when);
+    const [page] = await loadOwnTeams(db, as(name), when);
+    expect(own?.from).toEqual(page?.from);
+    return { from: own?.from ?? null, next: own?.next ?? null, project: own?.project };
+  };
+
+  it("know the pitch they came from, for whoever may read that pitch, and nothing of it is copied", async () => {
+    await pitch("Ana", "Lost umbrellas", now, { credit: "YES" });
+    const ana = await pitchOf("Ana");
+    await save([{ key: ana, teamId: null, people: of("Ana", "Bo") }]);
+    for (const name of ["Ana", "Bo"]) expect(await reads(name), name).toMatchObject({ project: "", next: "roles" satisfies NextStep, from: { title: "Lost umbrellas", by: `Ana ${RUN}`, pitch: { problem: "A secret problem" } } });
+    const [team] = await staffSee();
+    expect(team).toMatchObject({ project: "", repoUrl: null, from: { title: "Lost umbrellas", repoUrl: "", partners: [] } });
+    expect(JSON.stringify([await reads("Bo"), team])).not.toMatch(/credit/i);
+    expect(await db.team.findUniqueOrThrow({ where: { id: team!.id }, select: { project: true, pitchId: true } })).toEqual({ project: "", pitchId: ana.slice(6) });
+    // It isn't theirs to read once they're in another section, and it is for whoever stays.
+    await db.sectionMember.updateMany({ where: { userId: ids.Bo! }, data: { sectionId: sections.tuesday! } });
+    expect([(await reads("Bo")).from, (await reads("Ana")).from?.title]).toEqual([null, "Lost umbrellas"]);
+    await db.sectionMember.updateMany({ where: { userId: ids.Bo! }, data: { sectionId: sections.friday! } });
+    // Off the list it's for its writer's page and for staff.
+    await change({ do: "pitch", id: ana.slice(6), off: true });
+    expect([(await reads("Bo")).from, (await staffSee())[0]!.from?.title]).toEqual([null, "Lost umbrellas"]);
+    await change({ do: "pitch", id: ana.slice(6), off: false });
+    // Whoever reads other tracks' teams doesn't get it either.
+    const other = await loadManager(db, ids.Data!, now);
+    expect((await loadTeams(db, other!, COHORT, "SPRING", { at: now }))!.teams[0]).not.toHaveProperty("from");
+    await withdraw("Ana");
+    expect([(await reads("Bo")).from, (await staffSee())[0]!.from]).toEqual([null, undefined]);
+  });
+
+  it("know the choice they came from, and only staff read its partner, repo and labels", async () => {
+    await db.partnerCohort.create({ data: { userId: ids.Partner!, cohortId: COHORT } });
+    try {
+      const alpha = (await line("Alpha")).slice(7);
+      const { updatedAt } = await db.projectChoice.findUniqueOrThrow({ where: { id: alpha }, select: { updatedAt: true } });
+      expect(await change({ do: "edit", id: alpha, title: "Alpha", about: "Build a map.", expected: updatedAt.toISOString(), partners: [ids.Partner!], repoUrl: "https://github.com/example/map", repoLabels: ["module: map"] })).toMatchObject({ ok: true });
+      await save([{ key: `choice:${alpha}`, teamId: null, people: of("Bo") }, { key: await line("Beta"), teamId: null, people: of("Cy") }, { key: "prep", teamId: null, people: of("Dee") }]);
+      expect(await reads("Bo")).toEqual({ project: "", next: "meet", from: { title: "Alpha", by: null, about: "Build a map.", pitch: null } });
+      expect([(await reads("Cy")).next, await reads("Dee")]).toEqual(["roles", { project: "", next: "prep", from: null }]);
+      const all = await staffSee();
+      const [first, second] = ["Alpha", "Beta"].map((name) => all.find((team) => team.name === name)!);
+      // The partner doesn't see the team before staff save it with them. It only doesn't start with a sprint here.
+      expect(first).toMatchObject({ plansHere: false, partners: [], repoUrl: null, from: { fresh: true, partners: [ids.Partner], repoUrl: "https://github.com/example/map", repoLabels: ["module: map"] } });
+      expect(second).toMatchObject({ plansHere: true, from: { partners: [], repoUrl: "" } });
+      // Once someone saved the form, what they left empty doesn't come back in it.
+      expect(await saveTeam(db, { actorId: ids.Teacher!, now, id: first.id, cohortId: COHORT, term: "SPRING", track: "WEB_DEV", name: "Alpha", sectionId: sections.friday!, project: "", projectUrl: "", repoUrl: "", repoLabels: [], partners: [] })).toEqual({ ok: true });
+      expect((await staffSee()).map(({ name, from }) => [name, from?.fresh])).toEqual(expect.arrayContaining([["Alpha", false], ["Beta", true]]));
+      // Two weeks later nobody is new, and a team that never picked roles still has to.
+      expect([(await reads("Bo", at(18))).next, (await reads("Cy", at(18))).next]).toEqual([null, "roles"]);
+      // Nobody ranked it, so it can go. The team stays.
+      await change({ do: "remove", id: alpha });
+      expect(await reads("Bo")).toMatchObject({ from: null });
+    } finally {
+      await db.partnerCohort.deleteMany({ where: { userId: ids.Partner! } });
+    }
+  });
+
+  it("can be for a pitch or a choice too when staff add them by hand, while it's on a list of their track", async () => {
+    await pitch("Ana", "Lost umbrellas");
+    const [ana, alpha] = [`pitch:${(await pitchOf("Ana")).slice(6)}`, `choice:${(await line("Alpha")).slice(7)}`] as const;
+    const page = async () => (await loadTeams(db, (await loadManager(db, ids.Teacher!, now))!, COHORT, "SPRING", { at: now }))!;
+    expect((await page()).choices!.map(({ key, title, sectionId }) => [key, title, sectionId]).slice(0, 2)).toEqual([[ana, "Lost umbrellas", sections.friday], [alpha, "Alpha", sections.friday]]);
+    // Not for whoever can't change those teams.
+    expect((await loadTeams(db, (await loadManager(db, ids.Data!, now))!, COHORT, "SPRING", { at: now }))!.choices).toEqual([]);
+    const byHand = (id: string | null, madeFor?: Exclude<Picked, "prep"> | null, more: object = {}) => saveTeam(db, { actorId: ids.Teacher!, now, id, cohortId: COHORT, term: "SPRING", track: "WEB_DEV", name: "By hand", sectionId: sections.friday!, project: "", projectUrl: "", ...(madeFor !== undefined && { madeFor }), ...more });
+    expect(await byHand(null, ana)).toEqual({ ok: true });
+    const { id } = (await teams())[0]!;
+    await db.teamMember.create({ data: { teamId: id, userId: ids.Bo!, joinedAt: now } });
+    expect(await reads("Bo")).toMatchObject({ from: { title: "Lost umbrellas" } });
+    // The instructor reads which team it is before taking the pitch off.
+    expect((await projects("Teacher"))!.pitches).toMatchObject([{ teams: ["By hand"] }]);
+    expect((await projects("Ta"))!.pitches[0]).not.toHaveProperty("teams");
+    expect((await picks()).teams).toMatchObject([{ name: "By hand", for: ana }]);
+    // Left out it stays, also once it's off the list. Nobody can pick it anymore then.
+    await change({ do: "pitch", id: ana.slice(6), off: true });
+    const forWhat = () => db.team.findUniqueOrThrow({ where: { id }, select: { pitchId: true, choiceId: true } });
+    expect(await byHand(id)).toEqual({ ok: true });
+    expect(await forWhat()).toEqual({ pitchId: ana.slice(6), choiceId: null });
+    expect(await byHand(id, alpha)).toEqual({ ok: true });
+    expect(await forWhat()).toEqual({ pitchId: null, choiceId: alpha.slice(7) });
+    for (const wrong of [ana, "choice:nothing"] as const) expect(await byHand(id, wrong), wrong).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^What you picked for this team/) });
+    expect(await byHand(id, undefined, { noProject: true })).toEqual({ ok: true });
+    expect(await forWhat()).toEqual({ pitchId: null, choiceId: null });
+    const entries = await db.auditLog.findMany({ where: { targetId: id }, orderBy: { createdAt: "asc" }, select: { metadata: true } });
+    expect(entries.map(({ metadata }) => (metadata as { to: { madeFor?: string } }).to.madeFor)).toEqual(["for a pitch", "for a pitch", "for a choice of the voting list", undefined]);
+    expect(JSON.stringify(entries)).not.toMatch(/umbrellas|Alpha/);
+    await db.auditLog.deleteMany({ where: { targetId: id } });
   });
 
   it("isn't saved once someone in it changed their pitch or their ranking", async () => {

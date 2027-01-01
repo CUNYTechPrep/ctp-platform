@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import { TRACKS } from "../permissions";
+import { pickSchema, PREP } from "../pitches/rules";
 import { TERMS } from "../semesters";
 
 /** More people than this get a note, and nothing stops it. */
@@ -12,6 +13,15 @@ export const USUAL_SIZE = 5;
 const REPO = /^https:\/\/github\.com\/[a-z\d](?:[a-z\d-]{0,38})\/(?!\.{1,2}$)[\w.-]{1,100}$/i;
 
 const id = z.string().min(1).max(64);
+
+/** Empty is none. */
+export const repoUrlSchema = z.union([z.literal(""), z.string().trim().regex(REPO, "That has to be the address of one repo, like https://github.com/owner/name.")]);
+export const repoLabelsSchema = z.array(z.string().trim().toLowerCase().min(1).max(50, "GitHub's labels have at most 50 characters.")).max(10, "Add up to 10 labels.").transform((labels) => [...new Set(labels)]);
+export const partnersSchema = z.array(id).max(20, "Pick up to 20 partners.");
+
+/** What someone typed about a repo, as those take it. */
+export const toRepoUrl = (typed: string) => typed.trim().replace(/(\.git)?\/?$/, "");
+export const toRepoLabels = (typed: string) => typed.split(",").map((label) => label.trim()).filter(Boolean);
 
 const teamFields = z.strictObject({
   /** Null for a new one. */
@@ -27,17 +37,19 @@ const teamFields = z.strictObject({
   /** For fellows who do interview prep instead. Left out, it stays as it is. */
   noProject: z.boolean().optional(),
   /** The EPL partners who see it, all of them. Left out, they stay as they are. */
-  partners: z.array(id).max(20, "Pick up to 20 partners.").optional(),
+  partners: partnersSchema.optional(),
   project: z.string().trim().max(200, "Keep it under 200 characters."),
   projectUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "That has to be an address that starts with https://." }).max(300, "That address is too long.")]),
   /** It plans its sprints here. Left out, it stays as it is. */
   plansHere: z.boolean().optional(),
   /** Its fellows can open Brainstorm. Only for a team that plans here and has no partner. Left out, it stays as it is. */
   brainstorms: z.boolean().optional(),
+  /** The pitch or the choice that it's for, so its fellows can read it. Null for nothing. Left out, it stays as it is. */
+  madeFor: pickSchema.refine((key) => key !== PREP.key, "Pick a project.").nullable().optional(),
   /** Left out, it stays as it is. */
-  repoUrl: z.union([z.literal(""), z.string().trim().regex(REPO, "That has to be the address of one repo, like https://github.com/owner/name.")]).optional(),
+  repoUrl: repoUrlSchema.optional(),
   /** For a repo that several teams share. Left out, they stay as they are. */
-  repoLabels: z.array(z.string().trim().toLowerCase().min(1).max(50, "GitHub's labels have at most 50 characters.")).max(10, "Add up to 10 labels.").transform((labels) => [...new Set(labels)]).optional(),
+  repoLabels: repoLabelsSchema.optional(),
 });
 export const teamSchema = teamFields.refine(({ name, noProject }) => name !== "" || noProject === true, {
   path: ["name"],

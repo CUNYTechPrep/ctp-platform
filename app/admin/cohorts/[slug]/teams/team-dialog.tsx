@@ -11,24 +11,75 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
 import { TERM_LABELS } from "@/lib/semesters";
+import type { Picked, StaffTeamFrom } from "@/lib/pitches/rules";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
-import { NO_PROJECT_HAS, PARTNER_SEES, PUBLIC_SEES, teamSchema, UNASSIGNED } from "@/lib/teams/teams";
+import { hasProject, NO_PROJECT_HAS, PARTNER_SEES, PUBLIC_SEES, teamSchema, toRepoLabels, toRepoUrl, UNASSIGNED } from "@/lib/teams/teams";
 
 import { sendTeamChange } from "../../send";
 
 const NO_SECTION = "none";
-type Values = { name: string; track: TrackName | ""; sectionId: string; noProject: boolean; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; brainstorms: boolean; partners: string[] };
+const NOTHING = "none";
+type Values = { /** Undefined until they pick something else. */ madeFor?: Picked | null; name: string; track: TrackName | ""; sectionId: string; noProject: boolean; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; brainstorms: boolean; partners: string[] };
 const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ plansHere: team?.plansHere ?? true, brainstorms: team?.brainstorms ?? false, name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, noProject: team?.noProject ?? false, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
+/** A new team's form starts with what it was drafted for, until someone saved it once. Nothing of it counts before someone presses Save. */
+const startsWith = (team: TeamRow | null) => (team?.from?.fresh && !team.noProject && !hasProject(team) ? team.from : null);
+/** The boxes that are empty, filled in with what a choice says. */
+function filledIn(values: Values, from: Omit<StaffTeamFrom, "fresh">, partners: TeamsPage["partners"]): Values {
+  const linked = values.partners.length > 0 ? values.partners : from.partners.filter((id) => partners.some((partner) => partner.id === id));
+  // A label goes with its own repo.
+  const sameRepo = values.repoUrl === "" || repoIn(values.repoUrl) === repoIn(from.repoUrl);
+  return {
+    ...values, name: values.name || from.title.slice(0, 60).trim(), project: values.project || from.title, repoUrl: values.repoUrl || from.repoUrl, repoLabels: values.repoLabels || (sameRepo ? from.repoLabels.join(", ") : ""), partners: linked,
+    // A partner's team has its own ways, like when someone picks the first one.
+    plansHere: values.plansHere && (values.partners.length > 0 || linked.length === 0),
+  };
+}
+/** The form right before a pick filled in some boxes, and right after. */
+type Filled = { before: Values; after: Values };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Takes back what a pick filled in, as far as nobody changed it since. What the team had, and what staff typed, stays. */
+function without(values: Values, { before, after }: Filled): Values {
+  const back = <Key extends "name" | "project" | "repoUrl" | "repoLabels" | "partners" | "plansHere">(key: Key): Values[Key] => (same(values[key], after[key]) ? before[key] : values[key]);
+  // Planning went along with the partners, so it only goes back with them.
+  const plansHere = same(values.partners, after.partners) ? back("plansHere") : values.plansHere;
+  return { ...values, name: back("name"), project: back("project"), repoUrl: back("repoUrl"), repoLabels: back("repoLabels"), partners: back("partners"), plansHere };
+}
+function startOf(team: TeamRow | null, mine: TrackName[], partners: TeamsPage["partners"]): Values {
+  const [values, from] = [valuesOf(team, mine), startsWith(team)];
+  return from ? filledIn(values, from, partners) : values;
+}
+const filledAtStart = (team: TeamRow | null, mine: TrackName[], partners: TeamsPage["partners"]): Filled | null => (startsWith(team) ? { before: valuesOf(team, mine), after: startOf(team, mine, partners) } : null);
 
 const repoIn = (address: string) => address.trim().replace(/(\.git)?\/?$/i, "").toLowerCase();
 
 /** Adds a team, or with one changes it. */
-export function TeamDialog({ page: { cohort, term, sections, mine, partners, teams }, team }: { page: TeamsPage; team: TeamRow | null }) {
+export function TeamDialog({ page: { cohort, term, sections, mine, partners, teams, choices = [] }, team }: { page: TeamsPage; team: TeamRow | null }) {
   const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [values, setValues] = useState(() => valuesOf(team, mine));
+  const [values, setValues] = useState(() => startOf(team, mine, partners));
+  const [filled, setFilled] = useState(() => filledAtStart(team, mine, partners));
+  /** What's on the list of its section, or on every list of the track. */
+  const offered = choices.filter(({ track, sectionId }) => track === values.track && (values.sectionId === NO_SECTION || sectionId === values.sectionId));
+  const madeFor = values.madeFor === undefined ? (team?.noProject ? null : (team?.from?.key ?? null)) : values.madeFor;
+  const from = madeFor === null ? undefined : madeFor === team?.from?.key ? team.from : choices.find(({ key }) => key === madeFor);
+  /** It can be off the list since, and then it's only here for this team. */
+  const options = [...[team?.from, from].filter((one, index, all) => one !== undefined && !offered.some(({ key }) => key === one.key) && all.findIndex((other) => other?.key === one.key) === index), ...offered].flatMap((one) => one ?? []);
+  /** The boxes have what a choice says, and nobody saved them. */
+  const prefilled = startsWith(team) !== null || Boolean(values.madeFor);
+  const pickFor = (key: string) => {
+    const picked = options.find((one) => one.key === key);
+    const before = filled ? without(values, filled) : values;
+    const after = picked ? filledIn(before, picked, partners) : before;
+    setFilled(picked ? { before, after } : null);
+    set({ ...after, madeFor: picked?.key ?? null });
+  };
+  /** Another track has other choices, so what the first one filled in goes too. */
+  const changeTrack = (track: TrackName) => {
+    set({ ...(filled && without(values, filled)), track, madeFor: undefined });
+    setFilled(null);
+  };
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
   const repo = repoIn(values.repoUrl);
   const isShared = repo !== "" && (values.repoLabels.trim() !== "" || teams.some((one) => one.id !== team?.id && one.repoUrl !== null && repoIn(one.repoUrl) === repo));
@@ -46,8 +97,8 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
       ...values,
       brainstorms: values.brainstorms && noBrainstorm === null,
       ...(values.noProject
-        ? { project: "", projectUrl: "", repoUrl: "", repoLabels: [], partners: [] }
-        : { projectUrl: values.projectUrl.trim(), repoUrl: values.repoUrl.trim().replace(/(\.git)?\/?$/, ""), repoLabels: values.repoLabels.split(",").map((label) => label.trim()).filter(Boolean) }),
+        ? { madeFor: undefined, project: "", projectUrl: "", repoUrl: "", repoLabels: [], partners: [] }
+        : { projectUrl: values.projectUrl.trim(), repoUrl: toRepoUrl(values.repoUrl), repoLabels: toRepoLabels(values.repoLabels) }),
       sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term,
     });
     if (!parsed.success) return setProblems(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse()));
@@ -73,7 +124,8 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
       onOpenChange={(next) => {
         if (busy) return;
         if (next) {
-          setValues(valuesOf(team, mine));
+          setValues(startOf(team, mine, partners));
+          setFilled(filledAtStart(team, mine, partners));
           setProblems({});
         }
         setOpen(next);
@@ -91,7 +143,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
           {field("name", "Name", (props) => <Input {...props} value={values.name} placeholder={values.noProject ? UNASSIGNED : undefined} onChange={(event) => set({ name: event.target.value })} />)}
           {!team &&
             field("track", "Track", (props) => (
-              <Select value={values.track} onValueChange={(track) => set({ track: track as TrackName })} disabled={busy}>
+              <Select value={values.track} onValueChange={(track) => changeTrack(track as TrackName)} disabled={busy}>
                 <SelectTrigger {...props} className="w-full"><SelectValue placeholder="Choose a track" /></SelectTrigger>
                 <SelectContent>{mine.map((track) => <SelectItem key={track} value={track}>{TRACK_LABELS[track]}</SelectItem>)}</SelectContent>
               </Select>
@@ -118,7 +170,31 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
           </div>
           {!values.noProject && (
             <>
-              {field("project", "Project, in a few words", (props) => <Input {...props} value={values.project} onChange={(event) => set({ project: event.target.value })} />)}
+              {options.length > 0 && (
+                <div className="grid gap-2">
+                  {field("madeFor", "What it's for", (props) => (
+                    <Select value={madeFor ?? NOTHING} onValueChange={pickFor} disabled={busy}>
+                      <SelectTrigger {...props} className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NOTHING}>Nothing on the list</SelectItem>
+                        {options.map(({ key, title, by }) => <SelectItem key={key} value={key}>{by ? `${title}, pitched by ${by}` : title}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  ))}
+                  <p className="text-sm text-muted-foreground">A pitch, or a choice of the section&apos;s voting list. Its fellows read it on their team&apos;s page.</p>
+                </div>
+              )}
+              {from && (
+                <div className="grid gap-1 rounded-lg bg-muted p-3 text-sm">
+                  <p className="wrap-anywhere"><span className="font-medium">{from.title}</span>{from.by && `, pitched by ${from.by}`}</p>
+                  {(from.pitch?.problem ?? from.about) && <p className="line-clamp-6 whitespace-pre-line wrap-anywhere">{from.pitch?.problem ?? from.about}</p>}
+                  {prefilled && <p>What it says is filled in below. Nothing is saved until you press Save.</p>}
+                </div>
+              )}
+              <div className="grid gap-2">
+                {field("project", "Project, in a few words", (props) => <Input {...props} value={values.project} onChange={(event) => set({ project: event.target.value })} />)}
+                <p className="text-sm text-muted-foreground">Say in a sentence what it does and for whom. This is what the public page says about it.</p>
+              </div>
               {field("projectUrl", "Link to the project, if there is one", (props) => <Input {...props} type="url" placeholder="https://" value={values.projectUrl} onChange={(event) => set({ projectUrl: event.target.value })} />)}
               <div className="grid gap-2">
                 {field("repoUrl", "GitHub repo, if there is one", (props) => <Input {...props} type="url" placeholder="https://github.com/owner/name" value={values.repoUrl} onChange={(event) => set({ repoUrl: event.target.value })} />)}

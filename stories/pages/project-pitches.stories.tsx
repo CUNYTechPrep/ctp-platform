@@ -7,7 +7,8 @@ import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub
 import { ProjectsView } from "../../app/teaching/projects/projects-view";
 import { PicksView } from "../../app/teaching/projects/picks/[id]/picks-view";
 import { PitchAndVote } from "../../components/pitches/pitch-and-vote";
-import { PREP, type ListChange, type PersonsPicks, type PicksPage, type PitchPage, type ProjectsPage } from "../../lib/pitches/rules";
+import type { ListChange } from "../../lib/pitches/list-change";
+import { PREP, type PersonsPicks, type PicksPage, type PitchPage, type ProjectsPage } from "../../lib/pitches/rules";
 
 const PITCHES = "2027-02-01T22:00:00.000Z";
 const VOTES = "2027-02-03T22:00:00.000Z";
@@ -791,6 +792,19 @@ export const TakingAPitchOff: StoryObj = {
   },
 };
 
+/** A team was put together for it already, so the question is about the team. */
+export const TakingOffAPitchWithATeam: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={{ ...projects, pitches: projects.pitches.map((pitch) => ({ ...pitch, teams: pitch.id === "lunch" ? ["Night Owls"] : [] })) }} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Take it off the list Leftover lunch" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText("Night Owls was put together for it. The team stays as it is, but its fellows can't read the pitch on their team's page anymore.")).toBeVisible());
+    await expect(dialog.queryByText(/project for class credit/)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Keep it on the list" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
 /** When it's slow and they went on to something else, they stay there. */
 export const PuttingItBackWhileTheyGoOn: StoryObj = {
   render: () => <ProjectsView sections={sections} first={lunchIs(true)} />,
@@ -857,6 +871,67 @@ export const EditingAChoice: StoryObj = {
 };
 
 /** Every list has it, so only what it says can change. */
+const withStarts: ProjectsPage = {
+  ...projects,
+  partners: [{ id: "tomas", name: "Tomas Reyes" }, { id: "ivy", name: "Ivy Chen" }],
+  lines: projects.lines.map((line) => ({ ...line, starts: line.id === "garden" ? { sizes: { min: 2, max: 4 }, partners: ["tomas"], repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"] } : { sizes: { min: 3, max: 5 }, partners: [], repoUrl: "", repoLabels: [] } })),
+};
+/** What a choice says about its team is under its description. The part with the partner and the repo is closed until there's something in it. */
+export const WhatAChoiceHolds: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={withStarts} />,
+  beforeEach: changed(withStarts),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("2 to 4 people. Partner: Tomas Reyes. Repo: example/garden-map, with the label module: map.")).toBeVisible();
+    await expect(canvas.getAllByText("3 to 5 people.")[0]).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Garden map" }));
+    const garden = within(canvas.getByRole("form", { name: "Edit Garden map" }));
+    await expect(garden.getByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
+    await userEvent.click(garden.getByRole("button", { name: "Cancel" }));
+
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Platform team" }));
+    const form = within(canvas.getByRole("form", { name: "Edit Platform team" }));
+    await expect(form.getByText("EPL partners")).not.toBeVisible();
+    await userEvent.click(form.getByText("Its partner, repo and labels (optional)"));
+    await userEvent.click(form.getByRole("checkbox", { name: "Ivy Chen" }));
+    await expect(form.getByText(/^A new team for this one plans its sprints with the partner/)).toBeVisible();
+    await userEvent.type(form.getByRole("textbox", { name: "GitHub repo" }), "github.com/example/platform");
+    await userEvent.clear(form.getByRole("spinbutton", { name: "Largest" }));
+    await userEvent.type(form.getByRole("spinbutton", { name: "Largest" }), "2");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(form.getByText("The largest can't be under the smallest.")).toBeVisible();
+    await expect(form.getByRole("textbox", { name: "GitHub repo" })).toHaveAccessibleDescription("That has to be the address of one repo, like https://github.com/owner/name.");
+    await expect(form.getByRole("spinbutton", { name: "Smallest" })).toHaveFocus();
+    await userEvent.type(form.getByRole("spinbutton", { name: "Largest" }), "0");
+    await userEvent.clear(form.getByRole("textbox", { name: "GitHub repo" }));
+    await userEvent.type(form.getByRole("textbox", { name: "GitHub repo" }), "https://github.com/example/platform.git");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    // Only what they changed is in it.
+    await waitFor(() => expect(changes()).toEqual([{ do: "edit", id: "platform", expected: SAVED, title: "Platform team", about: "Build a part of this platform.", sizes: { min: 3, max: 20 }, partners: ["ivy"], repoUrl: "https://github.com/example/platform" }]));
+  },
+};
+
+/** They closed the part with the repo over an address that isn't one. Saving opens it again, on the box that's wrong. */
+export const AWrongRepoOutOfSight: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={withStarts} />,
+  beforeEach: changed(withStarts),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Platform team" }));
+    const form = within(canvas.getByRole("form", { name: "Edit Platform team" }));
+    const more = form.getByText("Its partner, repo and labels (optional)");
+    await userEvent.click(more);
+    const repo = form.getByRole("textbox", { name: "GitHub repo" });
+    await userEvent.type(repo, "example");
+    await userEvent.click(more);
+    await expect(repo).not.toBeVisible();
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(repo).toHaveFocus());
+    await expect(repo).toBeVisible();
+    await expect(changes()).toEqual([]);
+  },
+};
+
 export const EditingInterviewPrep: StoryObj = {
   render: () => <ProjectsView sections={sections} first={projects} />,
   beforeEach: () => {
@@ -1212,6 +1287,62 @@ export const DraftingTeams: StoryObj = {
         },
       },
     ]);
+  },
+};
+
+/** Staff gave the choice's team another name after an earlier draft. The next draft still finds it. */
+export const ADraftedTeamWithANewName: StoryObj = {
+  render: () => <PicksView page={{ ...toDraft, teams: [...picks.teams, { id: "crew", name: "Platform Crew", members: 0, noProject: false, for: "choice:platform" }] }} />,
+  beforeEach: picksChange,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Draft teams for 7 people" }));
+    await expect(group(canvas, "Platform team").getByRole("combobox", { name: "Team for Platform team" })).toHaveTextContent("Platform Crew");
+    await userEvent.click(canvas.getByRole("button", { name: "Save these teams" }));
+    await userEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Save these teams" }));
+    // What's next is under the answer, and the focus is on the answer.
+    const said = await canvas.findByText("Saved. 7 people have a team now, and can see it.");
+    await waitFor(() => expect(said).toHaveFocus());
+    await expect(canvas.getByRole("link", { name: "Go to the Teams page" })).toHaveAttribute("href", "/teaching/teams");
+    await expect(calls()[0]!.body).toMatchObject({ groups: [{ key: "pitch:lunch", teamId: null }, { key: "choice:platform", teamId: "crew" }, { key: "prep", teamId: null }] });
+  },
+};
+
+/** Staff can go under a smallest size, and the last question says so. */
+export const ATeamThatIsTooSmall: StoryObj = {
+  render: () => <PicksView page={toDraft} />,
+  beforeEach: picksChange,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Draft teams for 7 people" }));
+    await pick(canvas, "Move Bo Chen to", PREP.title);
+    await userEvent.click(canvas.getByRole("button", { name: "Save these teams" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Put 7 people on 3 teams?" }));
+    await waitFor(() => expect(dialog.getByText("Platform team is under its smallest size.")).toBeVisible());
+    await expect(dialog.getByText(/It has 2 people, and it takes 3 to 5 people\.$/)).toBeVisible();
+    await expect(dialog.queryByText(/over its largest size/)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Not yet" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(calls()).toEqual([]);
+  },
+};
+
+/** Two choices go onto one team that's there. Its size counts both. */
+export const TwoChoicesOnOneTeam: StoryObj = {
+  render: () => <PicksView page={toDraft} />,
+  beforeEach: picksChange,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Draft teams for 7 people" }));
+    await pick(canvas, "Team for Leftover lunch", "Night Owls");
+    await pick(canvas, "Team for Platform team", "Night Owls");
+    await expect(group(canvas, lunch.title).getByText(/6 people, 1 of them there already, 3 of them from another choice\./)).toBeVisible();
+    await expect(group(canvas, "Platform team").getByText("That's more than its largest size.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save these teams" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Put 7 people on 2 teams?" }));
+    await waitFor(() => expect(dialog.getByText("Platform team is over its largest size.")).toBeVisible());
+    await userEvent.click(dialog.getByRole("button", { name: "Not yet" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };
 
