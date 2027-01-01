@@ -8,8 +8,9 @@ const teamOf = ({ id, name, cohort, project, work }: OwnSprint): TeamProgress =>
 
 const PAGES = { sprint: SprintPage, standup: StandupPage, backlog: BacklogPage };
 /** The pages of a team that are about its sprint, for the stories of the plan and of the standup notes. The first team is the one that's open. */
-export function OwnPlanView({ frame, teams, more, on = "sprint" }: Pick<TeamPageProps, "frame"> & { teams: OwnSprint[]; /** What the team has besides the plan. */ more?: Partial<TeamProgress>; on?: keyof typeof PAGES | "finish" }) {
+export function OwnPlanView({ frame, teams, more, on = "sprint", adds }: Pick<TeamPageProps, "frame"> & { teams: OwnSprint[]; /** What the team has besides the plan. */ more?: Partial<TeamProgress>; on?: keyof typeof PAGES | "finish"; /** They can add an issue here. */ adds?: boolean }) {
   if (on === "finish") return <FinishPage frame={frame} team={teams[0]!} teams={teams.map(({ id, name }) => ({ id, name }))} />;
   const Page = PAGES[on];
-  return <Page frame={frame} teams={teams.map(({ id, name }) => ({ id, name }))} team={{ ...teamOf(teams[0]!), ...more }} sprint={teams[0]!} />;
+  const only = on === "backlog" ? { adds } : {};
+  return <Page {...only} frame={frame} teams={teams.map(({ id, name }) => ({ id, name }))} team={{ ...teamOf(teams[0]!), ...more }} sprint={teams[0]!} />;
 }

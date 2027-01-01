@@ -14,6 +14,7 @@ A team plans its sprint on three pages. The first one showed how many features e
 - **It's the same board as Brainstorm's.** A pick is a change on the sprint's board, so there's one plan and not two.
 - **It can do less.** The week, the person and the size of an issue that's there. New cards and new words are Brainstorm's.
 - **Sending it is Publish,** with everything that holds there: they see the list first, a person presses, and each change is checked again. A press only sends what this page shows.
+- **One new issue goes without the board.** A form of our own makes the same list out of that issue alone, for the Backlog.
 - **It has a switch of its own,** so either one can be off without the other.
 
 ## Consequences

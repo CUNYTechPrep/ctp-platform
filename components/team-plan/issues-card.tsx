@@ -65,7 +65,7 @@ export function IssuesTable({ issues, label, notes, columns = COLUMNS, isDue = t
             <div role="row" key={issue.number} className={cn("grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2.5 md:items-center", columns)}>
               {/* On a phone who has it goes between the title and what's in the way. */}
               <div role="rowheader" className="contents md:grid md:gap-0.5">
-                <span className="order-1 min-w-0 wrap-anywhere"><AppLink href={issue.url} className={LINK}>{issue.title}</AppLink> <span className="text-muted-foreground">#{issue.number}</span></span>
+                <span className="order-1 min-w-0 wrap-anywhere"><AppLink href={issue.url} className={LINK}>{issue.title}</AppLink> <span className="text-muted-foreground">#{issue.number}{issue.kind && `, ${issue.kind}`}</span></span>
                 {lines.length > 0 && <span className="order-4 col-span-2 grid gap-0.5 text-sm text-muted-foreground wrap-anywhere md:col-span-1">{lines}</span>}
               </div>
               <div className="order-3 col-span-2 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground md:contents md:text-base">
@@ -89,9 +89,9 @@ export function BacklogTable({ work: { backlog } }: { work: SprintWork }) {
     <div role="table" aria-label="Backlog">
       <div role="rowgroup"><div role="row" className={cn("grid pb-2 text-sm font-medium text-muted-foreground", columns)}><span role="columnheader">Issue</span><span role="columnheader">Size</span></div></div>
       <div role="rowgroup" className="divide-y divide-border border-t border-border">
-        {backlog.map(({ number, title, url, size, note }) => (
+        {backlog.map(({ number, title, url, size, note, kind }) => (
           <div role="row" key={number} className={cn("grid items-center py-2.5", columns)}>
-            <span role="rowheader" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere"><span className="min-w-0"><AppLink href={url} className={LINK}>{title}</AppLink> <span className="text-muted-foreground">#{number}</span></span>{note && <Badge variant="secondary">{note}</Badge>}</span>
+            <span role="rowheader" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere"><span className="min-w-0"><AppLink href={url} className={LINK}>{title}</AppLink> <span className="text-muted-foreground">#{number}{kind && `, ${kind}`}</span></span>{note && <Badge variant="secondary">{note}</Badge>}</span>
             <span role="cell">{size ? SIZES[size].name : "No size"}</span>
           </div>
         ))}

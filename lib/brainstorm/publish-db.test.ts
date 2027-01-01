@@ -12,9 +12,10 @@ import { loadRepoWork, isFinished } from "../team-badges/milestones";
 import { practiceGitHub, type PracticeIssue, type PracticeRepo } from "../../scripts/github/practice-github";
 import type { Step } from "./board";
 import type { PublishList, Published } from "./outgoing";
-import { CHANGES_A_DAY, makePublish, runPublish } from "./publish";
+import type { NewIssue } from "./new-issue";
+import { CHANGES_A_DAY, GOOD_FOR, makeIssue, makePublish, runPublish } from "./publish";
 import type { PickStep } from "./pick";
-import { loadBrainstorm, loadPick, lookAtBoard, stepOnBoard, stepOnPick } from "./service";
+import { canAddIssue, loadBrainstorm, loadNewIssue, loadPick, lookAtBoard, stepOnBoard, stepOnPick } from "./service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -497,5 +498,92 @@ describe("the work that's picked on the plan", () => {
     await press((await listed()).id);
     expect((await made()).rows.filter(({ is }) => is === "new")).toEqual([]);
     expect(repo.issues.filter(({ title }) => title === "Photos")).toHaveLength(1);
+  });
+});
+
+describe("a new issue for the Backlog", () => {
+  const words = (more: Partial<NewIssue> = {}): NewIssue => ({ teamId: ids.owls!, title: "Free outlets", done: "The map shows only rooms with one.", size: null, type: "type: bug", waitsFor: [], ...more });
+  const ask = async (more: Partial<NewIssue> = {}, who = "ana", when = now) => makeIssue(db, await publisher(), ids[who]!, words(more), when);
+  const listed = async (more: Partial<NewIssue> = {}) => { const answer = await ask(more); if (!answer || !("rows" in answer)) throw new Error(JSON.stringify(answer)); return answer; };
+  const can = (who = "ana") => canAddIssue(db, { userId: ids[who]!, roles: ["FELLOW"] }, ids.owls!, now);
+  /** They don't have Brainstorm, and don't need it. */
+  beforeEach(async () => { await db.team.update({ where: { id: ids.owls! }, data: { brainstorms: false } }); repo.labels.push("type: bug"); });
+
+  it("puts exactly what they looked at on GitHub, and nothing of a board", async () => {
+    await db.team.update({ where: { id: ids.owls! }, data: { brainstorms: true } });
+    await newCard();
+    const before = await db.sprintBoard.findMany({ where: { teamId: ids.owls! } });
+    const { id, rows, people } = await listed({ waitsFor: [keyOf(2)] });
+    expect(rows).toMatchObject([{ is: "new", title: "Free outlets", does: ["In the Backlog, without a milestone", `Labels: type: bug, ${OWN}`], text: expect.stringMatching(/^## Done when\n\nThe map shows only rooms with one\.\n\nAdded on CTP's platform \([0-9a-f]{16}\)$/) }, { is: "link", does: ["Blocked by “Place details”"] }]);
+    expect([people, hub.changes()]).toEqual([[], []]);
+    expect(said((await press(id)) as Published).map(([, is]) => is)).toEqual(["done", "done"]);
+    expect(repo.issues.at(-1)).toMatchObject({ title: "Free outlets", body: rows[0]!.text, labels: ["type: bug", OWN], milestone: null, assignees: [] });
+    expect(await db.sprintBoard.findMany({ where: { teamId: ids.owls! } })).toEqual(before);
+    // The platform has it right away.
+    expect((await loadPick(db, ids.ben!, { teamId: ids.owls!, sprint: 2 }, now))!.cards).toContainEqual(expect.objectContaining({ title: "Free outlets", spot: null, changed: false }));
+    const [line, ...more] = await db.auditLog.findMany({ where: { targetId: ids.owls! }, select: { action: true, metadata: true } });
+    expect([line, more]).toMatchObject([{ action: "team.issue_added", metadata: { made: 1, linked: 1, repo: repo.name } }, []]);
+    expect(JSON.stringify(line)).not.toMatch(/outlets|sprint/);
+    expect(JSON.stringify(await db.boardPublish.findUnique({ where: { id } }))).not.toMatch(/outlets|only rooms/);
+    // One press for each list.
+    expect(await press(id)).toMatchObject({ ok: false });
+  });
+  it("is for someone on the team now, in a public repo with the app and no partner, while it's on", async () => {
+    expect([await can(), await can("larry"), await can("pat")]).toEqual([true, false, false]);
+    expect(await loadNewIssue(db, ids.ana!, ids.owls!, now)).toMatchObject({ team: "owls", others: expect.arrayContaining([expect.objectContaining({ title: "Place details" })]) });
+    expect([await loadNewIssue(db, ids.larry!, ids.owls!, now), await ask({}, "larry"), await ask({}, "pat")]).toEqual([null, null, null]);
+    off.add("pick_work");
+    expect(await can()).toBe(false);
+    off.clear();
+    await db.gitHubRepo.update({ where: { id: repo.id }, data: { private: true } });
+    expect([await can(), await loadNewIssue(db, ids.ana!, ids.owls!, now)]).toEqual([false, null]);
+    await db.gitHubRepo.update({ where: { id: repo.id }, data: { private: false } });
+    // Private on GitHub, and the platform hasn't heard yet.
+    repo.private = true;
+    expect(await ask()).toMatchObject({ ok: false, message: expect.stringContaining("private") });
+    repo.private = false;
+    const { id } = await listed();
+    await db.partnerCohort.create({ data: { userId: ids.pat!, cohortId } });
+    await db.teamPartner.create({ data: { teamId: ids.owls!, userId: ids.pat!, cohortId } });
+    expect([await can(), await ask(), await press(id)]).toEqual([false, null, null]);
+    expect(hub.changes()).toEqual([]);
+  });
+  it("sends nothing once it's switched off, or a while later, and nobody else can press it", async () => {
+    const { id } = await listed();
+    expect(await press(id, "larry")).toBeNull();
+    off.add("pick_work");
+    expect(await press(id)).toMatchObject({ ok: false });
+    off.clear();
+    const old = (await ask({}, "ana", new Date(now.getTime() - GOOD_FOR - 1_000))) as PublishList;
+    expect(await press(old.id)).toMatchObject({ ok: false, message: expect.stringContaining("a while ago") });
+    expect(hub.changes()).toEqual([]);
+  });
+  it("only takes plain words, and an open issue that they can see to wait for", async () => {
+    for (const [more, why] of [[{ title: "See www.example.com" }, "link"], [{ done: "Ask @someone" }, "@"], [{ done: "<b>Fast</b>" }, "HTML"], [{ waitsFor: ["elsewhere#2"] }, "isn't open"]] as const) expect(await ask({ ...more, waitsFor: "waitsFor" in more ? [...more.waitsFor] : [] })).toMatchObject({ ok: false, message: expect.stringContaining(why) });
+    expect(await ask({ done: "I want to kill myself" })).toMatchObject({ is: "help" });
+    expect(await db.boardPublish.count({ where: { teamId: ids.owls! } })).toBe(0);
+  });
+  it("isn't made twice when they send the same words again within the hour", async () => {
+    await press((await listed()).id);
+    const made = await db.gitHubIssue.findFirstOrThrow({ where: { repoId: repo.id, title: "Free outlets" } });
+    const opened = (minutes: number) => db.gitHubIssue.update({ where: { repoId_number: { repoId: repo.id, number: made.number } }, data: { openedAt: new Date(now.getTime() - minutes * 60_000) } });
+    await opened(5);
+    expect(await ask()).toEqual({ ok: false, gone: false, message: `It's on GitHub already, as #${made.number}.` });
+    expect(await ask({ title: "Free outlets here" })).toMatchObject({ is: "list" });
+    await opened(61);
+    expect(await ask()).toMatchObject({ is: "list" });
+    expect(repo.issues.filter(({ title }) => title === "Free outlets")).toHaveLength(1);
+  });
+  it("is made once, also when GitHub's answer got lost", async () => {
+    hub.state.before = () => { hub.state.before = null; return { lose: true }; };
+    const issues = repo.issues;
+    const { id } = await listed();
+    wait.mockImplementationOnce(async () => { repo.issues = issues.slice(0, 4); });
+    expect(said((await press(id)) as Published)).toEqual([["Free outlets", "unknown"]]);
+    repo.issues = issues;
+    // The next list of any kind finds it.
+    await listed({ title: "Something else" });
+    expect(await db.gitHubIssue.count({ where: { repoId: repo.id, title: "Free outlets" } })).toBe(1);
+    expect(repo.issues.filter(({ title }) => title === "Free outlets")).toHaveLength(1);
   });
 });

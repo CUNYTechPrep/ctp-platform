@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { RepoWork } from "../team-badges/milestones";
 import type { Size } from "./sizes";
 import { sortPlan, standupWords, waitingOn } from "./rules";
-import { askAtStandup, burndownOf, burndownWords, featuresOf, largeIn, sprintDates, sprintWork, stageOf } from "./sprint";
+import { allOf, askAtStandup, burndownOf, burndownWords, featuresOf, largeIn, sprintDates, sprintWork, stageOf } from "./sprint";
 
 const day = (number: number) => new Date(Date.UTC(2027, 1, 1 + number, 20));
 /** Class every seven days, Week 1 on day 0. */
 const classes = [1, 2, 3, 4].map((week) => ({ week, startsAt: day((week - 1) * 7) }));
 const feature = (number: number, week: number | null, { opened = null, closed = null, size = null }: { opened?: Date | null; closed?: Date | null; size?: Size | null } = {}) => ({ number, title: `Feature ${number}`, url: `#${number}`, done: closed !== null, week, size, opened, closed });
-const repo = (features: RepoWork["features"], pulls: RepoWork["pulls"] = []): RepoWork => ({ url: "https://github.com/a/b", repoId: "1", isPrivate: false, features, pulls, issues: [], reviews: [], plans: new Map([1, 2, 3, 4].flatMap((week) => {
+const repo = (features: RepoWork["features"], pulls: RepoWork["pulls"] = []): RepoWork => ({ url: "https://github.com/a/b", repoId: "1", isPrivate: false, features, others: [], pulls, issues: [], reviews: [], plans: new Map([1, 2, 3, 4].flatMap((week) => {
   const its = features.filter((one) => one.week === week);
   return its.length > 0 ? [[week, { url: `m${week}`, features: its.map((one) => ({ ...one, assigneeIds: one.number === 9 ? [] : ["5"] })), unseen: false }]] : [];
 })) });
@@ -31,6 +31,15 @@ describe("the work of a sprint", () => {
     expect(work.backlog.map(({ number, note }) => [number, note])).toEqual([[1, "Left from Week 1"], [6, null], [5, null]]);
     // It never says whose anything is.
     expect(JSON.stringify(work)).not.toMatch(/assignee|reviewer|author/i);
+  });
+  it("has the other kinds too, next to the features", () => {
+    const other = (number: number, week: number | null, kind: "bug" | null = "bug") => ({ ...feature(number, week, { size: "small" }), assigneeIds: ["5"], kind });
+    const work = sprintWork({ ...repo([feature(1, 2), feature(2, null)], [{ ...PULL, number: 20, closing: [3] }]), others: [other(3, 2), other(4, null), other(5, 3, null), other(6, 1)] }, [2, 3], classes, day(8));
+    expect(allOf(work).map(({ number, kind, week }) => [number, kind, week])).toEqual([[1, undefined, 2], [3, "bug", 2], [5, undefined, 3]]);
+    expect([featuresOf(work).length, work.weeks[0]!.others[0]!.pulls.length, work.also]).toEqual([1, 1, []]);
+    expect(work.backlog.map(({ number, kind, note }) => [number, kind, note])).toEqual([[6, "bug", "Left from Week 1"], [2, undefined, null], [4, "bug", null]]);
+    // The points left are about the features.
+    expect(work.burndown!.features).toBe(1);
   });
   it("leaves out of the Backlog what's in the sprint that's planned now", () => {
     const plan = repo([feature(1, 1), feature(2, 2), feature(3, 4), feature(4, null), feature(5, null, { closed: day(1) })]);

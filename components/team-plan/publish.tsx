@@ -43,10 +43,12 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
   const next = useRef(false);
   const start = useRef<HTMLParagraphElement>(null);
   const look = useRef<HTMLButtonElement>(null);
+  const said = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!next.current || busy) return;
     next.current = false;
-    (start.current ?? look.current)?.focus();
+    // What went wrong gets it only when the button that had it is gone.
+    (start.current ?? look.current ?? (document.activeElement === document.body ? said.current : null))?.focus();
   });
 
   async function see() {
@@ -92,7 +94,7 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
     <div role="group" aria-label={words.label} className="grid min-w-0 gap-4 rounded-lg border border-border p-4">
       {!list && pending && <Button ref={look} type="button" variant={quiet ? "outline" : "default"} className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>See what goes to GitHub</Button>}
       <p role="status" className="text-sm empty:sr-only">{status}</p>
-      {trouble && <p role="alert" className="font-medium">{trouble}</p>}
+      {trouble && <p ref={said} tabIndex={-1} role="alert" className="scroll-mt-20 font-medium">{trouble}</p>}
       {list && (
         <>
           {list.rows.length === 0 ? <p ref={start} tabIndex={-1}>{words.nothing}</p> : (

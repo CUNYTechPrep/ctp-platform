@@ -129,7 +129,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | --- | --- |
 | `/me/team` | One sprint: what they build, the roles and its issues. A team that plans somewhere else, or has no project, has its milestone, people and badges here, and none of the others except the last |
 | `/me/team/finish` | What's done in the sprint and what isn't, the retro, and the button that finishes it. The way there is on `/me/team`, from an hour before the last class |
-| `/me/team/backlog` | What's open and in no sprint, for a repo with the [GitHub app](github-app.md) |
+| `/me/team/backlog` | What's open and in no sprint, for a repo with the [GitHub app](github-app.md). `/me/team/backlog/new` has the form for [a new issue](brainstorm.md#a-new-issue-for-the-backlog) |
 | `/me/team/standup` | The notes of each class |
 | `/me/team/people` | Who's on it, who does what, and the team's badges |
 | `/me/team/others` | The [teams it's connected with](#connected-teams), and the timeline of their app |

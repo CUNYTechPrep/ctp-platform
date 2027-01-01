@@ -11,8 +11,8 @@ export type SprintIssues = { issues: SprintIssue[]; /** What waits for what, and
 const ORDER: Record<IssueIs, number> = { late: 0, blocked: 1, open: 2, done: 3 };
 
 export function issuesOf({ weeks }: SprintWork, { clashes, waits }: PlanClashes): SprintIssues {
-  const issues = weeks.flatMap(({ due, features }) =>
-    features.map((feature): SprintIssue => {
+  const issues = weeks.flatMap(({ due, features, others }) =>
+    [...features, ...others].map((feature): SprintIssue => {
       const waitsFor = feature.done ? [] : clashes.filter(({ blocked }) => blocked.team === null && blocked.url === feature.url);
       const holdsUp = feature.done ? [] : clashes.filter(({ by, blocked }) => blocked.team !== null && by.url === feature.url);
       return { ...feature, due, is: feature.done ? "done" : feature.late ? "late" : waitsFor.length > 0 ? "blocked" : "open", waitsFor, holdsUp };

@@ -161,6 +161,16 @@ export const NextSprint: Story = {
     await expect(canvas.queryByRole("combobox")).toBeNull();
   },
 };
+/** With the app's key they add an issue here, and otherwise on GitHub. */
+export const AddsToTheBacklog: Story = {
+  tags: ["!design-system"],
+  args: { on: "backlog", teams: [{ ...planning, work: { ...planning.work!, backlog: [...planning.work!.backlog, { number: 41, title: "Broken link on the help page", url: "https://github.com/example-night-owls/study-map/issues/41", done: false, size: "small", note: null, kind: "bug" }] } }], adds: true },
+  play: async ({ canvasElement }) => {
+    await expect(rowsOf(within(canvasElement), "Backlog").at(-1)).toBe("Broken link on the help page #41, bugSmall");
+    await expect(within(canvasElement).getByRole("link", { name: "New issue" })).toHaveAttribute("href", "/me/team/backlog/new");
+  },
+};
+
 /** What's left comes first, and then one with a week that nobody plans yet. */
 export const TheBacklog: Story = {
   args: { ...NextSprint.args, on: "backlog" },
@@ -191,6 +201,16 @@ export const InProgress: Story = {
     await expect(canvas.queryByText(/Ask at standup:/)).toBeNull();
     await expect(canvas.queryByRole("textbox")).toBeNull();
     await expect(canvas.queryByRole("button", { name: /^Start|^Finish/ })).toBeNull();
+  },
+};
+/** Bugs, chores and docs are in the sprint, and the points left are only about features. */
+export const WithABug: Story = {
+  tags: ["!design-system"],
+  args: { teams: [{ ...progress, work: { ...progress.work!, weeks: progress.work!.weeks.map((week, at) => (at === 0 ? { ...week, others: [{ ...week.features[0]!, number: 41, title: "Broken link on the help page", url: `${URL}/issues/41`, kind: "bug" }] } : week)) } }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(rowsOf(canvas, "Issues of this sprint").filter((one) => one!.startsWith("Broken link on the help page #41, bug"))).toHaveLength(1);
+    await expect(canvas.getByText("Only features count here. This sprint also has bugs, chores or docs.")).toBeVisible();
   },
 };
 const byWho = (work: NonNullable<OwnSprint["work"]>): OwnSprint["work"] => ({ ...work, weeks: work.weeks.map((week) => ({ ...week, features: week.features.map((one) => ({ ...one, who: one.nobody ? [] : one.number === 7 ? [{ member: "maya", name: "Maya Okafor" }, { member: "ben", name: "Ben Cole" }] : [{ member: "ana", name: "Ana Lima" }] })) })), also: work.also.map((one) => ({ ...one, by: { member: "maya", name: "Maya Okafor" } })) });
@@ -226,7 +246,7 @@ export const Finishing: Story = {
     await expect(canvas.getByText("3 of 11 points.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByText(/3 features aren't done/)).toBeVisible());
+    await waitFor(() => expect(dialog.getByText(/3 issues aren't done/)).toBeVisible());
     await expect(dialog.getByText(/The retro is empty/)).toBeVisible();
     await expect(post.spy).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Finish and lock it" }));
@@ -245,7 +265,7 @@ export const FinishingWithTheRetro: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByText(/3 features aren't done/)).toBeVisible());
+    await waitFor(() => expect(dialog.getByText(/3 issues aren't done/)).toBeVisible());
     await expect(dialog.queryByText(/The retro is empty/)).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Save, finish and lock it" }));
     await waitFor(() => expect(sent().map(([, method, body]) => [method, (body as { step?: string }).step ?? null])).toEqual([["PUT", null], ["POST", "finish"]]));

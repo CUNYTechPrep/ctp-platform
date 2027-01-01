@@ -76,9 +76,11 @@
 /lib/brainstorm/publish.*         @shiftyp
 /lib/brainstorm/outgoing.*        @shiftyp
 /lib/brainstorm/pick.*            @shiftyp
+/lib/brainstorm/new-issue.*       @shiftyp
 /components/team-plan/publish.*   @shiftyp
 /app/api/me/brainstorm/publish/   @shiftyp
 /app/api/me/team-work/            @shiftyp
+/app/api/me/team-issues/          @shiftyp
 /app/api/github/                  @shiftyp
 # What both would have sent, on your own computer, and the pages they may link to
 /lib/dev-sent.*                   @shiftyp
