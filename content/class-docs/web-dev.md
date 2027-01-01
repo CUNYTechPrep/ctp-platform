@@ -89,7 +89,7 @@ Platform teams rotate them every sprint, and everybody gets a turn:
 
 ### How sprints work
 
-We work in two-week sprints, starting this week, and the class that ends one sprint starts the next: a retro on the one that just ended, then planning the next one. The last sprint has no retro. You demo it in Week 12, and the final demos are in Week 13.
+We work in two-week sprints, starting this week, and the class that ends one sprint starts the next: a retro on the one that just ended, then planning the next one. The last sprint ends differently: you demo it in Week 12, its retro is part of that week's homework, and the final demos are in Week 13.
 
 In the middle there's a quick standup check-in, and teams demo the sprint before. We split into three groups and demo to each other, one feature and one bug, live, about three minutes a team. No slides, and a different person presents each time.
 
@@ -139,6 +139,8 @@ The career coaches are back, this time for what happens after you say yes to the
 
 What runs your app when there's more than one copy of it? Scheduling, health checks, restarts, rolling updates and scaling. Then demos, and the end assessment quiz.
 
+This week's homework includes a project retro: a few questions in the end of semester survey.
+
 ## Week 13: Final Demos
 
 Your project, or your last Interview Prep Task if you don't have a project, live. We split into smaller groups and demo to each other. Then the last promotions of the spring. Then graduation!
@@ -154,6 +156,7 @@ Homework is its own thing, separate from your project. It's due every week, befo
 - **Your weekly entry:** one claim for each dimension of the ladder. The [Fellow ladder](/class-docs/ladder) covers what goes in it.
 - **Interview Prep Tasks:** one a sprint from Week 3. [Interview prep](/class-docs/interview-prep) says who has to do them.
 - **Fireside chats:** when the other section has one, watch the recording.
+- **Project retro:** in Week 12 only, a few questions in the end of semester survey.
 
 ### When you're stuck
 
