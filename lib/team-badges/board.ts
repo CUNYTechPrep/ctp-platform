@@ -13,6 +13,9 @@ export function sprintWeeks({ first, weeks, count, last }: Sprints, sprint: numb
 /** The sprint a week is in. 0 before the first one, and the last one for good after it. */
 export const sprintOf = ({ first, weeks, count }: Sprints, week: number): number => Math.min(count, Math.max(0, Math.floor((week - first) / weeks) + 1));
 
+/** Whether a team writes its retro here. The last sprint's is in the homework of its last week, for each fellow. */
+export const hasRetro = ({ count }: Sprints, sprint: number): boolean => sprint < count;
+
 /** The sprint that a week's standup notes belong to: the page they're on, and what locks them. The classes before the first sprint are with that one, and the ones after the last with the last. */
 export const sprintOfNotes = (sprints: Sprints, week: number): number => Math.max(1, sprintOf(sprints, week));
 

@@ -118,10 +118,14 @@ it("opens each part at its time", async () => {
 it("plans nothing anymore once every sprint is over, not even one that nobody finished", async () => {
   const { id } = await db.section.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "To the end", slug: "to-the-end", classSessions: { create: Array.from({ length: 12 }, (_, week) => ({ week: week + 2, startsAt: at(5 + week * 7) })) } }, select: { id: true } });
   await db.team.update({ where: { id: teamId }, data: { sectionId: id } });
-  // It has Weeks 11 to 13.
-  expect(await save("Bo", "plan", "The last one", { sprint: 5, now: at(82, 19) })).toEqual({ ok: true });
-  for (const now of [at(82), at(84)]) for (const [who, sprint, seen] of [["Ana", 1, null], ["Bo", 2, null], ["Bo", 5, at(82, 19).toISOString()]] as const) expect(await save(who, "plan", "After all", { sprint, seen, now })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("over") });
+  // It has Weeks 11 and 12, and nothing is planned for the class of Week 13.
+  expect(await save("Bo", "plan", "The last one", { sprint: 5, now: at(75, 19) })).toEqual({ ok: true });
+  for (const now of [at(75), at(84)]) for (const [who, sprint, seen] of [["Ana", 1, null], ["Bo", 2, null], ["Bo", 5, at(75, 19).toISOString()]] as const) expect(await save(who, "plan", "After all", { sprint, seen, now })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("over") });
   expect(await page("Ana", at(84), 1)).toMatchObject({ sprint: 1, over: true, open: { plan: false, retro: true } });
+  // The retro of the last one is homework, so there's none to write here and none to miss.
+  expect([await page("Ana", at(84), 1), await page("Ana", at(84), 5)].map((one) => [one!.hasRetro, one!.before.some((line) => line.includes("retro"))])).toEqual([[true, true], [false, false]]);
+  expect(await save("Bo", "retro", "Anyway", { sprint: 5, now: at(75) })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("homework") });
+  expect(await close("Bo", { sprint: 5, now: at(75) })).toEqual({ ok: true });
   await db.section.delete({ where: { id } });
 });
 
@@ -358,16 +362,16 @@ it("knows which sprint is planned when a class is missing", async () => {
 });
 
 it("ends the last sprint with the last class it has", async () => {
-  const last = [11, 12].map((week) => ({ sectionId, week, startsAt: at(5 + (week - 2) * 7) }));
+  const last = [10, 11].map((week) => ({ sectionId, week, startsAt: at(5 + (week - 2) * 7) }));
   await db.classSession.createMany({ data: last });
   try {
     const [start, end] = last.map(({ startsAt }) => startsAt);
     const sprints = async (now: Date) => (await sprintsNow(db, { semesterId: SEMESTER, track: "WEB_DEV", sectionId }, now)).at(-1);
-    // Its last week is Week 13.
-    expect(await sprints(start!)).toMatchObject({ weeks: [11, 12, 13], is: "now", lastClass: end });
+    // Its last week is Week 12.
+    expect(await sprints(start!)).toMatchObject({ weeks: [11, 12], is: "now", lastClass: end });
     expect(await sprints(end!)).toMatchObject({ is: "over", plans: false });
   } finally {
-    await db.classSession.deleteMany({ where: { sectionId, week: { in: [11, 12] } } });
+    await db.classSession.deleteMany({ where: { sectionId, week: { in: [10, 11] } } });
   }
 });
 

@@ -30,7 +30,7 @@ import { checkIns } from "./check-in";
 import { usesLadder } from "./ladder";
 import { draftNote, northStarNow, type NoteToWrite, type PromotionNote } from "./promotion-note";
 import { loadNotes } from "./promotion-notes";
-import { demosDone } from "./ready";
+import { sprintsOver } from "./ready";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
 export const BADGES_PAGE_SIZE = 50;
@@ -239,8 +239,8 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   // What counts for a level is from the track they're on now, as in the list.
   const entries = here.filter(({ track }) => place && track === TRACK_LABELS[place.track]).flatMap((semester) => semester.entries);
   const toward = place && TEAM_BADGES[place.track] ? towardNext({ level: person.badges.level, levelAt, entries, weeks, over }) : null;
-  // The note goes with the demo, a week after the sprint is over.
-  const last = place ? demosDone(place.track, classes, now).at(-1) : undefined;
+  // The note can go out once the sprint is over. Teams demo it in that class.
+  const last = place ? sprintsOver(place.track, classes, now).at(-1) : undefined;
   const sprints = place && TEAM_BADGES[place.track]?.sprints;
   const write = place && sprints && toward && last ? { semesterId: place.semesterId, sprint: sprintOf(sprints, last.weeks[0]!), weeks: last.weeks, draft: draftNote({ toward, levelAt, last, entries }), northStar: northStarNow(notes.filter(({ sprint }) => sprint !== sprintOf(sprints, last.weeks[0]!))), level: levelLabel(toward.level), levelAt: levelAt?.toISOString() ?? null } : null;
   const teaches = manager.teaches.some((taught) => taught.semesterId === place?.semesterId && taught.track === place?.track);

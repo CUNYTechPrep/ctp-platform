@@ -10,7 +10,7 @@ import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import { sprintWork } from "../../lib/team-plan/sprint";
 import type { OwnSprint } from "../../lib/team-plan/sprints";
-import { NOW, STAR, URL, classes, ending, feature, features, finished, inTheWay, leftFrom, notes, planning, progress, repoOf, toRead } from "../sprint-data";
+import { NOW, STAR, URL, classes, ending, feature, features, finished, inTheWay, last, leftFrom, notes, planning, progress, repoOf, toRead } from "../sprint-data";
 
 const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const post = createFetchStub(() => jsonResponse({ ok: true }));
@@ -316,6 +316,25 @@ export const FinishingWithoutTheRetro: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
     await waitFor(() => expect(dialog.getByText(/The retro is empty/)).toBeVisible());
+  },
+};
+
+/** The last sprint's retro is in the homework, so there's none to write here and nothing that says it's empty. */
+export const FinishingTheLastSprint: Story = {
+  args: { on: "finish", teams: [last] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("This sprint's retro is in your Week 12 homework, in the end of semester survey.")).toBeVisible();
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Save the retro" })).toBeNull();
+    await expect(canvas.getByText("It asks once more, and then locks the plan, the roles and the standup notes.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/^It locks the plan, the roles and the standup notes\./)).toBeVisible());
+    await expect(dialog.queryByText(/retro/i)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Finish and lock it" }));
+    await waitFor(() => expect(sent().map(([, method, body]) => [method, (body as { step?: string }).step])).toEqual([["POST", "finish"]]));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=5&team=owls"));
   },
 };
 
