@@ -497,7 +497,8 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - Staff only see kudos from writers they look after too.
 - **Feedback is for the words that were read** (`evidence_feedback.words`). When the fellow changes that part, it isn't accepted anymore. The page says which words it
   showed, so nobody accepts others. Who gave it is in the audit log, without the note.
-- **An answer is "accepted", "not yet" or only a note.** "Not yet" needs a note, and it stands until someone accepts that part, also while the fellow changes it. A note alone isn't an answer to a part that's still open
+- **An answer is "accepted", "not yet" or only a note.** "Not yet" needs a note, and it stands until someone accepts that part, also while the fellow changes it. A note alone isn't an answer to a part that's still open. An answer and
+  the removal of an account lock the same row of `users`, so no answer is saved for someone whose account is gone
 - **Every answer is kept, and the newest counts.** Each is a row with what the part said then (`claim`), the first one first (`roundsOn()`). The same answer to the same words changes the row, so a typo in a note doesn't become a second
   one. **Take back** deletes the last answer, and then the one before it counts again. What a fellow changed and nobody answered isn't kept, so they can still fix something they didn't mean to share.
   `/me/advancement/claims/[id]/[part]` has all of it in order for the fellow who wrote it (`lib/badges/claim-history.ts`), and finds it only for them. `rounds` comes with `feedback` and never without it (`loadReviewedWork()`, `lib/badges/advocacy.ts`), because the same people read both. The section grid and the lists don't load the earlier words

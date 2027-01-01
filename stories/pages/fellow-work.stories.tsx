@@ -145,6 +145,23 @@ const sentAgain: ReviewedWork = {
 };
 const marked = (element: HTMLElement) => [...element.querySelectorAll("ins")].map((one) => one.textContent);
 
+/** They emptied a part that got "not yet" before it was due. There's nothing to accept, and the answer can still be taken back. */
+export const TakesBackAnEmptyPart: Story = {
+  args: { work: { ...entry, claims: { ...entry.claims, agents: { text: "", link: "" } }, feedback: { ...NO_FEEDBACK, agents: { words: "empty", feedback: { ...answer, notYet: true, note: "Say what you asked the agent." } } } } },
+  play: async ({ canvasElement }) => {
+    const post = spyOn(window, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    try {
+      const group = within(within(canvasElement).getByRole("group", { name: "Feedback on Agents, Week 1" }));
+      await expect(group.queryByRole("button", { name: /^Accept/ })).toBeNull();
+      await userEvent.click(group.getByRole("button", { name: "Take back" }));
+      await waitFor(() => expect(post).toHaveBeenCalledOnce());
+      await expect(JSON.parse(post.mock.calls[0]![1]!.body as string)).toEqual({ part: "agents", says: "taken-back", seen: { words: "empty", at: answer.at, goesFor: 2 } });
+    } finally {
+      post.mockRestore();
+    }
+  },
+};
+
 /** A part that they sent again comes first: what's new, the note they got, what it said before, and a box for the next answer. */
 export const SentAgain: Story = {
   args: { work: sentAgain },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
@@ -23,13 +23,23 @@ export function ExcuseOldWork({ userId, name, late: { work, weeks, given } }: { 
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const { count, refused } = before(work, joined ?? 0);
+  const group = useRef<HTMLDivElement>(null);
+  const saved = useRef(false);
+  const [canExcuse, canTakeBack] = [weeks.length > 0, given > 0];
+  // The button they pressed can go away once that's done, so the keyboard stays here.
+  useEffect(() => {
+    if (saved.current && document.activeElement === document.body) group.current?.focus();
+    saved.current = false;
+  }, [canExcuse, canTakeBack]);
 
   async function save(change: { joined: number | null; seen: number; refused?: number }, done: string) {
     setBusy(true);
     try {
       const response = await fetch("/api/admin/homework-excuses", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId, ...change, note: why }) });
-      if (response.ok) toast.success(done);
-      else {
+      if (response.ok) {
+        saved.current = true;
+        toast.success(done);
+      } else {
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
         toast.error("Nothing was changed", { description: body?.message ?? "Try again in a moment." });
         // The page shows what's there now, so the number in the question no longer fits.
@@ -54,8 +64,8 @@ export function ExcuseOldWork({ userId, name, late: { work, weeks, given } }: { 
   });
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      {weeks.length > 0 && (
+    <div ref={group} tabIndex={-1} role="group" aria-label="Work from before they joined" className="flex scroll-mt-24 flex-wrap items-center gap-x-3 gap-y-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      {canExcuse && (
         <Dialog {...dialog("excuse")}>
           <DialogTrigger asChild>
             <Button variant="outline" size="sm">
@@ -94,7 +104,7 @@ export function ExcuseOldWork({ userId, name, late: { work, weeks, given } }: { 
           </DialogContent>
         </Dialog>
       )}
-      {given > 0 && (
+      {canTakeBack && (
         <>
           <p className="text-sm">Excused at once: {pieces(given)}.</p>
           <Dialog {...dialog("take-back")}>
