@@ -241,6 +241,14 @@ it("says whether the team's repo is missing, or only the app, and keeps the TPM'
   // Also for the one that's only for teams that share a repo.
   expect((await page("Ana", "PLATFORM", at(11))).teams[0]!.not).toContain("your team doesn't have a repo");
   expect((await page("Bo", "TPM", at(11))).teams[0]!.helper).toEqual({ role: "TPM" });
+  // The app never goes on a partner's repo, so its team doesn't hear that it's missing.
+  const { id: partner } = await db.user.create({ data: { name: "Tomas", email: `tomas-${RUN}@ctp-test.example`, emailVerified: true, role: "EPL_PARTNER", partnerCohorts: { create: { cohortId } } } });
+  try {
+    await db.teamPartner.create({ data: { teamId, userId: partner, cohortId } });
+    expect((await page("Ana", "DEVOPS", at(11))).teams[0]).toMatchObject({ yours: true, not: expect.stringMatching(/with an EPL partner.*CTP staff can still give the badge/), helper: null });
+  } finally {
+    await db.user.delete({ where: { id: partner } });
+  }
 });
 
 it("counts Platform for reviews of shared code, by the labels on the pull requests", async () => {

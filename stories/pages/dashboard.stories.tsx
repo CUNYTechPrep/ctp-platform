@@ -73,7 +73,8 @@ export const OnATeam: Story = {
     const team = within(canvas.getByRole("region", { name: "Your team" }));
     await expect(team.getByRole("heading", { name: "Night Owls" })).toBeVisible();
     await expect(team.getByRole("link", { name: "Night Owls" })).toHaveAttribute("href", "/me/team");
-    await expect(team.getByRole("link", { name: "Sprint plan and standup notes of Night Owls" })).toHaveAttribute("href", "/me/team");
+    await expect(team.getByRole("link", { name: "This sprint of Night Owls" })).toHaveAttribute("href", "/me/team");
+    await expect(team.getByRole("link", { name: "Standup notes of Night Owls" })).toHaveAttribute("href", "/me/team/standup");
     await expect(team.getByText("With Ana Lima and Ben Cole")).toBeVisible();
     // Only what's close to a limit or stopped is there right away.
     await expect(team.getByText("Summaries, production key: $2.80 of $3.00 used")).toBeVisible();
@@ -96,6 +97,23 @@ export const OnATeam: Story = {
     await expect(team.getByText("Staging", { exact: true }).parentElement).toHaveTextContent("Staging is paused");
     // Only the production key uses a partner's backend.
     await expect(team.getAllByText(/An EPL partner owns the model backend this key uses\..*they may be able to read your prompts and the answers/)).toHaveLength(1);
+  },
+};
+
+const newTeam = { cohort: "C12, Spring", section: "Friday 3:00 PM", project: "", projectUrl: null, repoUrl: null, others: [{ name: "Ana Lima", profile: null, image: null }], partners: [], keys: [] };
+/** What a new team builds and does next, before anyone typed a project. */
+export const OnANewTeam: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} hasTeamPage teams={[{ ...newTeam, id: "lunch", name: "Leftover lunch", plans: true, next: "roles", from: { title: "Leftover lunch", by: "Ana Lima", about: "", pitch: null } }, { ...newTeam, id: "map", name: "Garden map", next: "meet", from: { title: "Garden map", by: null, about: "A map of every community garden.", pitch: null } }, { ...newTeam, id: "un", name: "Unassigned", next: "prep" }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const teams = within(within(canvasElement).getByRole("region", { name: "Your teams" })).getAllByRole("listitem").filter((item) => within(item).queryByRole("heading", { level: 3 }));
+    await expect(teams[0]).toHaveTextContent("You're building Leftover lunch, pitched by Ana Lima.Next: pick your roles in class, and plan your first sprint together.");
+    await expect(teams[1]).toHaveTextContent("You're building Garden map.Next: meet your team in class");
+    await expect(teams[2]).toHaveTextContent("Next: the Interview Prep Tasks in your homework.");
+    await expect(teams[2]).not.toHaveTextContent("You're building");
   },
 };
 
@@ -312,12 +330,12 @@ const advancement: OwnAdvancement = {
       semesterId: "spring",
       name: "C12, Spring",
       track: "Web development",
-      entries: [{ submissionId: "e2", week: 2, claims, feedback: { ...NO_FEEDBACK, execution: { words: "", feedback: { accepted: true, level: null, note: "You found it before it went out, and the link shows how.", at: "2027-02-13T15:00:00.000Z", changed: false } }, collaboration: { words: "", feedback: { accepted: false, level: null, note: "Link a review you gave.", at: "2027-02-13T15:00:00.000Z", changed: false } } } }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } }, feedback: NO_FEEDBACK }],
+      entries: [{ submissionId: "e2", week: 2, claims, feedback: { ...NO_FEEDBACK, execution: { words: "", feedback: { accepted: true, notYet: false, level: null, note: "You found it before it went out, and the link shows how.", at: "2027-02-13T15:00:00.000Z", changed: false } }, collaboration: { words: "", feedback: { accepted: false, notYet: false, level: null, note: "Link a review you gave.", at: "2027-02-13T15:00:00.000Z", changed: false } } } }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } }, feedback: NO_FEEDBACK }],
       thanks: [{ submissionId: "k1", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: true }],
     },
   ],
   entry: "/homework/week/3/self-advocacy",
-  standups: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], notes: [{ week: 6, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }, { week: 5, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }, { semesterId: "spring", sprint: 0, weeks: [], notes: [{ week: 2, team: "Night Owls", open: true, note: null, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }] }],
+  standups: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], notes: [{ week: 6, team: "Night Owls", teamId: "owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }, { week: 5, team: "Night Owls", teamId: "owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }, { semesterId: "spring", sprint: 0, weeks: [], notes: [{ week: 2, team: "Night Owls", teamId: "owls", open: true, note: null, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }] }],
   notes: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], text: "You moved up to FE2.\n\nStill needed for FE3: Ownership.", northStar: "Start a review that your whole team uses.", sentAt: "2027-03-06T15:00:00.000Z" }, { semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Keep going.", northStar: null, sentAt: "2027-02-20T15:00:00.000Z" }],
 };
 
@@ -340,8 +358,8 @@ export const Advancement: Story = {
     await expect(standups.getByText("You wrote this on March 5")).toBeVisible();
     await expect(standups.getAllByText("Ana Lima wrote this on March 5")).toHaveLength(2);
     // Each week opens its own notes.
-    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/team?week=6");
-    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/team?week=5");
+    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/team/standup?team=owls&week=6");
+    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/team/standup?team=owls&week=5");
     await expect(canvas.getByText("Show the sprint before")).toBeVisible();
     await expect(canvas.getByText("Unexcused absence")).toBeVisible();
     // Every class is in the table, and only what they can ask about is under it.

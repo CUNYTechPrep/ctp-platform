@@ -482,7 +482,7 @@ describe("the section grid", () => {
 
     const entry = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, itemId: await itemId("self-advocacy-1") } });
     const { words } = (await loadReviewedWork(db, reader, entry.id, BEFORE_DUE))!.feedback!.agents;
-    expect(await giveFeedbackAsReviewer(db, reader, { submissionId: entry.id, part: "agents", accepted: true, level: 2, note: "", seen: { words, at: null } }, BEFORE_DUE)).toEqual({ ok: true });
+    expect(await giveFeedbackAsReviewer(db, reader, { submissionId: entry.id, part: "agents", says: "accepted", level: 2, note: "", seen: { words, at: null } }, BEFORE_DUE)).toEqual({ ok: true });
     expect(await standing()).toEqual([{ is: "given", accepted: 1, of: 4 }]);
     // The same people as on the entry's own page: not another section's TA, not the fellow, and nobody we don't know.
     const elsewhere = { ...reader, places: reader.places.map((place) => ({ ...place, sectionId: people.ana!.place.sectionId })) };

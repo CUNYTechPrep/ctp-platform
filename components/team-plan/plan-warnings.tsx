@@ -23,7 +23,7 @@ export function PlanWarnings({ waits: { clashes, waits }, writes }: { waits: Pla
                 <ol className="mt-2 grid list-decimal gap-1 pl-5">
                   <li>Do the first part early: {by.team ? `ask ${by.team} to give` : "give"} <Outside href={by.url}>{by.title}</Outside> an earlier milestone on GitHub.</li>
                   <li>Agree on how the two parts fit together, and use sample data until it&apos;s done. Then both can start.</li>
-                  <li>{blocked.team ? `Ask ${blocked.team} to move` : "Move"} <Outside href={blocked.url}>{blocked.title}</Outside> to a milestone of the next sprint.</li>
+                  <li>{blocked.team ? `Ask ${blocked.team} to leave` : "Leave"} <Outside href={blocked.url}>{blocked.title}</Outside> for later: take off its milestone on GitHub, and it goes to the Backlog.</li>
                 </ol>
               </details>
             )}

@@ -53,7 +53,7 @@ const maya: FellowToRead = {
   checkIns: [],
   teamNotes: [],
   notes: [],
-  standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
+  standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", teamId: "owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
   unread: [],
   write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", northStar: null, level: "FE1", levelAt: null },
   toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
@@ -65,8 +65,8 @@ const maya: FellowToRead = {
       name: "C12, Spring",
       track: "Web development",
       entries: [
-        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", reviewed: false, commented: false, isPrivate: true, closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
-        { submissionId: "e1", week: 1, claims: first, feedback: { ...NO_FEEDBACK, execution: { words: "w1", feedback: { accepted: true, level: 2, note: "The empty list test is what makes this strong.", at: "2027-02-08T15:00:00.000Z", changed: false } } } },
+        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", reviewed: false, commented: false, isPrivate: true, closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, notYet: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
+        { submissionId: "e1", week: 1, claims: first, feedback: { ...NO_FEEDBACK, execution: { words: "w1", feedback: { accepted: true, notYet: false, level: 2, note: "The empty list test is what makes this strong.", at: "2027-02-08T15:00:00.000Z", changed: false } } } },
       ],
       thanks: [{ submissionId: "o2", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: false }],
     },
@@ -174,7 +174,7 @@ export const LeavingWithNotes: Story = {
     await userEvent.click(away);
     await expect(ask).not.toHaveBeenCalled();
     await userEvent.type(part("Execution").getByRole("textbox"), "Clear");
-    await userEvent.click(part("Ownership").getByRole("button", { name: "Change the note" }));
+    await userEvent.click(part("Ownership").getByRole("button", { name: "Write a note" }));
     await userEvent.type(part("Ownership").getByRole("textbox"), " Well done.");
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledTimes(1);
@@ -207,7 +207,7 @@ export const AcceptsEvidence: Story = {
     await expect(canvas.getByText(/changed after the feedback/)).toBeVisible();
     await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", accepted: true, level: 2, note: "", seen: { words: "w3", at: null } });
+    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "accepted", level: 2, note: "", seen: { words: "w3", at: null } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     // It can still be there on the next fellow's page, so it says who it's about.
     await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
@@ -470,8 +470,39 @@ export const WritesANote: Story = {
     await userEvent.type(box, "Link the test too.");
     await userEvent.click(part.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e1", part: "execution", accepted: true, level: 2, note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z" } });
+    await expect(sent()).toEqual({ submissionId: "e1", part: "execution", says: "accepted", level: 2, note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z" } });
     await waitFor(() => expect(part.queryByRole("textbox")).toBeNull());
+  },
+};
+
+/** "Not yet" says what's missing. They can't send it without that. */
+export const SaysNotYet: Story = {
+  play: async ({ canvasElement }) => {
+    const part = within(within(canvasElement).getByRole("group", { name: "Feedback on Execution, Week 3" }));
+    await userEvent.click(part.getByRole("button", { name: "Not yet" }));
+    const say = part.getByRole("button", { name: "Say not yet" });
+    await expect(say).toBeDisabled();
+    await userEvent.type(part.getByRole("textbox", { name: "What's missing" }), "Link the test.");
+    await userEvent.click(say);
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "not-yet", level: null, note: "Link the test.", seen: { words: "w3", at: null } });
+    await waitFor(() => expect(part.queryByRole("textbox")).toBeNull());
+  },
+};
+
+const answered = (more: object) => ({ ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e3" ? { ...entry, feedback: { ...entry.feedback, execution: { words: "w3", feedback: { accepted: false, notYet: true, level: null, note: "Link the test.", at: "2027-02-20T15:00:00.000Z", changed: false, ...more } } } } : entry)) })) });
+/** The last answer was "not yet". Accepting it starts without that note, or the fellow reads both. */
+export const AcceptsAfterNotYet: Story = {
+  args: { fellow: answered({ changed: true }) },
+  play: async ({ canvasElement }) => {
+    const part = within(within(canvasElement).getByRole("group", { name: "Feedback on Execution, Week 3" }));
+    await expect(part.getByText("Not accepted yet")).toBeVisible();
+    await expect(part.getByText(/changed after the feedback/)).toBeVisible();
+    // It's still open, so a note alone isn't an answer.
+    await expect(part.queryByRole("button", { name: /note/ })).toBeNull();
+    await userEvent.click(part.getByRole("button", { name: "FE2" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ says: "accepted", level: 2, note: "" });
   },
 };
 

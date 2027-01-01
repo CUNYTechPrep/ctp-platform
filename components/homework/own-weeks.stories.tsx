@@ -72,7 +72,7 @@ export const PickAgain: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Something you picked isn't on the list anymore. Pick again.")).toBeVisible();
+    await expect(canvas.getByText("A project you picked or pitched isn't on the list anymore. Open this and rank your choices.")).toBeVisible();
     await expect(canvas.queryByRole("region", { name: "Still open" })).toBeNull();
   },
 };

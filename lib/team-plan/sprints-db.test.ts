@@ -31,7 +31,7 @@ const PLACE = [{ semesterId: SEMESTER, track: "WEB_DEV" as const }];
 
 beforeAll(async () => {
   cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT, { FALL: "2093-09-01", SPRING: "2094-01-25" }) } })).id;
-  for (const name of ["Ana", "Bo", "Out", "Staff"]) {
+  for (const name of ["Ana", "Bo", "Out", "Cy", "Di", "Staff"]) {
     ids[name] = (await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, role: name === "Staff" ? "STAFF" : "FELLOW", accounts: { create: { providerId: "github", accountId: `${name}-${randomInt(1e9)}` } } } })).id;
     if (name !== "Staff") await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(COHORT, { SPRING: "WEB_DEV" }) } });
   }
@@ -54,6 +54,12 @@ const page = async (who: string, now = PLANNING, sprint: number | null = null) =
 const save = (who: string, part: SprintPart, first: string, { sprint = 1, seen = null as string | null, standIn = false, now = PLANNING } = {}) =>
   saveSprintText(db, { actorId: ids[who]!, teamId, sprint, seen, standIn, ...(part === "plan" ? { part, text: { goal: first, away: "", waitsOn: "" } } : { part, text: { wentWell: first, change: "", tryNext: first } }) }, now);
 const close = (who: string, { sprint = 1, standIn = false, now = LAST_CLASS } = {}) => closeSprint(db, { actorId: ids[who]!, teamId, sprint, standIn }, now);
+const memberOf = async (name: string) => (await db.teamMember.findFirstOrThrow({ where: { teamId, userId: ids[name]! } })).id;
+/** Who has TPM, DevOps, Security and Platform, or "-" for nobody. */
+async function fill(sprint: number, names: string[]) {
+  await db.teamRole.deleteMany({ where: { teamId, sprint } });
+  await db.teamRole.createMany({ data: ["TPM", "DEVOPS", "SECURITY", "PLATFORM"].flatMap((role, index) => (names[index] === "-" ? [] : [{ teamId, sprint, role, userId: ids[names[index]!]!, pickedAt: at(7) }])) });
+}
 /** Two features for the sprint, one from before and one without a week. */
 async function withRepo() {
   await db.gitHubRepo.create({ data: { id: REPO, installationId: "1", fullName: `${REPO}/map`, milestones: { create: [2, 3, 4].map((week) => ({ number: week, week, issues: 1, changedAt: at(1) })) } } });
@@ -68,8 +74,8 @@ it("lets the TPM write, and someone else once they say the TPM isn't there", asy
   expect(await save("Bo", "plan", "Mine", { seen })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("TPM") });
   expect(await save("Bo", "plan", "Search and map", { seen, standIn: true, now: at(9) })).toEqual({ ok: true });
   expect((await page("Ana"))!.plan).toMatchObject({ text: { goal: "Search and map" }, by: "Bo" });
-  // Nobody was picked for the next one, so anyone can.
-  expect(await save("Bo", "plan", "Photos", { sprint: 2 })).toEqual({ ok: true });
+  // Nobody was picked for the next one, so anyone can, from an hour before the class where it starts.
+  expect(await save("Bo", "plan", "Photos", { sprint: 2, now: at(19, 19) })).toEqual({ ok: true });
 });
 
 it("doesn't save over what someone else wrote meanwhile, and takes an empty one away", async () => {
@@ -94,18 +100,29 @@ it("waits for the lock of an account without holding the team's", async () => {
 });
 
 it("opens each part at its time", async () => {
-  // Every sprint can be planned ahead.
-  expect(await save("Bo", "plan", "Later", { sprint: 5 })).toEqual({ ok: true });
+  // A team plans one sprint at a time.
+  for (const [sprint, now] of [[2, PLANNING], [2, at(19, 18)], [3, LAST_CLASS]] as const) expect(await save("Bo", "plan", "Later", { sprint, now })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Backlog") });
   expect(await save("Ana", "plan", "No such", { sprint: 9 })).toMatchObject({ ok: false, status: 404 });
   expect(await save("Ana", "retro", "Early", { now: at(19, 18) })).toMatchObject({ ok: false, status: 409 });
   expect(await close("Ana", { now: at(19, 18) })).toMatchObject({ ok: false, status: 409 });
   expect(await save("Ana", "retro", "Small pull requests", { now: at(19, 19) })).toEqual({ ok: true });
   // The plan stays as it was once the sprint is over, and nobody has to close it for that.
   expect(await save("Ana", "plan", "After", { now: LAST_CLASS })).toMatchObject({ ok: false, status: 409 });
-  expect(await page("Ana", at(22))).toMatchObject({ sprint: 2, stage: "plan", tryNow: "Small pull requests", sprints: [1, 2, 3, 4, 5] });
+  expect(await page("Ana", at(22))).toMatchObject({ sprint: 2, stage: "plan", tryNow: "Small pull requests", sprints: [1, 2], later: [{ sprint: 3 }, { sprint: 4 }, { sprint: 5 }], coming: null });
   // On the day of the last class it's still about that sprint, and the retro can come later too.
   expect(await page("Ana", at(19, 23))).toMatchObject({ sprint: 1, stage: "progress", over: true, open: { plan: false, retro: true } });
   expect(await save("Bo", "retro", "Later", { seen: at(19, 19).toISOString(), standIn: true, now: at(25) })).toEqual({ ok: true });
+});
+
+it("shows a sprint that nobody plans yet with what was written before, and its features in the Backlog", async () => {
+  await withRepo();
+  await db.gitHubMilestone.create({ data: { repoId: REPO, number: 5, week: 5, issues: 1, changedAt: at(1) } });
+  await db.gitHubIssue.create({ data: { repoId: REPO, number: 5, pull: false, title: "Feature 5", labels: ["type: feature"], milestone: 5, assigneeIds: [], changedAt: at(1) } });
+  await db.teamSprint.create({ data: { teamId, sprint: 2, goal: "Photos", plannedById: ids.Ana!, plannedAt: at(1) } });
+  expect(await page("Ana")).toMatchObject({ sprint: 1, sprints: [1], later: [{ sprint: 2, written: true }, { sprint: 3, written: false }, {}, {}], coming: null, work: { backlog: [{ number: 1 }, { number: 5 }, { number: 4 }] } });
+  expect(await page("Ana", PLANNING, 2)).toMatchObject({ sprint: 2, stage: "plan", sprints: [1, 2], coming: { opens: LAST_CLASS }, open: { plan: false }, plan: { text: { goal: "Photos" }, by: "Ana" }, nudge: null });
+  // Its turn comes in the last class of the one before.
+  expect(await page("Ana", at(19, 19), 2)).toMatchObject({ coming: null, open: { plan: true }, work: { backlog: [{ number: 1 }, { number: 3, note: "Left from Sprint 1" }, { number: 4 }] } });
 });
 
 it("starts when the team says so, and not before its turn", async () => {
@@ -113,10 +130,119 @@ it("starts when the team says so, and not before its turn", async () => {
   expect(await start("Bo")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("TPM") });
   expect(await start("Out")).toMatchObject({ ok: false, status: 404 });
   expect(await start("Bo", 2)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("before it") });
+  // Every role has to have someone.
+  expect(await start("Ana")).toEqual({ ok: false, status: 409, message: "DevOps, Security, and Platform are empty, so the sprint can't start yet." });
+  expect(await page("Ana")).toMatchObject({ needs: "DevOps, Security, and Platform are empty, so the sprint can't start yet.", late: false });
+  await fill(1, ["Ana", "Ana", "Bo", "Bo"]);
+  expect(await page("Ana")).toMatchObject({ stage: "plan", needs: null });
   expect(await Promise.all([start("Ana"), start("Ana", 1, at(9))])).toEqual([{ ok: true }, { ok: true }]);
   expect(await page("Bo")).toMatchObject({ stage: "progress", open: { plan: true } });
-  // Nobody pressed it for the next one, and its first class starts it.
-  expect([(await page("Bo", at(25), 2))!.stage, (await page("Bo", at(26), 2))!.stage]).toEqual(["plan", "progress"]);
+  // A role that gets empty doesn't stop it.
+  await db.teamRole.deleteMany({ where: { teamId, sprint: 1 } });
+  expect((await page("Bo"))!.stage).toBe("progress");
+});
+
+it("starts by itself at its first class when every role has someone, and waits for the last one otherwise", async () => {
+  const stage = async (now: Date, sprint = 1) => (await page("Bo", now, sprint))!.stage;
+  const pick = async (role: string, name: string | null, seen: string | null, now: Date) => pickRole(db, { actorId: ids.Ana!, teamId, sprint: 1, role, member: name && (await memberOf(name)), seen: seen && (await memberOf(seen)) }, now);
+  await fill(1, ["Ana", "Ana", "Bo", "-"]);
+  expect(await page("Bo", at(13))).toMatchObject({ stage: "plan", late: true, needs: "Platform is empty, so the sprint can't start yet." });
+  // The last role starts it, also after its first class.
+  expect(await pick("PLATFORM", "Bo", null, at(13))).toEqual({ ok: true });
+  expect([await stage(at(13)), (await db.teamSprint.findFirstOrThrow({ where: { teamId } })).startedAt]).toEqual(["progress", at(13)]);
+  await db.teamSprint.deleteMany({ where: { teamId } });
+  // With every role filled before its first class nobody presses anything, and it stays on when someone gives a role back.
+  expect([await stage(at(11)), await stage(at(12))]).toEqual(["plan", "progress"]);
+  expect(await pick("PLATFORM", null, "Bo", at(14))).toEqual({ ok: true });
+  expect([await stage(at(14)), (await db.teamSprint.findFirstOrThrow({ where: { teamId } })).startedAt]).toEqual(["progress", at(12)]);
+  await db.teamSprint.deleteMany({ where: { teamId } });
+  // Someone who left before the class has no role then. After it, that changes nothing.
+  await fill(1, ["Ana", "Ana", "Bo", "Bo"]);
+  await db.teamMember.updateMany({ where: { teamId, userId: ids.Bo! }, data: { leftAt: at(11) } });
+  expect((await page("Ana", at(13)))!.stage).toBe("plan");
+  await db.teamMember.updateMany({ where: { teamId, userId: ids.Bo! }, data: { leftAt: at(12, 21) } });
+  expect((await page("Ana", at(13)))!.stage).toBe("progress");
+  // It's the same for someone who was dropped, though they're still on the team's list.
+  await db.teamMember.updateMany({ where: { teamId, userId: ids.Bo! }, data: { leftAt: null } });
+  const drop = (droppedAt: Date | null) => db.cohortMembership.updateMany({ where: { userId: ids.Bo!, cohortId }, data: { droppedAt } });
+  try {
+    await drop(at(11));
+    expect(await page("Ana", at(13))).toMatchObject({ stage: "plan", needs: expect.stringContaining("empty") });
+    await drop(at(12, 21));
+    expect((await page("Ana", at(13)))!.stage).toBe("progress");
+  } finally {
+    await drop(null);
+  }
+  await db.teamMember.updateMany({ where: { teamId, userId: ids.Bo! }, data: { leftAt: at(12, 21) } });
+  // Nobody filled them at all: the team can still look back on the sprint.
+  await db.teamRole.deleteMany({ where: { teamId } });
+  expect([await page("Ana", at(19, 18)), await page("Ana", at(19, 19), 1)]).toMatchObject([{ stage: "plan" }, { stage: "progress", open: { retro: true } }]);
+});
+
+it("gives nobody the same role twice while someone on the team hasn't had it", async () => {
+  await fill(1, ["Ana", "Ana", "Bo", "Bo"]);
+  const [ana, bo] = [await memberOf("Ana"), await memberOf("Bo")];
+  const pick = (role: string, member: string, sprint = 2) => pickRole(db, { actorId: ids.Bo!, teamId, sprint, role, member, seen: null }, at(20));
+  expect(await pick("TPM", ana)).toEqual({ ok: false, status: 409, message: "Ana had TPM in Sprint 1. Someone who hasn't had it comes first." });
+  expect([await pick("TPM", bo), await pick("DEVOPS", bo)]).toEqual([{ ok: true }, { ok: true }]);
+  // Two people have four roles between them.
+  expect(await pick("SECURITY", bo)).toMatchObject({ ok: false, message: "Bo has TPM and DevOps in this sprint. Nobody has more than 2." });
+  expect([await pick("SECURITY", ana), await pick("PLATFORM", ana)]).toEqual([{ ok: true }, { ok: true }]);
+  // Who filled in a role once the sprint was over did that for the record, so it isn't their turn.
+  const late = { teamId, sprint: 1, role: "TPM" };
+  await db.teamRole.deleteMany({ where: late });
+  expect(await pickRole(db, { actorId: ids.Bo!, ...late, member: ana, seen: null }, at(20))).toEqual({ ok: true });
+  expect(await pickRole(db, { actorId: ids.Bo!, teamId, sprint: 2, role: "TPM", member: null, seen: bo }, at(20))).toEqual({ ok: true });
+  expect(await pick("TPM", ana)).toMatchObject({ ok: false, message: expect.stringContaining("has Security and Platform") });
+  await db.teamRole.deleteMany({ where: { teamId, sprint: 2, role: "SECURITY" } });
+  expect(await pick("TPM", ana)).toEqual({ ok: true });
+  // Both had all four, so the third sprint is open to everyone.
+  await Promise.all([fill(1, ["Ana", "Ana", "Bo", "Bo"]), fill(2, ["Bo", "Bo", "Ana", "Ana"])]);
+  expect(await pick("TPM", ana, 3)).toEqual({ ok: true });
+});
+
+it("has a place to sit out for a fifth person, and moves someone who's picked for something else", async () => {
+  await db.teamMember.createMany({ data: ["Out", "Cy", "Di"].map((name) => ({ teamId, userId: ids[name]!, joinedAt: at(1) })) });
+  await fill(1, ["Ana", "Bo", "Cy", "Di"]);
+  const now = at(20);
+  const pick = async (role: string, name: string | null, { seen = null as string | null, gives = [] as string[] } = {}) => pickRole(db, { actorId: ids.Bo!, teamId, sprint: 2, role, member: name && (await memberOf(name)), seen, gives }, now);
+  const has = async () => { const { roles, out } = (await page("Bo", now, 2))!; return [...roles, ...out].map(({ holder }) => holder?.name ?? null); };
+  // Everyone else had a role in Sprint 1, so Out sat out.
+  expect(await page("Bo", now, 2)).toMatchObject({ roles: [{ not: [{ name: "Ana", sprint: 1, over: true }] }, { not: [{ name: "Bo" }] }, { not: [{ name: "Cy" }] }, { not: [{ name: "Di" }] }], out: [{ id: "SITS_OUT", holder: null, byItself: false, not: [{ name: "Out", sprint: 1, over: true }] }] });
+  expect(await pick("SITS_OUT", "Out")).toEqual({ ok: false, status: 409, message: "Out sat out in Sprint 1. Someone who hasn't comes first." });
+  expect(await pick("SITS_OUT_2", "Ana")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("nobody sits out") });
+  expect(await pick("SITS_OUT", "Ana")).toEqual({ ok: true });
+  expect(await has()).toEqual([null, null, null, null, "Ana"]);
+  // Whoever is picked for a role gives up what they had.
+  expect(await pick("DEVOPS", "Ana", { gives: ["SITS_OUT"] })).toEqual({ ok: true });
+  expect(await has()).toEqual([null, "Ana", null, null, null]);
+  // And not when the page didn't say so, because a teammate just picked that.
+  for (const gives of [[], ["SITS_OUT"]]) expect(await pick("SECURITY", "Ana", { gives })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("changed this meanwhile") });
+  expect(await pick("SECURITY", "Ana", { gives: ["DEVOPS"] })).toEqual({ ok: true });
+  expect(await has()).toEqual([null, null, "Ana", null, null]);
+  const log = await db.auditLog.findMany({ where: { actorId: ids.Bo!, action: { startsWith: "team.role" }, metadata: { path: ["teamId"], equals: teamId } }, select: { action: true, targetId: true, metadata: true } });
+  expect(log.map(({ action, targetId, metadata }) => `${action} ${(metadata as { role: string }).role} ${targetId === ids.Ana}`).sort()).toEqual(["team.role_cleared DEVOPS true", "team.role_cleared SITS_OUT true", "team.role_picked DEVOPS true", "team.role_picked SECURITY true", "team.role_picked SITS_OUT true"]);
+  // Someone who sat out and left the team is still named there, and the team picks someone else.
+  expect(await pick("SITS_OUT", "Cy")).toEqual({ ok: true });
+  await db.teamMember.update({ where: { id: await memberOf("Cy") }, data: { leftAt: at(19) } });
+  await db.teamMember.create({ data: { teamId, userId: ids.Staff!, joinedAt: at(1) } });
+  expect(await page("Bo", now, 2)).toMatchObject({ out: [{ holder: { member: null, name: "Cy" } }] });
+  expect(await pick("SITS_OUT", "Di")).toMatchObject({ ok: false, message: expect.stringContaining("changed this meanwhile") });
+  expect(await pick("SITS_OUT", "Di", { seen: "left" })).toEqual({ ok: true });
+  await db.teamMember.deleteMany({ where: { teamId, userId: ids.Staff! } });
+  await db.teamMember.update({ where: { id: await memberOf("Cy") }, data: { leftAt: null } });
+  // Once the team is smaller nobody sits out, and whoever was picked for that takes a role.
+  await db.teamMember.update({ where: { id: await memberOf("Cy") }, data: { leftAt: at(19) } });
+  expect(await page("Bo", now, 2)).toMatchObject({ out: [] });
+  expect(await pick("TPM", "Di")).toEqual({ ok: true });
+  expect(await db.teamRole.findMany({ where: { teamId, sprint: 2, userId: ids.Di! }, select: { role: true } })).toEqual([{ role: "TPM" }]);
+  await db.teamMember.update({ where: { id: await memberOf("Cy") }, data: { leftAt: null } });
+  // Once every role has someone, whoever is left sits out by itself, and the sprint can start.
+  await fill(2, ["Out", "Cy", "Ana", "Bo"]);
+  expect(await page("Bo", now, 2)).toMatchObject({ needs: null, out: [{ holder: { name: "Di" }, byItself: true }] });
+  // Nobody else sees who could be picked.
+  const read = await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 2, week: null }, now);
+  expect(read).toMatchObject({ out: [{ holder: { member: "on the team", name: "Di" }, not: [] }] });
 });
 
 it("keeps the roles of a finished sprint, and shows nobody else what they'd need to pick", async () => {
@@ -143,9 +269,9 @@ it("shows what GitHub says, and keeps only counts and numbers when it's closed",
   await withRepo();
   const before = (await page("Ana"))!.work!;
   expect(featuresOf(before)).toMatchObject([{ number: 2, week: 3, done: true, nobody: false }, { number: 3, week: 4, done: false, nobody: true }]);
-  expect(before.also.map(({ number, is }) => [number, is])).toEqual([[1, "before"], [4, "no week"]]);
+  expect([before.also, before.backlog.map(({ number, note }) => [number, note])]).toEqual([[], [[1, "Left from Week 2"], [4, null]]]);
   expect(JSON.stringify(before)).not.toContain("assignee");
-  expect((await page("Ana", LAST_CLASS))!.before).toEqual(["1 feature isn't done. Move it to a later week on GitHub, or close it there.", "The retro is empty, and you can't write it once the sprint is finished.", ...[3, 4].map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is finished.`), "Nobody is TPM of Sprint 2 yet.", "Sprint 2 has no goal yet."]);
+  expect((await page("Ana", LAST_CLASS))!.before).toEqual(["1 issue isn't done. It goes back to the Backlog, and nothing changes on GitHub.", "The retro is empty, and you can't write it once the sprint is finished.", ...[3, 4].map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is finished.`), "Nobody is TPM of Sprint 2 yet.", "Sprint 2 has no goal yet."]);
   expect(await close("Bo")).toMatchObject({ ok: false, status: 409 });
   expect(await close("Ana")).toEqual({ ok: true });
   // What's done later doesn't change it.
@@ -154,6 +280,20 @@ it("shows what GitHub says, and keeps only counts and numbers when it's closed",
   // Not even a size that someone gives it later.
   expect(featuresOf((await page("Bo", at(22), 1))!.work!).map(({ size }) => size)).toEqual([null, null]);
   expect(JSON.stringify(await db.teamSprint.findMany({ where: { teamId } }))).not.toContain("Feature");
+});
+
+it("says who opened a pull request for nothing in the sprint, when that's someone on the team", async () => {
+  await withRepo();
+  const { accountId } = await db.account.findFirstOrThrow({ where: { userId: ids.Bo!, providerId: "github" } });
+  const pull = (number: number, authorId: string | null, closing: number[] = []) => ({ repoId: REPO, pull: true, changedAt: at(1), number, title: `Pull ${number}`, labels: [], assigneeIds: [], authorId, closing });
+  // One for a feature of the sprint, one for a feature that isn't in it, and one by someone outside the team.
+  await db.gitHubIssue.createMany({ data: [pull(10, accountId, [3]), pull(11, accountId, [4]), pull(12, "someone-else"), pull(13, null)] });
+  const bo = await memberOf("Bo");
+  expect((await page("Ana"))!.work!.also).toMatchObject([{ number: 11, by: { member: bo, name: "Bo" }, for: true }, { number: 12, by: null, for: false }, { number: 13, by: null, for: false }]);
+  // The staff read the name, and nothing they could pick with.
+  const read = await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, PLANNING);
+  expect(read!.work!.also[0]).toMatchObject({ by: { member: null, name: "Bo" } });
+  expect(JSON.stringify(read)).not.toContain(accountId);
 });
 
 it("stops changes once it's closed, and only the staff of the track open it again", async () => {
@@ -263,6 +403,37 @@ it("keeps the team's North Star, from anyone on it, and never over a newer one",
   expect((await page("Bo"))!.northStar).toEqual({ text: "Everyone has a desk.", at: at(9).toISOString() });
   expect((await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, PLANNING))!.northStar.text).toBe("Everyone has a desk.");
   expect(await star("Out", "Hi", at(9).toISOString())).toMatchObject({ ok: false, status: 404 });
+});
+
+it("finishes one sprint and starts the next in the same class", async () => {
+  await Promise.all([fill(1, ["Ana", "Ana", "Bo", "Bo"]), fill(2, ["Bo", "Bo", "Ana", "Ana"])]);
+  expect(await save("Ana", "retro", "Pairing", { now: LAST_CLASS })).toEqual({ ok: true });
+  expect(await page("Ana", LAST_CLASS)).toMatchObject({ sprint: 1, sprints: [1, 2] });
+  expect(await close("Ana")).toEqual({ ok: true });
+  // The page goes on with the next one, with what they wanted to try.
+  expect(await page("Bo", LAST_CLASS)).toMatchObject({ sprint: 2, stage: "plan", coming: null, canStart: true, needs: null, tryNow: "Pairing", open: { plan: true, retro: false } });
+  expect(await save("Bo", "plan", "Photos", { sprint: 2, now: LAST_CLASS })).toEqual({ ok: true });
+  expect(await startSprint(db, { actorId: ids.Bo!, teamId, sprint: 2, standIn: false }, LAST_CLASS)).toEqual({ ok: true });
+  expect(await page("Bo", LAST_CLASS)).toMatchObject({ sprint: 2, stage: "progress", plan: { text: { goal: "Photos" } } });
+});
+
+it("has the whole sprint for a team with a partner, and nothing from GitHub, also when something was left", async () => {
+  await withRepo();
+  expect((await page("Ana"))!.work).not.toBeNull();
+  const { id: partner } = await db.user.create({ data: { name: "Tomas", email: `tomas-${randomUUID()}@ctp-test.example`, emailVerified: true, role: "EPL_PARTNER", partnerCohorts: { create: { cohortId } } } });
+  try {
+    await db.teamPartner.create({ data: { teamId, userId: partner, cohortId } });
+    await fill(1, ["Ana", "Ana", "Bo", "Bo"]);
+    expect(await save("Ana", "plan", "Search works")).toEqual({ ok: true });
+    expect(await startSprint(db, { actorId: ids.Ana!, teamId, sprint: 1, standIn: false }, PLANNING)).toEqual({ ok: true });
+    expect(await page("Ana", at(13))).toMatchObject({ partner: true, stage: "progress", plan: { text: { goal: "Search works" } }, tpm: { name: "Ana" }, work: null, nudge: null, ask: null, waits: { clashes: [], waits: [] }, standup: { week: 3 } });
+    expect(await save("Ana", "retro", "Pairing", { now: LAST_CLASS })).toEqual({ ok: true });
+    expect((await page("Ana", LAST_CLASS))!.before.join(" ")).not.toMatch(/GitHub|Backlog/);
+    expect(await close("Ana")).toEqual({ ok: true });
+    expect(await page("Ana", at(22), 1)).toMatchObject({ stage: "finished", retro: { text: { wentWell: "Pairing" } }, closed: { features: null } });
+  } finally {
+    await db.user.delete({ where: { id: partner } });
+  }
 });
 
 it("has nothing for a team that plans somewhere else, and keeps what it wrote", async () => {

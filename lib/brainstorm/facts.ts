@@ -4,7 +4,7 @@
 import type { Db } from "../auth/store";
 import { sprintOf } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
-import { countsFrom, loadRepoWork, type RepoTeam } from "../team-badges/milestones";
+import { countsFrom, kindOf, loadRepoWork, type RepoTeam } from "../team-badges/milestones";
 import type { TeamBadgeSet } from "../team-badges/sets";
 import { sizeOf } from "../team-plan/sizes";
 import type { TrackName } from "../permissions";
@@ -55,6 +55,7 @@ export async function loadFacts(db: Db, own: Own, others: readonly FactTeam[], s
         team: { id: team.id, name: team.name },
         size: sizeOf(labels),
         carried: carriedFrom(labels),
+        ...(kindOf(labels) !== null && { kind: kindOf(labels)! }),
         week,
         due: classes.get(team.id)?.find((one) => one.week === week)?.startsAt ?? null,
         assigneeIds,

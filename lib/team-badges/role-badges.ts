@@ -19,6 +19,7 @@ type Classes = SprintDates["classes"];
 /** What a helper looks back at while no sprint is on. */
 const TWO_WEEKS = 14 * 24 * 60 * 60 * 1000;
 const GITHUB = { where: { providerId: "github" }, select: { accountId: true } } as const;
+const A_PARTNER = { select: { userId: true }, take: 1 } as const;
 
 /** Null while the calendar doesn't have its last class. */
 export function sprintDates(sprints: TeamBadgeSet["sprints"], sprint: number, classes: Classes): SprintDates | null {
@@ -53,8 +54,10 @@ const isRoleBadge = (role: string): role is RoleBadgeKind => ROLE_BADGES.some((o
 
 const PICKED_LATE = "Your team picked you after the sprint's last class, so this one isn't counted.";
 /** Why the platform doesn't count a role for this team. Null when it does. */
-const whyNot = (role: RoleBadgeKind, { repoUrl, repoLabels }: Pick<RepoTeam, "repoUrl" | "repoLabels">, hasApp: boolean): string | null =>
-  !repoUrl ? "The platform can't count this yet, because your team doesn't have a repo on the platform yet." : (notCounted(role, repoLabels.length > 0) ?? (hasApp ? null : "The platform can't count this yet, because your repo doesn't have CTP's GitHub app."));
+const whyNot = (role: RoleBadgeKind, { repoUrl, repoLabels, partners }: Pick<RepoTeam, "repoUrl" | "repoLabels"> & { partners: readonly unknown[] }, hasApp: boolean): string | null =>
+  partners.length > 0
+    ? "The platform doesn't count this for a team with an EPL partner, because it keeps nothing about a partner's repo. CTP staff can still give the badge."
+    : !repoUrl ? "The platform can't count this yet, because your team doesn't have a repo on the platform yet." : (notCounted(role, repoLabels.length > 0) ?? (hasApp ? null : "The platform can't count this yet, because your repo doesn't have CTP's GitHub app."));
 
 /** The team picked them before the sprint's last class. An empty role can be filled later too, and that only says who it was. */
 const inTime = (pickedAt: Date, dates: SprintDates | null) => dates !== null && pickedAt < dates.until;
@@ -90,7 +93,7 @@ export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, 
     select: {
       sprint: true, role: true, userId: true, pickedAt: true, earnedAt: true, declinedAt: true,
       user: { select: { accounts: GITHUB, badges: { select: { kind: true } } } },
-      team: { select: { id: true, name: true, repoUrl: true, repoLabels: true, plansHere: true, noProject: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } } } },
+      team: { select: { id: true, name: true, repoUrl: true, repoLabels: true, partners: A_PARTNER, plansHere: true, noProject: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } } } },
     },
   });
   const teams = [...new Map(picks.flatMap(({ team }) => (team ? [[team.id, team] as const] : []))).values()].filter(({ track }) => TEAM_BADGES[track]);
@@ -132,7 +135,7 @@ export type RolePage = {
 
 /** One role badge, for someone on a team: the sprint that's on now, or else the last one. The team sees what helps with the role, and only they see how their own is going. */
 export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, now: Date): Promise<RolePage> {
-  const mine = await db.team.findMany({ where: plansOnTeam(userId, now), select: { id: true, name: true, repoUrl: true, repoLabels: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } }, roles: { where: { userId, role }, select: { sprint: true, pickedAt: true } } } });
+  const mine = await db.team.findMany({ where: plansOnTeam(userId, now), select: { id: true, name: true, repoUrl: true, repoLabels: true, partners: A_PARTNER, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } }, roles: { where: { userId, role }, select: { sprint: true, pickedAt: true } } } });
   const [accounts, teams, badges, results] = await Promise.all([db.account.findMany({ ...GITHUB, where: { ...GITHUB.where, userId } }), loadTeamRoles(db, userId, now), db.badge.count({ where: { userId, kind: role } }), loadRoleResults(db, { userId, role, teamId: { in: mine.map(({ id }) => id) } }, now)]);
   return {
     role,

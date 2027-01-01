@@ -17,6 +17,7 @@ import { formatClassTime } from "../homework/weeks";
 import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
+import { isSeat } from "../team-badges/role-turns";
 import { KIND_NAMES } from "../teams/shared";
 import { DIMENSIONS } from "../homework/entry";
 import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
@@ -259,7 +260,7 @@ const flagState = (value: unknown): string | null => {
   const fields = fieldsOf(value);
   return typeof fields.enabled === "boolean" ? rolloutInWords({ enabled: fields.enabled, percent: numberIn(fields, "percent") ?? 0, roles: textsIn(fields, "roles").filter(isRole) }) : null;
 };
-const LIST_CHANGES = { added: "Added a choice", edited: "Changed a choice", hidden: "Hid a choice", shown: "Showed a choice again", deleted: "Deleted a choice", copied: "Copied another section's list", sizes: "Set team sizes" };
+const LIST_CHANGES = { added: "Added a choice", edited: "Changed a choice", hidden: "Hid a choice", shown: "Showed a choice again", deleted: "Deleted a choice", copied: "Copied another section's list", sizes: "Set team sizes", pitch_hidden: "Took a pitch off the list", pitch_shown: "Put a pitch back on the list" };
 const classTime = (when: string | null) => (when && !Number.isNaN(Date.parse(when)) ? formatClassTime(new Date(when)) : null);
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
@@ -270,7 +271,7 @@ const meetingRules = (value: unknown): string | null => {
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
-const teamAs = (fields: Fields, name: string) => ["name", "section", "noProject", "project", "projectUrl", "repoUrl", "repoLabels", "plans", "brainstorm"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const teamAs = (fields: Fields, name: string) => ["name", "section", "noProject", "madeFor", "project", "projectUrl", "repoUrl", "repoLabels", "plans", "brainstorm"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const sharedAs = (fields: Fields, name: string) => {
   const about = fieldsOf(fields[name]);
@@ -279,7 +280,8 @@ const sharedAs = (fields: Fields, name: string) => {
   return `${textIn(about, "name") ?? "Without a name"}${kind ? `, ${kind}` : ""} (${teams.length > 0 ? list(teams) : "no teams"}): ${textIn(about, "about") ?? ""}`;
 };
 const sharedIn = (fields: Fields) => textIn(fields, "shared") ?? "without a name";
-const teamRole = ({ fields }: About) => [...detail("Role", badgeWord(textIn(fields, "role"))), ...detail("Sprint", numberIn(fields, "sprint")?.toString())];
+const sitsOut = (fields: Fields) => isSeat(textIn(fields, "role") ?? "");
+const teamRole = ({ fields }: About) => [...detail("Role", sitsOut(fields) ? "Sits out" : badgeWord(textIn(fields, "role"))), ...detail("Sprint", numberIn(fields, "sprint")?.toString())];
 const WORDS: Record<string, Words> = {
   "user.role_changed": {
     // They signed in and got the role an invitation or the settings had for them.
@@ -323,6 +325,7 @@ const WORDS: Record<string, Words> = {
   "badge.not_given": { say: (about) => [` decided that a sprint doesn't give `, about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"], details: (about) => [...detail("Team", textIn(about.fields, "team")), ...detail("Sprint", numberIn(about.fields, "sprint")?.toString())] },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
   "evidence.accepted": { say: ({ target }) => [" accepted evidence of ", target], details: evidence },
+  "evidence.not_yet": { say: ({ target }) => [" said that evidence of ", target, " doesn't count yet"], details: evidence },
   "evidence.taken_back": { say: ({ target }) => [" took back that evidence of ", target, " was accepted"], details: evidence },
   "evidence.summary_sent": { say: ({ target }) => [" sent ", target, " a note about a sprint"], details: teamRole },
   "evidence.summary_changed": { say: ({ target }) => [" changed the note about a sprint for ", target], details: teamRole },
@@ -366,10 +369,12 @@ const WORDS: Record<string, Words> = {
   "team.changed": { say: ({ fields }) => [" changed the team ", teamIn(fields)], details: ({ fields }) => beforeAfter(teamAs(fields, "from"), teamAs(fields, "to")) },
   "team.member_added": { say: ({ target, fields }) => [" put ", target, " on the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
-  "team.role_picked": { say: ({ target, fields }) => [" picked ", target, " for a role on the team ", teamIn(fields)], details: teamRole },
-  "team.role_cleared": { say: ({ target, fields }) => [" took a role on the team ", teamIn(fields), " from ", target], details: teamRole },
+  "team.role_picked": { say: ({ target, fields }) => [" picked ", target, sitsOut(fields) ? " to sit out a sprint on the team " : " for a role on the team ", teamIn(fields)], details: teamRole },
+  "team.role_cleared": { say: ({ target, fields }) => (sitsOut(fields) ? [" took back that ", target, " sits out a sprint on the team ", teamIn(fields)] : [" took a role on the team ", teamIn(fields), " from ", target]), details: teamRole },
   "team.sprint_closed": { say: ({ fields }) => [` closed Sprint ${numberIn(fields, "sprint") ?? ""} of the team `, teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.board_published": { say: ({ fields }) => [` published the board of Sprint ${numberIn(fields, "sprint") ?? ""} of the team `, teamIn(fields)], details: (about) => [...detail("Repo", textIn(about.fields, "repo")), ...(["made", "changed", "linked"] as const).flatMap((name) => detail({ made: "New issues", changed: "Changed issues", linked: "Links" }[name], numberIn(about.fields, name)?.toString())), ...places(about)] },
+  "team.work_published": { say: ({ fields }) => [` put the work of Sprint ${numberIn(fields, "sprint") ?? ""} on GitHub for the team `, teamIn(fields)], details: (about) => [...detail("Repo", textIn(about.fields, "repo")), ...detail("Changed issues", numberIn(about.fields, "changed")?.toString()), ...places(about)] },
+  "team.issue_added": { say: ({ fields }) => [" added an issue on GitHub for the team ", teamIn(fields)], details: (about) => [...detail("Repo", textIn(about.fields, "repo")), ...detail("Links", numberIn(about.fields, "linked")?.toString()), ...places(about)] },
   "team.sprint_reopened": { say: ({ fields }) => [` opened Sprint ${numberIn(fields, "sprint") ?? ""} of the team `, teamIn(fields), " again"], details: (about) => [...semester(about), ...places(about)] },
   "team.shared_created": { say: ({ fields }) => [" connected teams as ", sharedIn(fields)], details: (about) => [...detail("As", sharedAs(about.fields, "to")), ...semester(about), ...places(about)] },
   "team.shared_changed": { say: ({ fields }) => [" changed what connects the teams of ", sharedIn(fields)], details: (about) => [...beforeAfter(sharedAs(about.fields, "from"), sharedAs(about.fields, "to")), ...semester(about), ...places(about)] },

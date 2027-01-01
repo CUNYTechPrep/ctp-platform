@@ -222,11 +222,12 @@ export function PicksView({ page }: { page: PicksPage }) {
   );
 }
 
-function PersonCard({ person: { userId, name, picks, pitched, pitchCredit, theirs, vote, creditNeedsProject, teams: on }, teams, onChanged }: { person: PersonsPicks; teams: PicksPage["teams"]; onChanged: (member: boolean) => void }) {
+function PersonCard({ person: { userId, name, picks, pitched, pitchOff, pitchCredit, theirs, vote, creditNeedsProject, teams: on }, teams, onChanged }: { person: PersonsPicks; teams: PicksPage["teams"]; onChanged: (member: boolean) => void }) {
   return (
     <li id={cardId(userId)} tabIndex={-1} aria-label={name} className="grid min-w-0 scroll-mt-20 gap-4 rounded-lg border border-border bg-card p-4 md:grid-cols-[3fr_2fr]">
       <div className="grid min-w-0 content-start gap-3">
         <h3 className="break-words font-medium">{name}</h3>
+        {pitchOff && <p className="text-sm font-medium">An instructor took their pitch off the list.</p>}
         {!theirs && !vote ? (
           <p className="text-sm">{pitched ? "They pitched, and ranked nothing yet." : "Nothing ranked yet."}{pitchCredit && ` For class credit, they said on their pitch: ${CREDIT[pitchCredit]}.`}</p>
         ) : (
