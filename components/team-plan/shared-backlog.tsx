@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import type { Published, PublishList } from "@/lib/brainstorm/outgoing";
-import type { SharedIssue, SharedPage } from "@/lib/brainstorm/shared";
+import { whoHas, type SharedIssue, type SharedPage } from "@/lib/brainstorm/shared";
 import { SIZES } from "@/lib/team-plan/sizes";
 import { cn } from "@/lib/utils";
 
@@ -23,9 +23,9 @@ const LINK = "text-link underline underline-offset-4";
 const LIST = new Intl.ListFormat("en");
 const count = (issues: readonly SharedIssue[]) => (issues.length === 1 ? "1 issue" : `${issues.length} issues`);
 const NOBODYS = "none";
-const COLUMNS = { nobody: "sm:grid-cols-[minmax(0,1fr)_9rem_5.5rem_8rem] sm:gap-x-4", someone: "sm:grid-cols-[minmax(0,1fr)_9rem_5.5rem] sm:gap-x-4" };
+const COLUMNS = { nobody: "sm:grid-cols-[minmax(0,1fr)_9rem_5.5rem_8rem] sm:gap-x-4", someone: "sm:grid-cols-[minmax(0,1fr)_8rem_9rem_5.5rem] sm:gap-x-4" };
 
-/** Every open issue of a repo that teams share: what nobody has on top, and then the rest. It says which team has an issue, and never who. */
+/** Every open issue of a repo that teams share: what nobody has on top, and then the rest. It says which team has an issue, and who. */
 export function SharedBacklog({ page, takes }: { page: SharedPage; /** They can take one here, and not only on GitHub. */ takes: boolean }) {
   const { teamId, team, teams, more, url } = page;
   const id = useId();
@@ -60,8 +60,8 @@ export function SharedBacklog({ page, takes }: { page: SharedPage; /** They can 
       <AdvancementCard id="taken" title="Someone has it">
         {someone.length === 0 ? <p className="text-muted-foreground">{of === "" ? "Nobody has an open issue yet." : "There's none here."}</p> : (
           <>
-            <p>{count(someone)}. To help with one, ask the team that has it.</p>
-            <Table label="Someone has it" issues={someone} columns={COLUMNS.someone} />
+            <p>{count(someone)}. To help with one, ask the person who has it.</p>
+            <Table label="Someone has it" issues={someone} columns={COLUMNS.someone} who />
           </>
         )}
         <p className="text-sm text-muted-foreground">Change an issue on GitHub, and it changes here. {more > 0 && `${more === 1 ? "One more has" : `${more} more have`} no team that we know, so ${more === 1 ? "it's" : "they're"} only there. `}<a href={url} target="_blank" rel="noreferrer" className={LINK}>See all issues on GitHub<span className="sr-only">, in a new tab</span></a></p>
@@ -71,18 +71,19 @@ export function SharedBacklog({ page, takes }: { page: SharedPage; /** They can 
   );
 }
 
-/** On a phone, the team and the size are under the title. */
-function Table({ label, issues, columns, last }: { label: string; issues: readonly SharedIssue[]; columns: string; last?: { head: string; of: (issue: SharedIssue) => ReactNode } }) {
+/** On a phone, who has it, the team and the size are under the title. */
+function Table({ label, issues, columns, who = false, last }: { label: string; issues: readonly SharedIssue[]; columns: string; who?: boolean; last?: { head: string; of: (issue: SharedIssue) => ReactNode } }) {
   const head = (text: string) => <span role="columnheader">{text}</span>;
   return (
     <div role="table" aria-label={label}>
-      <div role="rowgroup" className="max-sm:sr-only"><div role="row" className={cn("grid pb-2 text-sm font-medium text-muted-foreground", columns)}>{head("Issue")}{head("Team")}{head("Size")}{last && head(last.head)}</div></div>
+      <div role="rowgroup" className="max-sm:sr-only"><div role="row" className={cn("grid pb-2 text-sm font-medium text-muted-foreground", columns)}>{head("Issue")}{head("Team")}{who && head("Who")}{head("Size")}{last && head(last.head)}</div></div>
       <div role="rowgroup" className="divide-y divide-border border-t border-border">
         {issues.map((issue) => (
           <div role="row" key={issue.number} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5", columns)}>
             <span role="rowheader" className="min-w-0 wrap-anywhere"><AppLink href={issue.url} className={LINK}>{issue.title}</AppLink> <span className="text-muted-foreground">#{issue.number}</span></span>
             <div className="order-3 col-span-2 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground sm:order-none sm:contents sm:text-base">
               <span role="cell" className="min-w-0 wrap-anywhere sm:text-foreground">{issue.teams.length === 0 ? "No team yet" : LIST.format(issue.teams.map(({ name }) => name))}</span>
+              {who && <span role="cell" className="min-w-0 wrap-anywhere max-sm:order-first max-sm:after:content-[','] sm:text-foreground">{whoHas(issue.who)}</span>}
               <span role="cell" className="max-sm:before:content-['·_'] sm:text-foreground">{issue.size ? SIZES[issue.size].name : "No size"}</span>
             </div>
             {last && <span role="cell" className="order-2 sm:order-none">{last.of(issue)}</span>}
@@ -139,7 +140,7 @@ function TakeIt({ issue: { number, title, moves, teams }, teamId, team, onClose,
       <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); onClosed(took.current); }}>
         <DialogHeader>
           <DialogTitle>Take “{title}”{from && ` from ${from}`}?</DialogTitle>
-          <DialogDescription>{says ? "What became of it is below." : `It ${from ? "moves" : "goes"} to the Backlog of ${team}${list?.people.length === 0 ? "" : ", with your name on it"}.${from ? ` ${from} see that your team took it.` : ""}`}</DialogDescription>
+          <DialogDescription>{says ? "What became of it is below." : `It ${from ? "moves" : "goes"} to the Backlog of ${team}${list?.people.length === 0 ? "" : ", with your name on it"}.${from ? ` ${from} see that your team took it, and that you have it.` : ""}`}</DialogDescription>
         </DialogHeader>
         {says ? <p role="alert" className="font-medium wrap-anywhere">{says}</p> : list ? (
           <div className="grid gap-2">

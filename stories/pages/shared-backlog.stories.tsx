@@ -12,11 +12,11 @@ import { planning } from "../sprint-data";
 
 const REPO = "https://github.com/example-ctp/campus-app";
 const [owls, larks, birds] = [{ id: "owls", name: "Night Owls" }, { id: "larks", name: "Day Larks" }, { id: "birds", name: "Early Birds" }];
-const issue = (number: number, title: string, team: typeof owls | null, size: SharedIssue["size"] = null): SharedIssue => ({ number, title, url: `${REPO}/issues/${number}`, size, teams: team ? [team] : [], free: team === null, moves: false });
+const issue = (number: number, title: string, team: typeof owls | null, size: SharedIssue["size"] = null, who: SharedIssue["who"] = { names: [], more: false }): SharedIssue => ({ number, title, url: `${REPO}/issues/${number}`, size, teams: team ? [team] : [], who, free: team === null, moves: false });
 const shared: SharedPage = {
   teamId: "owls", team: "Night Owls", teams: [owls, larks, birds], url: `${REPO}/issues`, more: 2,
   nobody: [issue(40, "Saved rooms", null, "medium"), issue(45, "Broken link on the help page", null, "small"), issue(35, "Hours of every campus", larks, "small"), issue(36, "Rooms from the city's open data", birds, "medium"), issue(24, "Offline map", owls, "large")],
-  someone: [issue(20, "Noise data", larks, "large"), issue(37, "Sign in with a school email", birds, "large"), issue(3, "Quiet hours filter", owls, "medium"), issue(26, "Save a place", owls)],
+  someone: [issue(20, "Noise data", larks, "large", { names: ["kofi-adu"], more: false }), issue(37, "Sign in with a school email", birds, "large", { names: ["noor-haddad"], more: true }), issue(3, "Quiet hours filter", owls, "medium", { names: ["bencole-builds-maps-for-every-campus"], more: false }), issue(26, "Save a place", owls, null, { names: [], more: true })],
 };
 const row: Row = { is: "take", title: "Saved rooms", url: `${REPO}/issues/40`, does: ["Label: module: owls", "Assigned to Ana Lima"], text: null, before: null, result: { is: "waiting" } };
 const list: PublishList = { is: "list", id: "list", repo: "example-ctp/campus-app", rows: [row], left: [], people: ["Ana Lima"] };
@@ -44,18 +44,20 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** What a team can take is on top. The others are a team's, and it says which. */
+/** What a team can take is on top. The others are a team's, and it says which, and who has one. */
 export const AllTeams: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(rowsOf(canvas, "Nobody has it")).toEqual(["Saved rooms #40No team yetMediumTake it: Saved rooms", "Broken link on the help page #45No team yetSmallTake it: Broken link on the help page", "Hours of every campus #35Day LarksSmallHours of every campus #35: Ask them first", "Rooms from the city's open data #36Early BirdsMediumRooms from the city's open data #36: Ask them first", "Offline map #24Night OwlsLargeOffline map #24: Yours"]);
-    await expect(rowsOf(canvas, "Someone has it")).toHaveLength(4);
+    await expect(rowsOf(canvas, "Someone has it")).toEqual(["Noise data #20Day Larkskofi-aduLarge", "Sign in with a school email #37Early Birdsnoor-haddad and someone elseLarge", "Quiet hours filter #3Night Owlsbencole-builds-maps-for-every-campusMedium", "Save a place #26Night OwlsSomeone elseNo size"]);
+    await expect(canvas.getByText("4 issues. To help with one, ask the person who has it.")).toBeVisible();
+    await expect(canvas.getByText(/They see which issues you have, too\./)).toBeVisible();
     await expect(canvas.getByText(/2 more have no team that we know/)).toBeVisible();
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Team" }), "Day Larks");
     await expect(rowsOf(canvas, "Nobody has it")).toHaveLength(1);
     // Nothing of theirs can be taken, so it doesn't say so.
     await expect(canvas.getByText("1 issue. To help another team with one, ask them first.")).toBeVisible();
-    await expect(rowsOf(canvas, "Someone has it")).toEqual(["Noise data #20Day LarksLarge"]);
+    await expect(rowsOf(canvas, "Someone has it")).toEqual(["Noise data #20Day Larkskofi-aduLarge"]);
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Team" }), "All 3 teams");
   },
 };
@@ -100,7 +102,7 @@ export const FromAnotherTeam: Story = {
     const asks = await dialog();
     await expect(asks.getByText("Take “Rooms from the city's open data” from Early Birds?")).toBeVisible();
     await expect(await asks.findByRole("list", { name: "What changes on GitHub" })).toHaveTextContent("Label: module: owlsTakes the label module: birds off itAssigned to Ana Lima");
-    await expect(asks.getByText("It moves to the Backlog of Night Owls, with your name on it. Early Birds see that your team took it.")).toBeVisible();
+    await expect(asks.getByText("It moves to the Backlog of Night Owls, with your name on it. Early Birds see that your team took it, and that you have it.")).toBeVisible();
     await expect(asks.getByText("Early Birds wait for it with “Tell me when a room is free”. Tell them when you'll have it done.")).toBeVisible();
   },
 };

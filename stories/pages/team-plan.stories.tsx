@@ -175,12 +175,12 @@ export const AddsToTheBacklog: Story = {
 
 /** Another team of the app took one. It's there until this team's next sprint starts. */
 export const TakenByAnotherTeam: Story = {
-  args: { on: "backlog", teams: [{ ...planning, taken: [{ number: 40, title: "Saved rooms", url: "https://github.com/example-night-owls/study-map/issues/40", by: "Early Birds", at: "2027-03-11T20:00:00.000Z" }] }], adds: true, shares: true },
+  args: { on: "backlog", teams: [{ ...planning, taken: [{ number: 40, title: "Saved rooms", url: "https://github.com/example-night-owls/study-map/issues/40", by: "Early Birds", who: { names: ["noor-haddad"], more: false }, at: "2027-03-11T20:00:00.000Z" }] }], adds: true, shares: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(rowsOf(canvas, "Taken by another team")).toEqual(["Saved rooms #40Early BirdsThu, Mar 11"]);
+    await expect(rowsOf(canvas, "Taken by another team")).toEqual(["Saved rooms #40noor-haddad, Early BirdsThu, Mar 11"]);
     await expect(canvas.getByText("One issue left your Backlog.")).toBeVisible();
-    await expect(canvas.getByText(/Talk to the team that took it\.$/)).toBeVisible();
+    await expect(canvas.getByText(/Talk to whoever has it now\.$/)).toBeVisible();
   },
 };
 
@@ -190,7 +190,7 @@ export const TheBacklogAfterTheLastSprint: Story = {
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/^\d+ issues?\. The last sprint is finished, so there's no next one to plan\./)).toBeVisible();
+    await expect(canvas.getByText(/^\d+ issues?\. The last sprint is over, so there's no next one to plan\./)).toBeVisible();
     await expect(canvas.queryByText(/for when you plan the next sprint/)).toBeNull();
   },
 };
