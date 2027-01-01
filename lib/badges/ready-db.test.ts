@@ -8,6 +8,9 @@ import { loadManager, type Manager } from "../admin/managers";
 import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { NO_CLAIMS } from "../homework/entry";
+import { excuseOldWork } from "../homework/late-joiner";
+import { loadSectionGrid } from "../homework/review";
+import { wordsOf } from "./feedback";
 import { loadNotes, sendNote } from "./promotion-notes";
 import { changeBadge, listBadgeHolders, loadBadgeHolder } from "./service";
 
@@ -19,6 +22,8 @@ const COHORT = `ready-${RUN}`;
 /** Fridays. Everything of the first sprint, Weeks 3 and 4, is due with the class of Week 5. */
 const day = (week: number, hours = 0) => new Date(Date.UTC(2095, 1, 4 + (week - 1) * 7, 20 + hours));
 const now = day(5, 1);
+/** Right after the first promotion call, in Week 6. */
+const call = day(6, 1);
 const ids: Record<string, string> = {};
 const items: { id: string; week: number; kind: string; interviewPrep: boolean; versionId: string }[] = [];
 let friday = "";
@@ -26,7 +31,7 @@ let tuesday = "";
 const web: Manager = { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: [], teaches: [] };
 const data: Manager = { ...web, staffRoles: ["DATA_SCIENCE"] };
 const list = async (more = {}, manager = web, at = now) => (await listBadgeHolders(db, { manager, now: at, filters: { q: RUN, ready: true, ...more } })).rows.map(({ name }) => name.split(" ")[0]);
-const open = (name: string) => loadBadgeHolder(db, ids[name]!, { manager: web, now, filters: { q: RUN, ready: true } });
+const open = (name: string, at = now) => loadBadgeHolder(db, ids[name]!, { manager: web, now: at, filters: { q: RUN, ready: true } });
 
 async function add(week: number, kind: "CODE" | "ENTRY" | "QUESTIONS", more = {}) {
   const slug = `w${week}-${kind.toLowerCase()}-${items.length}`;
@@ -125,6 +130,66 @@ it("takes an excuse for what's missing or late, once someone says yes", async ()
   await db.excuseRequest.deleteMany({ where: { id: { in: both } } });
 });
 
+it("excuses someone who joined late from everything before that week at once, and takes it back", async () => {
+  const change = { actorId: ids.Teacher!, userId: ids.Eli!, joined: 5 as number | null, seen: 1 };
+  const late = async () => (await open("Eli"))!.late!;
+  // Only one is missing. The ones of this week are still ahead, so whoever joined in Week 5 has those to do.
+  expect(await late()).toEqual({ work: [{ week: 2, count: 1, refused: 0 }, { week: 5, count: 2, refused: 0 }], weeks: [3, 4, 5], given: 0 });
+  // Not from a fellow, not for yourself, and not when the page said another number.
+  for (const actorId of [ids.Bo!, ids.Eli!]) expect(await excuseOldWork(db, { ...change, actorId }, now)).toMatchObject({ ok: false, status: 404 });
+  expect(await excuseOldWork(db, { ...change, seen: 3 }, now)).toMatchObject({ ok: false, status: 409 });
+  expect(await db.excuseRequest.count({ where: { userId: ids.Eli! } })).toBe(0);
+
+  expect(await excuseOldWork(db, { ...change, note: "Came from the waiting list" }, now)).toEqual({ ok: true, count: 1 });
+  expect(await list()).toContain("Eli");
+  expect(await late()).toEqual({ work: [{ week: 5, count: 2, refused: 0 }], weeks: [], given: 1 });
+  // Nobody asked, so there's nothing to read under the requests.
+  const section = { id: friday, slug: "friday", name: "Friday", cohortId: COHORT, semesterId: (await db.section.findUniqueOrThrow({ where: { id: friday } })).semesterId, track: "WEB_DEV" as const, mayAnswer: true };
+  expect((await loadSectionGrid(db, section, null, now)).excuses).toEqual([]);
+
+  expect(await excuseOldWork(db, { ...change, joined: null }, now)).toEqual({ ok: true, count: 1 });
+  expect(await excuseOldWork(db, { ...change, joined: null }, now)).toMatchObject({ ok: false, status: 409 });
+  expect(await list()).not.toContain("Eli");
+  const log = await db.auditLog.findMany({ where: { targetId: ids.Eli!, action: { startsWith: "excuse." } }, orderBy: { createdAt: "asc" }, select: { action: true, metadata: true, note: true, scopes: true } });
+  expect(log).toEqual([
+    { action: "excuse.old_work", metadata: { count: 1, sectionId: friday, week: 5, refused: 0 }, note: "Came from the waiting list", scopes: ["track:WEB_DEV"] },
+    { action: "excuse.old_work_taken_back", metadata: { count: 1, sectionId: friday }, note: null, scopes: ["track:WEB_DEV"] },
+  ]);
+});
+
+it("says yes to what they asked about too, and keeps their reason", async () => {
+  const { id } = items.find(({ week, kind }) => week === 2 && kind === "CODE")!;
+  await db.excuseRequest.create({ data: { itemId: id, userId: ids.Eli!, reason: "A private reason", status: "ASKED" } });
+  expect(await excuseOldWork(db, { actorId: ids.Teacher!, userId: ids.Eli!, joined: 3, seen: 1 }, now)).toEqual({ ok: true, count: 1 });
+  expect(await db.excuseRequest.findMany({ where: { userId: ids.Eli! }, select: { status: true, reason: true, decidedById: true } })).toEqual([{ status: "APPROVED", reason: "A private reason", decidedById: ids.Teacher }]);
+  // They asked for it, so their TA answers it, and it isn't in what can be taken back here.
+  expect((await open("Eli"))!.late!.given).toBe(0);
+  await db.excuseRequest.deleteMany({ where: { userId: ids.Eli! } });
+});
+
+it("says yes to what they got a no for, only when the page said so, and writes down how many", async () => {
+  const { id } = items.find(({ week, kind }) => week === 2 && kind === "CODE")!;
+  await db.excuseRequest.create({ data: { itemId: id, userId: ids.Eli!, reason: "A private reason", status: "DECLINED" } });
+  const change = { actorId: ids.Teacher!, userId: ids.Eli!, joined: 3, seen: 1 };
+  expect((await open("Eli"))!.late!.work[0]).toEqual({ week: 2, count: 1, refused: 1 });
+  expect(await excuseOldWork(db, change, now)).toMatchObject({ ok: false, status: 409 });
+  expect(await excuseOldWork(db, { ...change, refused: 1 }, now)).toEqual({ ok: true, count: 1 });
+  expect(await db.auditLog.findFirst({ where: { targetId: ids.Eli!, action: "excuse.old_work" }, orderBy: { createdAt: "desc" }, select: { metadata: true } })).toEqual({ metadata: { count: 1, sectionId: friday, week: 3, refused: 1 } });
+  await db.excuseRequest.deleteMany({ where: { userId: ids.Eli! } });
+});
+
+it("excuses a quiz from an old week that nobody closed, because it holds them up too", async () => {
+  const quiz = await add(2, "QUESTIONS", { quiz: true });
+  try {
+    expect((await open("Eli"))!.late!.work[0]).toEqual({ week: 2, count: 2, refused: 0 });
+    expect(await excuseOldWork(db, { actorId: ids.Teacher!, userId: ids.Eli!, joined: 3, seen: 2 }, now)).toEqual({ ok: true, count: 2 });
+    expect(await list()).toContain("Eli");
+  } finally {
+    await db.excuseRequest.deleteMany({ where: { userId: ids.Eli! } });
+    await takeAway(quiz);
+  }
+});
+
 it("lets go of someone who moves up, and Next still goes on from there", async () => {
   expect(await open("Bo")).toMatchObject({ previous: { id: ids.Ana }, next: { id: ids.Cy } });
   expect(await move("Bo", 1, 2)).toEqual({ ok: true });
@@ -143,34 +208,34 @@ it("lets go of someone who moves up, and Next still goes on from there", async (
 });
 
 it("puts a note on their page once it's sent, and only then", async () => {
-  const { semesterId, sprint, draft } = (await open("Ana"))!.write!;
+  const { semesterId, sprint, draft } = (await open("Ana", call))!.write!;
   expect(draft).toMatch(/^Where you are\nYou're at FE1 after Weeks 3 and 4\./);
   const own = () => loadNotes(db, ids.Ana!, [semesterId]);
-  const send = (text: string, { by = "Teacher", to = "Ana", seen = null as string | null, of = sprint, at = now, star = "" } = {}) => sendNote(db, { actorId: ids[by]!, userId: ids[to]!, semesterId, sprint: of, text, northStar: star, seen }, at);
+  const send = (text: string, { by = "Teacher", to = "Ana", seen = null as string | null, of = sprint, at = call, star = "" } = {}) => sendNote(db, { actorId: ids[by]!, userId: ids[to]!, semesterId, sprint: of, text, northStar: star, seen }, at);
   expect(await own()).toEqual([]);
   // Not from a fellow, not to yourself, and not about a sprint whose demo is still ahead.
   for (const by of ["Bo", "Ana"]) expect(await send("Hello", { by })).toMatchObject({ ok: false, status: 404 });
   expect(await send("Hello", { of: 2 })).toMatchObject({ ok: false, status: 409 });
   expect(await send("Hello", { of: 9 })).toMatchObject({ ok: false, status: 409 });
 
-  expect(await send("Break it into issues.")).toEqual({ ok: true, sentAt: now.toISOString() });
+  expect(await send("Break it into issues.")).toEqual({ ok: true, sentAt: call.toISOString() });
   expect(await own()).toMatchObject([{ sprint: 1, weeks: [3, 4], text: "Break it into issues." }]);
-  expect((await open("Ana"))!.notes).toHaveLength(1);
+  expect((await open("Ana", call))!.notes).toHaveLength(1);
   expect(await loadNotes(db, ids.Ana!, [semesterId], () => false)).toEqual([]);
   // Someone who hasn't read it can't write over it.
   expect(await send("Something else")).toMatchObject({ ok: false, status: 409 });
-  const seen = now.toISOString();
-  expect(await send("Break the next one into issues.", { seen, at: day(5, 2) })).toEqual({ ok: true, sentAt: day(5, 2).toISOString() });
+  const seen = call.toISOString();
+  expect(await send("Break the next one into issues.", { seen, at: day(6, 2) })).toEqual({ ok: true, sentAt: day(6, 2).toISOString() });
   const without = async () => (await listBadgeHolders(db, { manager: web, now, filters: { q: RUN, noStar: true } })).rows.map(({ id }) => id);
   expect(await without()).toContain(ids.Ana);
   // Only the North Star is new, and that's a change too.
-  expect(await send("Break the next one into issues.", { seen: day(5, 2).toISOString(), star: "Run the weekly review.", at: day(5, 3) })).toMatchObject({ ok: true });
+  expect(await send("Break the next one into issues.", { seen: day(6, 2).toISOString(), star: "Run the weekly review.", at: day(6, 3) })).toMatchObject({ ok: true });
   expect(await own()).toMatchObject([{ northStar: "Run the weekly review." }]);
   const left = await without();
   expect(left).not.toContain(ids.Ana);
   expect(left.length).toBeGreaterThan(0);
-  expect(await send("Break the next one into issues.", { seen: day(5, 3).toISOString(), star: "Run the weekly review.", at: day(5, 4) })).toEqual({ ok: true, sentAt: day(5, 3).toISOString() });
-  expect(await send("", { seen: day(5, 3).toISOString() })).toEqual({ ok: true, sentAt: null });
+  expect(await send("Break the next one into issues.", { seen: day(6, 3).toISOString(), star: "Run the weekly review.", at: day(6, 4) })).toEqual({ ok: true, sentAt: day(6, 3).toISOString() });
+  expect(await send("", { seen: day(6, 3).toISOString() })).toEqual({ ok: true, sentAt: null });
   expect(await own()).toEqual([]);
 
   const log = await db.auditLog.findMany({ where: { targetId: ids.Ana!, action: { startsWith: "evidence.summary" } }, orderBy: { createdAt: "asc" }, select: { action: true, metadata: true, scopes: true } });
@@ -181,15 +246,17 @@ it("puts a note on their page once it's sent, and only then", async () => {
 
 it("writes the note for the sprint whose demo came last", async () => {
   const at = async (when: Date) => (await loadBadgeHolder(db, ids.Ana!, { manager: web, now: when, filters: { q: RUN } }))!;
-  expect((await at(day(4, -1))).write).toBeNull();
-  expect((await at(day(4, 1))).write).toMatchObject({ sprint: 1, weeks: [3, 4] });
-  // Weeks 5 and 6 are only over for a level with the class of Week 7.
-  const { write } = await at(day(6, 1));
+  // Weeks 3 and 4 are over, and their demo is in Week 6.
+  expect((await at(now)).write).toBeNull();
+  expect((await at(day(6, -1))).write).toBeNull();
+  expect((await at(call)).write).toMatchObject({ sprint: 1, weeks: [3, 4] });
+  expect((await at(day(7, 1))).write).toMatchObject({ sprint: 1 });
+  const { write } = await at(day(8, 1));
   expect(write).toMatchObject({ sprint: 2, weeks: [5, 6] });
   expect(write!.draft).toMatch(/^Where you are\nYou're at FE1 after Weeks 5 and 6\./);
   const send = (when: Date) => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId: write!.semesterId, sprint: 2, text: "Good demo.", northStar: "Run the next planning.", seen: null }, when);
-  expect(await send(day(6, -1))).toMatchObject({ ok: false, status: 409 });
-  expect(await send(day(6, 1))).toMatchObject({ ok: true });
+  expect(await send(day(8, -1))).toMatchObject({ ok: false, status: 409 });
+  expect(await send(day(8, 1))).toMatchObject({ ok: true });
   await db.promotionNote.deleteMany({ where: { userId: ids.Ana! } });
 });
 
@@ -197,8 +264,8 @@ it("sends the note after a demo in the section they were in before", async () =>
   // Tuesday had its demo of Week 6 already, and Friday's is a day later.
   await db.classSession.updateMany({ where: { sectionId: friday, week: 6 }, data: { startsAt: day(6, 24) } });
   const { id } = await db.classSession.findFirstOrThrow({ where: { sectionId: tuesday, week: 6 }, select: { id: true } });
-  const semesterId = (await open("Ana"))!.write!.semesterId;
-  const send = () => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId, sprint: 2, text: "Good demo.", northStar: "", seen: null }, day(6, 1));
+  const semesterId = (await open("Ana", day(7, 1)))!.write!.semesterId;
+  const send = () => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId, sprint: 1, text: "Good demo.", northStar: "", seen: null }, day(6, 1));
   expect(await send()).toMatchObject({ ok: false, status: 409 });
   await db.classSession.update({ where: { id }, data: { confirmedAt: day(6, 0.5), marks: { create: { userId: ids.Ana!, state: "HERE" } } } });
   expect(await send()).toMatchObject({ ok: true });
@@ -208,10 +275,10 @@ it("sends the note after a demo in the section they were in before", async () =>
 });
 
 it("says what nobody has read, and leaves what's needed out of the note until then", async () => {
-  expect((await open("Ana"))!.write!.draft).toContain("Still needed for FE2");
+  expect((await open("Ana", call))!.write!.draft).toContain("Still needed for FE2");
   const entry = { userId: ids.Ana!, item: { kind: "ENTRY" as const, week: 4 } };
   await db.submission.updateMany({ where: entry, data: { claims: { ...NO_CLAIMS, ownership: { text: "I flagged a slip early.", link: "" } } } });
-  const { unread, write } = (await open("Ana"))!;
+  const { unread, write } = (await open("Ana", call))!;
   expect(unread).toEqual([{ id: "ownership", week: 4, changed: false }]);
   expect(write!.draft).toBe("Where you are\nYou're at FE1 after Weeks 3 and 4.");
   await db.submission.updateMany({ where: entry, data: { claims: NO_CLAIMS } });
@@ -221,7 +288,7 @@ it("asks only whoever teaches them to check in", async () => {
   await db.submission.updateMany({ where: { userId: ids.Cy!, item: { kind: "ENTRY", week: { in: [3, 4] } } }, data: { claims: { ...NO_CLAIMS, kudos: { noOne: true, people: [] } } } });
   const teacher = (await loadManager(db, ids.Teacher!, now))!;
   const reasons = async (manager: Manager, name: string) => (await loadBadgeHolder(db, ids[name]!, { manager, now, filters: { q: RUN } }))!.checkIns;
-  expect(await reasons(teacher, "Cy")).toEqual(["They wrote twice in a row that no one helped them.", "Nothing is accepted at FE1 or higher in Weeks 3 and 4."]);
+  expect(await reasons(teacher, "Cy")).toEqual(["They wrote twice in a row that no one helped them.", "Nothing was accepted in Weeks 3 and 4."]);
   expect(await reasons(teacher, "Ana")).toHaveLength(1);
   // Staff of the track read the same entries, and don't get this.
   expect(await reasons(web, "Cy")).toEqual([]);
@@ -235,6 +302,31 @@ it("asks only whoever teaches them to check in", async () => {
   const cy = await loadBadgeHolder(db, ids.Cy!, { manager: teacher, taught: true, now, filters: { q: RUN, check: true } });
   expect([cy?.previous?.id, cy?.next?.id]).toEqual([rows[at - 1]?.id, rows[at + 1]?.id]);
   expect(rows.length).toBeGreaterThan(1);
+});
+
+it("tells a TA of the section when nothing from the last sprint was accepted, once all of it is answered", async () => {
+  const section = { id: tuesday, slug: "tuesday", name: "Tuesday", cohortId: COHORT, semesterId: (await db.section.findUniqueOrThrow({ where: { id: tuesday } })).semesterId, track: "WEB_DEV" as const, mayAnswer: true };
+  const grid = async (at = now, mayAnswer = true) => (await loadSectionGrid(db, { ...section, mayAnswer }, 1, at)).rows.find(({ userId }) => userId === ids.Cy)?.noneAccepted ?? null;
+  expect(await grid()).toEqual([3, 4]);
+  // Not before the sprint is over, and not for a TA of another section.
+  expect([await grid(day(5, -1)), await grid(now, false)]).toEqual([null, null]);
+  const entry = await db.submission.findFirstOrThrow({ where: { userId: ids.Cy!, item: { kind: "ENTRY", week: 4 } } });
+  const claims = { ...NO_CLAIMS, ownership: { text: "I flagged a slip early.", link: "" } };
+  await db.submission.update({ where: { id: entry.id }, data: { claims } });
+  // Nobody read this one, so that comes first.
+  expect(await grid()).toBeNull();
+  const answer = { submissionId: entry.id, part: "ownership", note: "Say what changed.", words: wordsOf(claims, "ownership"), claim: claims.ownership };
+  await db.evidenceFeedback.create({ data: { ...answer, accepted: false, notYet: true, at: now } });
+  expect(await grid()).toEqual([3, 4]);
+  await db.evidenceFeedback.create({ data: { ...answer, accepted: true, level: 2, at: new Date(now.getTime() + 1) } });
+  expect(await grid()).toBeNull();
+  await db.evidenceFeedback.deleteMany({ where: { submissionId: entry.id } });
+  // Someone who was excused from both isn't asked about it.
+  const both = items.filter(({ week, kind }) => kind === "ENTRY" && (week === 3 || week === 4)).map(({ id: itemId }) => ({ itemId, userId: ids.Cy!, reason: "Sick", status: "APPROVED" as const }));
+  await db.submission.update({ where: { id: entry.id }, data: { claims: NO_CLAIMS } });
+  await db.excuseRequest.createMany({ data: both });
+  expect(await grid()).toBeNull();
+  await db.excuseRequest.deleteMany({ where: { userId: ids.Cy! } });
 });
 
 it("has nobody who was dropped, or isn't a fellow anymore", async () => {

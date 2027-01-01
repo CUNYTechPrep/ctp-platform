@@ -131,7 +131,7 @@ export function FellowsView({ list, filters, pageCount, teaches = false, byItsel
                           {check && person.checkIns.map((why) => <p key={why}>{why}</p>)}
                           {ready && person.toward?.next && (
                             <p>
-                              {person.toward.parts.filter(({ week }) => week !== null).length} of 4 parts accepted at {levelLabel(person.toward.next)}
+                              {person.toward.parts.filter(({ week }) => week !== null).length} of 4 parts accepted for {levelLabel(person.toward.next)}
                             </p>
                           )}
                         </>

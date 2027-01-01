@@ -1,26 +1,29 @@
 import { Check, CircleDashed, MessageSquareText } from "lucide-react";
-import type { ReactNode } from "react";
+import Link from "next/link";
 
-import type { EntryFeedback, Feedback, SprintKudos } from "@/lib/badges/evidence";
+import { levelLabel } from "@/lib/badges/badges";
+import type { Feedback, PartFeedback, SprintKudos } from "@/lib/badges/evidence";
 import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
 import { weeksInWords } from "@/lib/team-badges/board";
+import { cn } from "@/lib/utils";
 
 /** The feedback on one part, to read. Nothing without any. */
-export function FeedbackToRead({ feedback, by = "Feedback" }: { feedback: Feedback | null; by?: string }) {
+export function FeedbackToRead({ feedback, by = "Feedback", className }: { feedback: Feedback | null; by?: string; className?: string }) {
   if (!feedback) return null;
-  const { accepted, notYet, note, changed } = feedback;
+  const { accepted, notYet, level, note, changed } = feedback;
+  if (!accepted && !notYet && !note && !changed) return null;
   return (
-    <div className="grid gap-1 rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
+    <div className={cn("grid gap-1 rounded-lg bg-muted px-3 py-2 text-sm text-foreground", className)}>
       {accepted && (
         <p className="flex items-center gap-1.5 font-semibold">
           <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
-          Accepted as evidence
+          Accepted as evidence{level && ` for ${levelLabel(level)}`}
         </p>
       )}
       {notYet && (
         <p className="flex items-center gap-1.5 font-semibold">
           <CircleDashed className="size-4 shrink-0" aria-hidden="true" />
-          Not accepted yet
+          Not yet
         </p>
       )}
       {note && (
@@ -36,8 +39,19 @@ export function FeedbackToRead({ feedback, by = "Feedback" }: { feedback: Feedba
   );
 }
 
-/** The feedback on every part of an entry, for the fellow who wrote it. */
-export const feedbackToRead = (feedback: EntryFeedback): Partial<Record<Dimension, ReactNode>> => Object.fromEntries(DIMENSIONS.map(({ id }) => [id, <FeedbackToRead key={id} feedback={feedback[id].feedback} />]));
+/** The page with every version of one part, for the fellow who wrote it. */
+export const claimHref = (submissionId: string, part: Dimension) => `/me/advancement/claims/${encodeURIComponent(submissionId)}/${part}`;
+
+/** The feedback on one part for the fellow who wrote it, with the way to every version of it. */
+export const OwnFeedback = ({ submissionId, week, part, state: { feedback } }: { submissionId: string; week: number; part: Dimension; state: PartFeedback }) =>
+  feedback && (
+    <div className="grid justify-items-start gap-1">
+      <FeedbackToRead feedback={feedback} className="w-full" />
+      <Link href={claimHref(submissionId, part)} className="text-sm text-link underline underline-offset-4">
+        Every version and answer<span className="sr-only"> of {DIMENSIONS.find(({ id }) => id === part)!.name}, Week {week}</span>
+      </Link>
+    </div>
+  );
 
 const IS: Record<SprintKudos["is"], string> = { given: "Given", open: "Not yet", missing: "None given", excused: "Excused" };
 

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { BadgeKind } from "../../generated/prisma-node/enums";
-import { badgeChangeSchema, badgeInWords, badgesForStaff, badgesFrom, badgesOnProfile, isOnLadder, LEVELS, ROLE_BADGES } from "./badges";
+import { badgeChangeSchema, badgeInWords, badgesForStaff, badgesFrom, badgesOnProfile, goesFor, isOnLadder, LEVELS, ROLE_BADGES } from "./badges";
 
 const owner = { isOwner: true, onLadder: true };
 const others = { isOwner: false, onLadder: true };
@@ -43,6 +43,10 @@ describe("badges", () => {
     expect(badgeInWords({ kind: "LEVEL", label: "FE1" })).toEqual({ alt: "Fellow Engineer 1 badge", about: "Level 1 of 4 on the Fellow Engineer ladder. Every fellow starts here." });
     expect(badgeInWords({ kind: "LEVEL", label: "FE3" })).toEqual({ alt: "Fellow Engineer 3 badge", about: "Level 3 of 4 on the Fellow Engineer ladder. CTP staff give it." });
     expect(badgeInWords({ kind: "DEVOPS", label: "DevOps" })).toEqual({ alt: "DevOps badge", about: "For the DevOps role on a team. CTP staff or an instructor give it." });
+  });
+
+  it("goes for the next level, and for the last one at the end", () => {
+    expect(LEVELS.map(goesFor)).toEqual([2, 3, 4, 4]);
   });
 
   it("has a picture for every badge", () => {

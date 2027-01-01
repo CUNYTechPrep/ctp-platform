@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { NO_CLAIMS } from "../homework/entry";
-import { feedbackSchema, kudosBySprint, NO_FEEDBACK, standingOf } from "./evidence";
+import { closedByMoving, feedbackSchema, kudosBySprint, NO_FEEDBACK, standingOf } from "./evidence";
 import { feedbackOn, roundsOn, wordsOf } from "./feedback";
 import type { CellState, WeekCount } from "./weeks";
 
@@ -39,16 +39,24 @@ it("says how far the feedback on an entry is", () => {
   expect(standingOf({ ...NO_FEEDBACK, agents: one(), execution: one({ accepted: false, changed: true }) })).toEqual({ is: "changed" });
 });
 
+it("closes an open claim once they move up, until someone answers it again", () => {
+  const [before, after] = ["2027-03-01T15:00:00.000Z", "2027-03-09T15:00:00.000Z"];
+  const moved = new Date("2027-03-05T15:00:00.000Z");
+  expect([closedByMoving({ notYet: true, at: before }, moved), closedByMoving({ notYet: true, at: after }, moved), closedByMoving({ notYet: true, at: before }, null), closedByMoving({ notYet: false, at: before }, moved), closedByMoving(null, moved)]).toEqual([true, false, false, false, false]);
+});
+
 it("counts picked turns as words", () => {
   const agents = (text: string) => ({ ...NO_CLAIMS, agents: { text: "A plan", link: "", picked: [{ from: "session" as const, turns: [{ who: "You" as const, text }] }] } });
   expect(wordsOf(agents("one"), "agents")).not.toBe(wordsOf(agents("two"), "agents"));
 });
 
 it("takes only parts of an entry", () => {
-  const change = { submissionId: "a", part: "ownership", says: "accepted", seen: { words: "w", at: null } };
+  const change = { submissionId: "a", part: "ownership", says: "accepted", seen: { words: "w", at: null, goesFor: 2 } };
   expect(feedbackSchema.safeParse(change).success).toBe(true);
   expect(feedbackSchema.safeParse({ ...change, says: "no" }).success).toBe(false);
-  expect(feedbackSchema.safeParse({ ...change, level: 5 }).success).toBe(false);
+  // It says which level the page went by, and can't pick another one.
+  expect(feedbackSchema.parse({ ...change, level: 4 })).not.toHaveProperty("level");
+  for (const goesFor of [undefined, 0, 5]) expect(feedbackSchema.safeParse({ ...change, seen: { ...change.seen, goesFor } }).success).toBe(false);
   expect(feedbackSchema.safeParse({ ...change, part: "kudos" }).success).toBe(false);
 });
 

@@ -19,15 +19,19 @@ import { loadHelpers, loadProblem, loadWeeks } from "./fellow";
 import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
 import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
+import { loadOpenClaims, loadOwnEntry } from "./own-claims";
 import { lockCohort } from "./long-write";
 import { semestersToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { LOGS_A_DAY, readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
+import type { FeedbackChange } from "../badges/evidence";
+import { goesFor } from "../badges/badges";
 import { giveFeedbackAsReviewer } from "../badges/feedback";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
-import { countFlagged, flaggedSections, flagToShare, loadFlagged } from "./share";
+import { countFlagged, flaggedSections, flagToShare, loadFlagged, sentAgainSections } from "./share";
 import { saveSections, sectionsSchema } from "./sections";
+import { sendClaim, sendClaimSchema, type SendClaimInput } from "./send-claim";
 import { turnIn } from "./turn-in";
 import { startOfDayInNewYork } from "./weeks";
 import { inSemester, twoSemesters, nowTeaches, teaches } from "../dev-data/test-cohort";
@@ -482,7 +486,7 @@ describe("the section grid", () => {
 
     const entry = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, itemId: await itemId("self-advocacy-1") } });
     const { words } = (await loadReviewedWork(db, reader, entry.id, BEFORE_DUE))!.feedback!.agents;
-    expect(await giveFeedbackAsReviewer(db, reader, { submissionId: entry.id, part: "agents", says: "accepted", level: 2, note: "", seen: { words, at: null } }, BEFORE_DUE)).toEqual({ ok: true });
+    expect(await giveFeedbackAsReviewer(db, reader, { submissionId: entry.id, part: "agents", says: "accepted", note: "", seen: { words, at: null, goesFor: 2 } }, BEFORE_DUE)).toEqual({ ok: true });
     expect(await standing()).toEqual([{ is: "given", accepted: 1, of: 4 }]);
     // The same people as on the entry's own page: not another section's TA, not the fellow, and nobody we don't know.
     const elsewhere = { ...reader, places: reader.places.map((place) => ({ ...place, sectionId: people.ana!.place.sectionId })) };
@@ -714,6 +718,170 @@ describe("the weekly entry", () => {
     } finally {
       await db.homeworkItem.update({ where: first, data: { sectionId: null } });
     }
+  });
+});
+
+describe("a claim that got “not yet”", () => {
+  const SLUG = "self-advocacy-1";
+  const DAY = 24 * 3600 * 1000;
+  const day = (days: number) => new Date(AFTER_DUE.getTime() + days * DAY);
+  const row = async () => db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, itemId: await itemId(SLUG) } });
+  /** What a TA of the section reads now. */
+  const read = async () => (await loadReviewedWork(db, await viewerOf("ta"), (await row()).id, AFTER_DUE))!;
+  const seenNow = async (part: FeedbackChange["part"]) => {
+    const { words, feedback } = (await read()).feedback![part];
+    return { words, at: feedback?.at ?? null };
+  };
+  const answer = async (part: FeedbackChange["part"], says: FeedbackChange["says"], note: string, now: Date) =>
+    expect(await giveFeedbackAsReviewer(db, await viewerOf("ta"), { submissionId: (await row()).id, part, says, note, seen: { ...(await seenNow(part)), goesFor: goesFor((await read()).level!) } }, now)).toEqual({ ok: true });
+  const send = async (text: string, now: Date, more: Partial<SendClaimInput> = {}, who = "cy") => {
+    const part = more.part ?? "collaboration";
+    const { words, at } = await seenNow(part);
+    const input = { openedBy: people[who]!.id, part, claim: { text, link: "https://example.com/pull/8" }, seen: { words, at: at ?? now.toISOString() }, ...more } as SendClaimInput;
+    return sendClaim(db, { place: people[who]!.place, userId: people[who]!.id, itemId: await itemId(SLUG), input, now });
+  };
+
+  beforeEach(async () => {
+    await submit("cy", SLUG, await saved("cy", SLUG, { expectedUpdatedAt: null, claims: claimsOf("I reviewed a pull request.") }), later(1000));
+    await answer("collaboration", "not-yet", "What did your review change?", day(0));
+  });
+
+  it("stays open after its week is due, until it's accepted, and nothing else in the entry does", async () => {
+    const before = await row();
+    expect(await save("cy", SLUG, { expectedUpdatedAt: before.updatedAt.toISOString(), claims: claimsOf("All of it is new.") }, day(1))).toEqual({ ok: false, reason: "closed" });
+    for (const part of ["agents", "execution", "ownership"] as const) expect(await send("Something new.", day(1), { part })).toEqual({ ok: false, reason: "closed" });
+    await answer("ownership", "note", "Say more next week.", day(1));
+    await answer("execution", "accepted", "", day(1));
+    for (const part of ["execution", "ownership"] as const) expect(await send("Something new.", day(1), { part })).toEqual({ ok: false, reason: "closed" });
+
+    // As often as it takes, also while nobody has read the last one.
+    expect(await send("My review caught a bug.", day(2))).toEqual({ ok: true, updatedAt: day(2) });
+    expect(await send("My review caught a bug, and Ben fixed it.", day(30))).toMatchObject({ ok: true });
+    const after = await row();
+    const { collaboration, ...rest } = after.claims as Claims;
+    expect(collaboration).toEqual({ text: "My review caught a bug, and Ben fixed it.", link: "https://example.com/pull/8" });
+    expect({ ...rest, collaboration: (before.claims as Claims).collaboration }).toEqual(before.claims);
+    // Never late: it's in since the day they turned it in.
+    expect(after).toMatchObject({ status: "SUBMITTED", submittedAt: before.submittedAt });
+    expect((await problem("cy", SLUG))!.due!.getTime()).toBeGreaterThan(after.submittedAt!.getTime());
+
+    await answer("collaboration", "accepted", "You caught a real bug.", day(31));
+    expect(await send("One more thing.", day(32))).toEqual({ ok: false, reason: "closed" });
+  });
+
+  it("keeps the version that was answered, in order, and not the ones nobody read", async () => {
+    await send("Nobody reads this one.", day(1));
+    await send("My review caught a bug.", day(2));
+    expect((await read()).feedback!.collaboration.feedback).toMatchObject({ notYet: true, changed: true });
+    await answer("collaboration", "not-yet", "Link the comment.", day(3));
+    await send("My review caught a bug. Here's the comment.", day(4));
+    await answer("collaboration", "accepted", "", day(5));
+    const { rounds, feedback } = await read();
+    expect(rounds!.collaboration.map(({ claim, notYet, note, at, resentAt }) => [claim!.text, notYet, note, at, resentAt])).toEqual([
+      ["I reviewed a pull request.", true, "What did your review change?", day(0).toISOString(), day(2).toISOString()],
+      ["My review caught a bug.", true, "Link the comment.", day(3).toISOString(), day(4).toISOString()],
+      ["My review caught a bug. Here's the comment.", false, "", day(5).toISOString(), null],
+    ]);
+    expect(feedback!.collaboration.feedback).toMatchObject({ accepted: true, notYet: false, note: "", changed: false });
+    expect(JSON.stringify(rounds)).not.toContain("Nobody reads");
+  });
+
+  it("waits for the fellow until they send it again, and nobody else reads it as theirs", async () => {
+    const open = async (who = "cy") => (await loadOpenClaims(db, people[who]!.place, people[who]!.id, day(1))).map(({ part, week, slug }) => [part, week, slug]);
+    expect(await open()).toEqual([["collaboration", 1, SLUG]]);
+    expect(await open("ana")).toEqual([]);
+    const own = (await loadOwnEntry(db, people.cy!.id, { itemId: await itemId(SLUG) }))!;
+    expect(own.feedback.collaboration.feedback).toMatchObject({ notYet: true, note: "What did your review change?" });
+    expect(await loadOwnEntry(db, people.cy!.id, { submissionId: own.submissionId })).toEqual(own);
+    expect(await loadOwnEntry(db, people.ana!.id, { submissionId: own.submissionId })).toBeNull();
+    await send("My review caught a bug.", day(1));
+    // Now someone else has to look.
+    expect(await open()).toEqual([]);
+    await answer("collaboration", "not-yet", "Link the comment.", day(2));
+    expect(await open()).toEqual([["collaboration", 1, SLUG]]);
+  });
+
+  it("tells the TA of their section and an instructor when it came again, until someone answers it", async () => {
+    const again = async (who: string) => (await sentAgainSections(db, await viewerOf(who))).map(({ count }) => count);
+    expect(await again("ta")).toEqual([]);
+    await send("My review caught a bug.", day(20));
+    expect([await again("ta"), await again("teacher"), await again("ana")]).toEqual([[1], [1], []]);
+    // Closed, so nobody has to answer it.
+    await db.badge.create({ data: { userId: people.cy!.id, kind: "LEVEL", level: 2, levelAt: day(21) } });
+    expect(await again("ta")).toEqual([]);
+    await db.badge.deleteMany({ where: { userId: people.cy!.id } });
+    await answer("collaboration", "not-yet", "Link the comment.", day(22));
+    expect(await again("ta")).toEqual([]);
+  });
+
+  it("closes when they move up, and opens for the next level once someone answers it again", async () => {
+    const open = async () => (await loadOpenClaims(db, people.cy!.place, people.cy!.id, day(3))).length;
+    const own = async () => (await loadOwnEntry(db, people.cy!.id, { itemId: await itemId(SLUG) }))!.closed;
+    expect([await open(), await own()]).toEqual([1, []]);
+    await db.badge.create({ data: { userId: people.cy!.id, kind: "LEVEL", level: 2, levelAt: day(1) } });
+    try {
+      expect([await open(), await own()]).toEqual([0, ["collaboration"]]);
+      expect(await send("My review caught a bug.", day(2))).toEqual({ ok: false, reason: "moved-up" });
+      await answer("collaboration", "not-yet", "For FE3, say what changed after your review.", day(2));
+      expect([await open(), await own()]).toEqual([1, []]);
+      expect(await send("My review caught a bug, and we have a rule now.", day(3))).toMatchObject({ ok: true });
+      await answer("collaboration", "accepted", "", day(4));
+      expect((await read()).feedback!.collaboration.feedback).toMatchObject({ accepted: true, level: 3 });
+    } finally {
+      await db.badge.deleteMany({ where: { userId: people.cy!.id } });
+    }
+  });
+
+  it("closes again when the answer is taken back", async () => {
+    await answer("collaboration", "taken-back", "", day(1));
+    expect(await send("My review caught a bug.", day(2))).toEqual({ ok: false, reason: "closed" });
+  });
+
+  it("needs something new that could be turned in, and hides keys", async () => {
+    expect(await send("I reviewed a pull request.", day(1), { claim: { text: "I reviewed a pull request.", link: "https://example.com/pull/7" } })).toEqual({ ok: false, reason: "unchanged" });
+    expect(await send(" ", day(1))).toMatchObject({ ok: false, reason: "unfinished", message: expect.stringContaining("Collaboration is still empty") });
+    expect(await send("Look.", day(1), { claim: { text: "Look.", link: "javascript:alert(1)" } })).toMatchObject({ ok: false, reason: "unfinished" });
+    await answer("agents", "not-yet", "Show what you asked.", day(1));
+    expect(await send("", day(2), { part: "agents", claim: { text: "I asked again.", link: "", turns: "You: the password: hunter2" } })).toMatchObject({ ok: true });
+    expect(((await row()).claims as Claims).agents.turns).toBe("You: the password: [hidden]");
+  });
+
+  it("refuses a page that is behind, and knows its own send when the answer got lost", async () => {
+    const seen = (await seenNow("collaboration")) as SendClaimInput["seen"];
+    expect(await send("My review caught a bug.", day(1))).toMatchObject({ ok: true });
+    expect(await send("From another tab.", day(1), { seen })).toEqual({ ok: false, reason: "stale" });
+    expect(await send("My review caught a bug.", day(1), { seen })).toEqual({ ok: true, updatedAt: day(1) });
+    const old = (await seenNow("collaboration")) as SendClaimInput["seen"];
+    await answer("collaboration", "not-yet", "Link the comment.", day(2));
+    expect(await send("Written before that note.", day(2), { seen: old })).toEqual({ ok: false, reason: "stale" });
+    // Back to the words that got the answer: nobody has to look again.
+    const { claim, resentAt } = (await read()).rounds!.collaboration.at(-1)!;
+    expect(resentAt).toBeNull();
+    await send("Something else.", day(3));
+    await send("", day(4), { claim: claim! as never });
+    const { feedback, rounds } = await read();
+    expect([feedback!.collaboration.feedback!.changed, rounds!.collaboration.at(-1)!.resentAt]).toEqual([false, null]);
+  });
+
+  it("has one winner when an answer arrives at the same moment", async () => {
+    const [seen, reader, { id }] = [await seenNow("collaboration"), await viewerOf("ta"), await row()];
+    const [sent, answered] = await Promise.all([send("My review caught a bug.", day(1), { seen: seen as SendClaimInput["seen"] }), giveFeedbackAsReviewer(db, reader, { submissionId: id, part: "collaboration", says: "accepted", note: "", seen: { ...seen, goesFor: 2 } }, day(1))]);
+    expect([sent.ok, answered.ok].filter(Boolean)).toHaveLength(1);
+  });
+
+  it("is only for the fellow who wrote it, in their own entry", async () => {
+    expect(await send("Not mine.", day(1), {}, "ana")).toEqual({ ok: false, reason: "missing" });
+    expect(await send("Not mine.", day(1), { openedBy: people.ana!.id })).toEqual({ ok: false, reason: "not-theirs" });
+    const elsewhere = { ...people.cy!.place, semesterId: "another-semester" };
+    const input = { openedBy: people.cy!.id, part: "collaboration", claim: { text: "Too late.", link: "" }, seen: await seenNow("collaboration") } as SendClaimInput;
+    expect(await sendClaim(db, { place: elsewhere, userId: people.cy!.id, itemId: await itemId(SLUG), input, now: day(1) })).toEqual({ ok: false, reason: "missing" });
+  });
+
+  it("takes one part and nothing beside it", () => {
+    const input = { openedBy: "me", part: "execution", claim: { text: "I shipped it.", link: "" }, seen: { words: "abc", at: day(0).toISOString() } };
+    expect(sendClaimSchema.safeParse(input).success).toBe(true);
+    for (const wrong of [{ part: "kudos" }, { claim: { ...input.claim, turns: "You: hi" } }, { level: 4 }, { seen: { words: "abc", at: null } }]) expect(sendClaimSchema.safeParse({ ...input, ...wrong }).success).toBe(false);
+    expect(sendClaimSchema.safeParse({ ...input, part: "agents", claim: { ...input.claim, turns: "You: hi" } }).success).toBe(true);
   });
 });
 

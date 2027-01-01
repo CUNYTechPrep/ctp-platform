@@ -3,6 +3,7 @@ import { ChevronRight, Flag } from "lucide-react";
 import { AppLink } from "@/components/ctp/app-link";
 import { PROGRESS, ProgressBadge } from "@/components/homework/progress-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { nothingAccepted } from "@/lib/badges/check-in";
 import type { FeedbackStanding } from "@/lib/badges/evidence";
 import { scoreInWords } from "@/lib/homework/questions";
 import type { GridCell, GridColumn, SectionGrid as Grid } from "@/lib/homework/review";
@@ -76,6 +77,7 @@ export function SectionGrid({ grid, pages }: { grid: Grid; /** Where the page of
                 {row.pastDue > 0 && <span className="block font-medium text-destructive md:hidden">{row.pastDue} past due</span>}
                 {row.left && <span className="block text-xs font-normal text-muted-foreground">Not in this section anymore</span>}
                 {row.noOneTwice && <span className="block text-xs font-normal text-muted-foreground">No one helped, twice in a row</span>}
+                {row.noneAccepted && <span className="block text-xs font-normal text-muted-foreground">{nothingAccepted(row.noneAccepted)}</span>}
                 {!row.signedIn && <span className="block text-xs font-normal text-muted-foreground">Hasn&apos;t signed in yet</span>}
               </th>
               <TableCell className={cn(DONE, "tabular-nums")}>
