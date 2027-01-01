@@ -68,11 +68,16 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
     return () => clearTimeout(timer);
   }, [page, router]);
 
+  /** Once everything they picked meanwhile is saved. */
+  async function goOn() {
+    for (let last: Promise<void> | null = null; last !== saving.current; await last) last = saving.current;
+    if (typed.current) router.refresh();
+    else router.push(next.href);
+  }
   function done(rows: Row[] | null) {
     if (goes && rows?.every(({ result }) => result.is === "done")) {
       toast.success("The work is on GitHub", typed.current ? { description: "Save your goal, and then go on." } : undefined);
-      if (typed.current) router.refresh();
-      else router.push(next.href);
+      void goOn();
     } else if (rows || canRefresh(status.current)) router.refresh();
   }
   return (
@@ -103,7 +108,7 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
             quiet
             words={{ ...WORDS, send: (count) => `Put ${changes(count)} on GitHub`, later: goes && !typing ? "Go on without it" : "Not now" }}
             onDone={done}
-            onLater={() => { if (goes && !typing) router.push(next.href); }}
+            onLater={() => { if (goes && !typing) void goOn(); }}
           />
           {page.waits > 0 && <p className="text-sm text-muted-foreground">{page.waits === 1 ? "1 card on your board in Brainstorm has more that isn't on GitHub, and it stays there." : `${page.waits} cards on your board in Brainstorm have more that isn't on GitHub, and it stays there.`}</p>}
         </AdvancementCard>

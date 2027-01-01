@@ -182,6 +182,29 @@ export const TypesWhileTheListIsOpen: Story = {
   },
 };
 
+/** What they pick while the list is open is saved before the page goes on. */
+export const PicksWhileTheListIsOpen: Story = {
+  tags: ["!design-system"],
+  args: { pick: picked },
+  beforeEach: () => { answers(() => jsonResponse({ is: "pick", page: picked })); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Save and go on to Roles" }));
+    const on = await canvas.findByRole("button", { name: "Go on without it" });
+    const waiting: ((response: Response) => void)[] = [];
+    post.spy.mockImplementation((() => new Promise<Response>((done) => waiting.push(done))) as never);
+    await userEvent.selectOptions(canvas.getByLabelText("Size: Rooms by floor"), "small");
+    await userEvent.selectOptions(canvas.getByLabelText("Size: Search by name"), "medium");
+    await userEvent.click(on);
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    waiting[0]!(jsonResponse({ is: "pick", page: picked }));
+    await waitFor(() => expect(waiting).toHaveLength(2));
+    await expect(routerMock.push).not.toHaveBeenCalled();
+    waiting[1]!(jsonResponse({ is: "pick", page: picked }));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team/plan/roles?sprint=2"));
+  },
+};
+
 /** Anyone on the team can pick, so whoever isn't the TPM sees what goes to GitHub before they go on too. */
 export const SomeoneElsePicks: Story = {
   tags: ["!design-system"],

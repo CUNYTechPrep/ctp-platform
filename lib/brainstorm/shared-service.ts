@@ -120,11 +120,16 @@ async function waitsFor(db: Db, repoId: string, number: number, { labels }: Shar
   return issues.filter((issue) => issue.labels.some((label) => labels.includes(label.toLowerCase()))).map(({ title }) => title);
 }
 
+/** Why the team can't take another one today, or null. */
+export const tookEnough = async (db: Db | Tx, teamId: string, now: Date): Promise<string | null> =>
+  (await db.boardPublish.count({ where: { teamId, way: "TAKE", startedAt: { gte: startOfDayInNewYork(now) }, sent: { gt: 0 } } })) >= TAKES_A_DAY ? `Your team took ${TAKES_A_DAY} issues today. It can take more tomorrow.` : null;
+
 export type TakeItem = Extract<Item, { is: "take" }>;
 /** The list of one: the issue, the team's own label and the one who asked. A string says why it can't be taken. */
 export async function listTake(db: Db, repo: OpenRepo, { team, userId, members, facts }: About, number: number, now: Date, fromTeams: boolean): Promise<TakeItem | string> {
   const today = startOfDayInNewYork(now);
-  if ((await db.boardPublish.count({ where: { teamId: team.id, way: "TAKE", startedAt: { gte: today }, sent: { gt: 0 } } })) >= TAKES_A_DAY) return `Your team took ${TAKES_A_DAY} issues today. It can take more tomorrow.`;
+  const enough = await tookEnough(db, team.id, now);
+  if (enough) return enough;
   const found = await lookToTake(db, repo, team, number, now, fromTeams);
   if (typeof found === "string") return found;
   const { from, sharing, labels } = found;

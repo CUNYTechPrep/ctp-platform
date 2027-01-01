@@ -41,6 +41,8 @@ export function whyNotFree(issue: Looked, { name, teams, taken }: Sharing): stri
 export function takenFrom(issue: LookedAtTeams, sharing: Sharing, teamId: string, app: readonly string[]): SharingTeam | null {
   const [from, ...more] = teamsOf(issue.labels, sharing);
   if (!from || more.length > 0 || from.id === teamId || !app.includes(from.id)) return null;
+  // A team without a label can have planned any of them.
+  if (sharing.teams.some(({ labels }) => labels.length === 0)) return null;
   if (issue.pull || !issue.open || issue.assigned || issue.held || !issue.known) return null;
   return othersOn(issue.labels, from.labels, sharing).length > 0 ? null : from;
 }
