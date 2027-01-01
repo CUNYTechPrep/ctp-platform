@@ -372,6 +372,20 @@ export const Roles: Story = {
   },
 };
 
+/** The address keeps the sprint that's on the page, so a note that isn't saved stays when a teammate finishes that sprint. */
+export const KeepsTheSprint: Story = {
+  tags: ["!design-system"],
+  args: { step: "roles" },
+  beforeEach: () => {
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/me/team/plan/roles?team=owls");
+    return () => window.history.replaceState(null, "", before);
+  },
+  play: async () => {
+    await waitFor(() => expect(window.location.search).toBe("?team=owls&sprint=2"));
+  },
+};
+
 /** Every role has someone, so whoever is left sits out. Nobody has to pick that. */
 export const SitsOutByItself: Story = {
   args: { step: "roles", team: ready },

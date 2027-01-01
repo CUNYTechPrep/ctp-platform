@@ -36,7 +36,7 @@ function stillTyped(part: SprintPart, typed: Typed | null, written: Written | nu
 export function KeepSprint({ sprint }: { sprint: number }) {
   useEffect(() => {
     const { pathname, search } = window.location;
-    if (!["/me/team", "/me/team/standup", "/me/team/finish"].includes(pathname) || /[?&]sprint=/.test(search)) return;
+    if (!/^\/me\/team(\/(standup|finish|plan(\/(roles|start))?))?$/.test(pathname) || /[?&]sprint=/.test(search)) return;
     const query = new URLSearchParams(search);
     query.set("sprint", String(sprint));
     window.history.replaceState(window.history.state, "", `${pathname}?${query}`);

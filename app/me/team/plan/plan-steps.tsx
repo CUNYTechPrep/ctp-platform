@@ -8,7 +8,7 @@ import { PageTabs } from "@/components/ctp/page-tabs";
 import { PickRole, SITS, type Has } from "@/components/team-plan/pick-role";
 import { GoalAndWork } from "@/components/team-plan/pick-work";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
-import { PlanStep, SprintDesk, SprintRead, StartButton } from "@/components/team-plan/sprint-writer";
+import { KeepSprint, PlanStep, SprintDesk, SprintRead, StartButton } from "@/components/team-plan/sprint-writer";
 import type { PickPage } from "@/lib/brainstorm/pick";
 import { shortClassTime } from "@/lib/homework/weeks";
 import { weeksInWords } from "@/lib/team-badges/board";
@@ -51,6 +51,7 @@ function PlanFrame({ frame, team, teams, step, children }: PlanPageProps & { ste
         description={`${teams.length > 1 ? `${name}. ` : ""}${weeksInWords(weeks)}.${classes || ""}`}
         who={`Your team, and the TAs, instructors and staff of your track.${step === "roles" ? " CTP staff can see in the audit log who changed a role." : ""}`}
       >
+        <KeepSprint sprint={sprint} />
         {teams.length > 1 && <Choice label="Teams" of={teams.map((one) => ({ href: address(step, one.id), text: one.name, here: one.id === id }))} />}
         {coming ? (
           <>

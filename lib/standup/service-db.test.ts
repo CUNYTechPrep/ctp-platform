@@ -167,6 +167,14 @@ it("shows a team without a section by the first class of its track", async () =>
   }
 });
 
+/** What Ana and Bo did in the team's repo. It stays for the tests after the first one that asks. */
+async function addRepo() {
+  if ((await db.gitHubRepo.count({ where: { id: REPO } })) > 0) return;
+  const [ana, bo] = await Promise.all(["Ana", "Bo"].map(async (name) => (await db.account.findFirstOrThrow({ where: { userId: ids[name]! }, select: { accountId: true } })).accountId));
+  const pull = (number: number, title: string, authorId: string, closed: number | null, mergeSha: string | null = null, more = {}) => ({ number, pull: true, title, labels: [], assigneeIds: [], authorId, closedAt: closed === null ? null : at(closed), mergeSha, changedAt: at(6), ...more });
+  await db.gitHubRepo.create({ data: { id: REPO, installationId: REPO, fullName: `${REPO}/map`, private: true, issues: { create: [pull(1, "Before the week", bo!, 4, "a"), pull(2, "Search", bo!, 6, "b"), pull(3, "Quiet hours", bo!, null), pull(4, "The map", ana!, 7, "c"), pull(5, "A draft", bo!, null, null, { draft: true }), pull(6, "Given up", bo!, 6), pull(7, "Opened then", bo!, 12, "d", { openedAt: at(6) }), pull(8, "Colors", ana!, null)] }, comments: { create: [[1, 8, 6], [2, 8, 7], [3, 4, 6], [4, 9, 6], [5, 8, 4]].map(([n, number, day]) => ({ id: `${REPO}-${n}`, pull: number!, authorId: bo!, at: at(day!) })) }, reviews: { create: [[1, 4, 6], [2, 4, 7], [3, 2, 6], [4, 4, 4]].map(([n, number, day]) => ({ id: `${REPO}-${n}`, pull: number!, reviewerId: bo!, submittedAt: at(day!) })) } } });
+}
+
 it("puts a week's standup, role and GitHub work next to their own entry", async () => {
   await save("Ana", "Bo", "Search", { week: 4, now: at(12) });
   const place = { sectionId, sectionName: "Friday", sectionSlug: "friday", cohortId, semesterId: SEMESTER, track: "WEB_DEV" as const };
@@ -174,9 +182,7 @@ it("puts a week's standup, role and GitHub work next to their own entry", async 
   expect(await activity("Bo")).toMatchObject({ standups: [{ week: 4, team: "Owls" }], roles: [], gitHub: null, without: ["Owls"] });
   expect(await activity("Ana")).toMatchObject({ standups: [], sprint: 1, roles: ["TPM"] });
 
-  const [ana, bo] = await Promise.all(["Ana", "Bo"].map(async (name) => (await db.account.findFirstOrThrow({ where: { userId: ids[name]! }, select: { accountId: true } })).accountId));
-  const pull = (number: number, title: string, authorId: string, closed: number | null, mergeSha: string | null = null, more = {}) => ({ number, pull: true, title, labels: [], assigneeIds: [], authorId, closedAt: closed === null ? null : at(closed), mergeSha, changedAt: at(6), ...more });
-  await db.gitHubRepo.create({ data: { id: REPO, installationId: REPO, fullName: `${REPO}/map`, private: true, issues: { create: [pull(1, "Before the week", bo!, 4, "a"), pull(2, "Search", bo!, 6, "b"), pull(3, "Quiet hours", bo!, null), pull(4, "The map", ana!, 7, "c"), pull(5, "A draft", bo!, null, null, { draft: true }), pull(6, "Given up", bo!, 6), pull(7, "Opened then", bo!, 12, "d", { openedAt: at(6) }), pull(8, "Colors", ana!, null)] }, comments: { create: [[1, 8, 6], [2, 8, 7], [3, 4, 6], [4, 9, 6], [5, 8, 4]].map(([n, number, day]) => ({ id: `${REPO}-${n}`, pull: number!, authorId: bo!, at: at(day!) })) }, reviews: { create: [[1, 4, 6], [2, 4, 7], [3, 2, 6], [4, 4, 4]].map(([n, number, day]) => ({ id: `${REPO}-${n}`, pull: number!, reviewerId: bo!, submittedAt: at(day!) })) } } });
+  await addRepo();
   const of = async (...asked: Parameters<typeof activity>) => {
     const { gitHub } = await activity(...asked);
     return Object.fromEntries(Object.entries(gitHub!).map(([group, pulls]) => [group, pulls.map(({ number, title, state }) => `#${number} ${title}: ${state}`)]));
@@ -192,6 +198,7 @@ it("puts a week's standup, role and GitHub work next to their own entry", async 
 });
 
 it("opens a team's plan for its own people, and for whoever may see who's doing what there", async () => {
+  await addRepo();
   await save("Ana", "Bo", "Search", { week: 4, now: at(12) });
   const own = (who: string, week: number | null, now = at(12)) => loadOwnSprints(db, ids[who]!, { sprint: null, week }, now);
   const [owls] = await own("Ana", 4);
