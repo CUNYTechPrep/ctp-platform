@@ -31,10 +31,11 @@ import { NoApp, Standups } from "./plan/sprint-of-team";
 
 const LINK = "text-link underline underline-offset-4";
 
-export type TeamPageProps = { frame: DashboardFrameProps; /** Every team they're on now. */ teams: { id: string; name: string }[]; /** The one that's open. */ team: TeamProgress; /** One of their teams has Brainstorm. */ brainstorm?: boolean };
-type PageId = "sprint" | "backlog" | "standup" | "people" | "others";
+export type TeamPageProps = { frame: DashboardFrameProps; /** Every team they're on now. */ teams: { id: string; name: string }[]; /** The one that's open. */ team: TeamProgress; /** This team has a board on Planning. */ planning?: boolean };
+type PageId = "sprint" | "planning" | "backlog" | "standup" | "people" | "others";
 const PAGES: { id: PageId; path: string; title: string }[] = [
   { id: "sprint", path: "/me/team", title: "This sprint" },
+  { id: "planning", path: "/me/team/planning", title: "Planning" },
   { id: "backlog", path: "/me/team/backlog", title: "Backlog" },
   { id: "standup", path: "/me/team/standup", title: "Standup" },
   { id: "people", path: "/me/team/people", title: "People" },
@@ -44,22 +45,22 @@ const PAGES: { id: PageId; path: string; title: string }[] = [
 /** It has sprints here. The others plan somewhere else, or have no project. */
 const plans = ({ plansHere, noProject }: TeamProgress) => plansHere && !noProject;
 /** The pages that a team has something on. */
-const pagesOf = (team: TeamProgress) =>
+const pagesOf = (team: TeamProgress, planning: boolean) =>
   PAGES.flatMap((page) => {
-    const has: Record<PageId, boolean> = { sprint: true, backlog: plans(team) && team.onGitHub, standup: plans(team), people: plans(team), others: team.app !== null || team.help.length > 0 };
+    const has: Record<PageId, boolean> = { sprint: true, planning, backlog: plans(team) && team.onGitHub, standup: plans(team), people: plans(team), others: team.app !== null || team.help.length > 0 };
     return has[page.id] ? [page.id === "sprint" && !plans(team) ? { ...page, title: "Your team" } : page] : [];
   });
 /** A page of a team. The address only has the team for someone on more than one. */
 const addressOf = (path: string, id: string, several: boolean) => (several ? `${path}?${new URLSearchParams({ team: id })}` : path);
 
 /** The pages of one team have the same frame: its name, the other pages, and who sees this one. */
-function TeamFrame({ frame, teams, team, brainstorm = false, page, who, children }: TeamPageProps & { page: PageId; who: ReactNode; children: ReactNode }) {
+export function TeamFrame({ frame, teams, team, planning = false, page, who, wide, children }: TeamPageProps & Pick<DashboardFrameProps, "wide"> & { page: PageId; who: ReactNode; children: ReactNode }) {
   const several = teams.length > 1;
   const { path } = PAGES.find(({ id }) => id === page)!;
   return (
     <div>
-      <PageTabs label={`Pages of ${team.name}`} pages={pagesOf(team).map((one) => ({ url: addressOf(one.path, team.id, several), title: one.title }))} current={addressOf(path, team.id, several)} />
-      <DashboardFrame {...frame} title={team.name} description={[!plans(team) && (team.project || team.from?.title), team.cohort].filter(Boolean).join(". ")} actions={brainstorm && <Button asChild variant="outline"><Link href={addressOf("/me/team/brainstorm", team.id, several)}>Brainstorm</Link></Button>} who={who}>
+      <PageTabs label={`Pages of ${team.name}`} pages={pagesOf(team, planning).map((one) => ({ url: addressOf(one.path, team.id, several), title: one.title }))} current={addressOf(path, team.id, several)} />
+      <DashboardFrame {...frame} title={team.name} description={[!plans(team) && (team.project || team.from?.title), team.cohort].filter(Boolean).join(". ")} who={who} wide={wide}>
         {several && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: addressOf(path, id, several), text: name, here: id === team.id }))} />}
         {children}
       </DashboardFrame>

@@ -16,7 +16,7 @@ import { practiceGitHub, type PracticeIssue, type PracticeRepo } from "../../scr
 import type { Step } from "./board";
 import type { PublishList, Published } from "./outgoing";
 import type { NewIssue } from "./new-issue";
-import { CHANGES_A_DAY, GOOD_FOR, makeIssue, makePublish, makeTake, runPublish } from "./publish";
+import { CHANGES_A_DAY, GOOD_FOR, KEPT_FOR_PRESSES, LISTS_A_DAY, makeIssue, makePublish, makeTake, runPublish } from "./publish";
 import type { PickStep } from "./pick";
 import { loadOwnSprints } from "../team-plan/sprints";
 import { FROM_ONE_TEAM_A_DAY, TAKES_A_DAY } from "./shared";
@@ -168,6 +168,22 @@ describe("a press", () => {
     const old = await made();
     expect(await press(old.id, "ana", new Date(now.getTime() + 16 * 60_000))).toMatchObject({ ok: false });
     expect(repo.issues.some(({ title }) => title === "Second")).toBe(false);
+  });
+  it("leaves a teammate's list of the same board as it is, until one of them is pressed", async () => {
+    await newCard();
+    const [hers, his] = [await made(), await made("ben")];
+    expect(await press(hers.id)).toMatchObject({ is: "published" });
+    expect(await press(his.id, "ben")).toMatchObject({ ok: false });
+    expect(await db.boardPublish.findUniqueOrThrow({ where: { id: his.id }, select: { items: true } })).toEqual({ items: [] });
+    expect(repo.issues.filter(({ title }) => title === "Photos")).toHaveLength(1);
+  });
+  it("gets its list also when the pages looked too often by themselves", async () => {
+    await newCard();
+    const looks = async (byItself: boolean) => makePublish(db, await publisher(), ids.ana!, { teamId: ids.owls!, sprint: 2 }, now, "BOARD", { byItself });
+    await db.boardPublish.createMany({ data: Array.from({ length: LISTS_A_DAY - KEPT_FOR_PRESSES - 1 }, () => ({ teamId: ids.owls!, sprint: 2, repoId: repo.id, version: 0, items: [], createdAt: now, endsAt: at("03-13") })) });
+    expect(await looks(true)).toMatchObject({ is: "list" });
+    expect(await looks(true)).toMatchObject({ ok: false, message: expect.stringContaining("Look again") });
+    expect(await looks(false)).toMatchObject({ is: "list" });
   });
   it("is only for someone on the team", async () => {
     await newCard();

@@ -271,7 +271,7 @@ const meetingRules = (value: unknown): string | null => {
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
-const teamAs = (fields: Fields, name: string) => ["name", "section", "noProject", "madeFor", "project", "projectUrl", "repoUrl", "repoLabels", "plans", "brainstorm"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const teamAs = (fields: Fields, name: string) => ["name", "section", "noProject", "madeFor", "project", "projectUrl", "repoUrl", "repoLabels", "plans", "brainstorm"].flatMap((each) => { const says = textIn(fieldsOf(fields[name]), each); return says ? [each === "brainstorm" ? "has the Planning board" : says] : []; }).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const sharedAs = (fields: Fields, name: string) => {
   const about = fieldsOf(fields[name]);

@@ -2,12 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
-import { BrainstormView } from "../../app/me/team/brainstorm/brainstorm-view";
+import { PlanningPage } from "../../app/me/team/planning/planning-view";
 import { EMPTY, suggest, takeStep, viewOf, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "../../lib/brainstorm/board";
 import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../../lib/homework/help-note";
 import type { Row } from "../../lib/brainstorm/outgoing";
 import type { BoardAnswer, BoardPage } from "../../lib/brainstorm/shapes";
 import type { DashboardPages } from "../../lib/dashboard/pages";
+import { teamOf } from "../own-plan-view";
+import { planning } from "../sprint-data";
 
 const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const day = (date: string) => new Date(`2027-${date}T20:00:00.000Z`);
@@ -67,10 +69,10 @@ const works = (ask: () => Response = () => reply({ is: "no answer" })) =>
   }) as never);
 
 const meta = {
-  title: "Pages/Brainstorm",
-  component: BrainstormView,
+  title: "Pages/Planning board",
+  component: PlanningPage,
   parameters: { layout: "fullscreen", nextjs: { appDirectory: true } },
-  args: { frame: { pages, current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], page: pageOf(planned) },
+  args: { frame: { pages, current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), planning: true, board: pageOf(planned) },
   beforeEach: () => {
     [board, version, left] = [planned, 0, 12];
     aboutCard = { is: "same" };
@@ -78,7 +80,7 @@ const meta = {
     works();
     return remove;
   },
-} satisfies Meta<typeof BrainstormView>;
+} satisfies Meta<typeof PlanningPage>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 type Canvas = ReturnType<typeof within>;
@@ -88,6 +90,10 @@ const cardsIn = (canvas: Canvas, list: string) => within(canvas.getByRole("list"
 /** A sprint while the team plans it: cards for each teammate and week, one left from before, and two that get in each other's way. */
 export const Planning: Story = {
   play: async ({ canvas }) => {
+    const tabs = within(canvas.getByRole("navigation", { name: "Pages of Night Owls" }));
+    await expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Backlog", "Standup", "People"]);
+    await expect(tabs.getByRole("link", { name: "Planning" })).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByRole("link", { name: "the plan of the sprint" })).toHaveAttribute("href", "/me/team/plan?team=owls&sprint=2");
     await expect(lane(canvas, "Maya Okafor (you)").getByText("4 points, and on 1 card with someone")).toBeVisible();
     await expect(lane(canvas, "Ana Lima").getByText("Free")).toBeVisible();
     // A large one spans both weeks.
@@ -100,15 +106,15 @@ export const Planning: Story = {
     await expect([form.searchParams.get("title"), form.searchParams.get("milestone"), form.searchParams.get("labels")]).toEqual(["Photos of a room", "Week 5", "type: feature"]);
   },
 };
-export const EmptyBoard: Story = { args: { page: pageOf(EMPTY, { cards: [], warnings: [], points: {}, done: 0, northStar: "", hasIssues: false, repoUrl: null, others: [], shares: [], sprints: [2] }) } };
-export const NoSprintLeft: Story = { args: { page: null } };
+export const EmptyBoard: Story = { args: { board: pageOf(EMPTY, { cards: [], warnings: [], points: {}, done: 0, northStar: "", hasIssues: false, repoUrl: null, others: [], shares: [], sprints: [2] }) } };
+export const NoSprintLeft: Story = { args: { board: null } };
 /** Another team of theirs can still have one, so the way there stays. */
 export const NoSprintLeftOnThisTeam: Story = {
-  args: { page: null, here: "owls", teams: [{ id: "owls", name: "Night Owls" }, { id: "larks", name: "Larks" }] },
+  args: { board: null, teams: [{ id: "owls", name: "Night Owls" }, { id: "larks", name: "Larks" }] },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Night Owls has no sprint to plan right now. A team plans each one in the class where it starts.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Night Owls" })).toHaveAttribute("aria-current", "page");
-    await expect(canvas.getByRole("link", { name: "Larks" })).toHaveAttribute("href", "/me/team/brainstorm?team=larks");
+    await expect(canvas.getByRole("link", { name: "Larks" })).toHaveAttribute("href", "/me/team/planning?team=larks");
   },
 };
 /** What someone types while the last one is on its way stays. */
@@ -129,7 +135,7 @@ export const KeepsTheNextIdea: Story = {
 };
 /** The board does everything without the AI too. */
 export const WithoutTheAi: Story = {
-  args: { page: pageOf(planned, { left: null }) },
+  args: { board: pageOf(planned, { left: null }) },
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("button", { name: "Ask the AI" })).toBeNull();
     await userEvent.type(canvas.getByRole("textbox", { name: "Your next idea" }), "Offline map{enter}It works in the subway");
@@ -168,7 +174,7 @@ export const Moves: Story = {
 const someday = { ...facts, issues: [...facts.issues, ...["Offline map", "Open a place in Maps", "Say how loud it is", "Show the way there", "Save a place for later", "Places with outlets", "Spanish", "Opening hours in summer"].map((title, index) => issue(30 + index, title, { week: null, due: null, assigneeIds: [], size: null }))] };
 /** What's for later: open issues without a week, and new cards. A long one is short at first. */
 export const Backlog: Story = {
-  args: { page: pageOf(planned, {}, someday) },
+  args: { board: pageOf(planned, {}, someday) },
   beforeEach: () => {
     platform.spy.mockImplementation((async (_path: string, { method, body }: RequestInit) => {
       if (method === "GET") return reply({ is: "same" });
@@ -205,7 +211,7 @@ export const Backlog: Story = {
 
 /** What the AI suggests. Nothing changes before someone accepts it. */
 export const Suggests: Story = {
-  args: { page: pageOf(suggest(planned, ideas, facts).board) },
+  args: { board: pageOf(suggest(planned, ideas, facts).board) },
   beforeEach: () => {
     ({ board } = suggest(planned, ideas, facts));
     works(() => { board = { ...board, suggestions: board.suggestions.filter(({ kind, ...one }) => !(kind === "question" && "card" in one && one.card === null)) }; version += 1; return reply({ is: "board", page: pageOf(board), added: 0 }); });
@@ -237,7 +243,7 @@ export const Suggests: Story = {
 
 /** A teammate answers the same question first. What's typed stays until it's put away. */
 export const AnsweredMeanwhile: Story = {
-  args: { page: pageOf(suggest(planned, ideas.slice(0, 1), facts).board) },
+  args: { board: pageOf(suggest(planned, ideas.slice(0, 1), facts).board) },
   play: async ({ canvas }) => {
     const every = spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     const answer = canvas.getByRole("textbox", { name: "Who may take a photo down again?" });
@@ -297,7 +303,7 @@ export const ShowsWhereToGetHelpForACard: Story = {
 const helpNote = (canvas: Canvas) => canvas.findByRole("group", { name: "Where to get help" });
 /** Words we know aren't saved. Nothing on the page says that they are, and the keyboard stays with the note. */
 export const HelpInPlaceOfAnAnswer: Story = {
-  args: { page: pageOf(suggest(planned, ideas, facts).board) },
+  args: { board: pageOf(suggest(planned, ideas, facts).board) },
   beforeEach: () => { platform.spy.mockImplementation((async (_path: string, { method }: RequestInit) => reply(method === "PUT" ? { is: "help", help: BRAINSTORM_HELP_NOTE } : { is: "same" })) as never); },
   play: async ({ canvas }) => {
     await userEvent.type(canvas.getByRole("textbox", { name: "Who may take a photo down again?" }), "Something");
@@ -317,7 +323,7 @@ export const HelpInPlaceOfAnAnswer: Story = {
 };
 /** An answer that's on the board by the time the note comes. The note says so, and no other line does. */
 export const HelpAfterAnAnswer: Story = {
-  args: { page: pageOf(suggest(planned, ideas, facts).board) },
+  args: { board: pageOf(suggest(planned, ideas, facts).board) },
   beforeEach: () => {
     ({ board } = suggest(planned, ideas, facts));
     aboutCard = { is: "help", help: CARD_HELP_NOTE };
@@ -446,19 +452,28 @@ const outgoing: Row[] = [
   row({ is: "link", title: "Photos of a room", does: ["Blocked by “Place details”"] }),
 ];
 const list = { is: "list", id: "list-1", repo: "example/map", rows: outgoing, left: [{ title: "Colors for color-blind people", why: "It has no place yet. Give it a week, or put it in the Backlog." }], people: ["Maya Okafor"] };
-const publishes = (answer: () => Response, listed: () => Response = () => jsonResponse(list)) =>
-  platform.spy.mockImplementation((async (path: string, { method }: RequestInit) => (path.endsWith("/publish") ? (method === "POST" ? listed() : answer()) : reply(path.includes("stamp=&") || path.endsWith("stamp=") ? { is: "board", page: pageOf(EMPTY, { cards: [] }) } : { is: "same" }))) as never);
+const publishes = (answer: () => Response, listed: () => Response = () => jsonResponse(list), after: () => BoardPage = () => pageOf(EMPTY, { cards: [] })) =>
+  platform.spy.mockImplementation((async (path: string, { method }: RequestInit) => (path.endsWith("/publish") ? (method === "POST" ? listed() : answer()) : reply(path.includes("stamp=&") || path.endsWith("stamp=") ? { is: "board", page: after() } : { is: "same" }))) as never);
+
+/** The list is there by itself once someone gets to it. */
+const toPublish = (canvas: Canvas) => {
+  const box = canvas.getByRole("group", { name: "Publish the board" });
+  box.scrollIntoView({ block: "center" });
+  return within(box);
+};
 
 /** The whole board goes to GitHub with one press, after everyone read what goes out. */
 export const Publishes: Story = {
   args: { canPublish: true },
   beforeEach: () => { publishes(() => jsonResponse({ is: "published", rows: outgoing.map((one, index): Row => ({ ...one, text: null, before: null, result: index === 2 ? { is: "skipped", note: "Someone changed it on GitHub after you looked: its title is “Places” now." } : index === 3 ? { is: "unknown", note: "GitHub didn't say whether it did this. Look there before you try again." } : { is: "done" } })) })); },
   play: async ({ canvas }) => {
-    const box = within(canvas.getByRole("group", { name: "Publish the board" }));
-    await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
+    const box = toPublish(canvas);
     const rows = within(await box.findByRole("list", { name: "What goes to GitHub" }));
     await expect(rows.getAllByRole("listitem")).toHaveLength(4);
-    await waitFor(() => expect(box.getByText("This goes to example/map")).toHaveFocus());
+    await expect(box.getByText("This goes to example/map")).toBeVisible();
+    // Nobody pressed anything for it.
+    await expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, byItself: true }]);
+    await expect(canvas.getByRole("list", { name: "Look at these first" })).toHaveTextContent("Colors for color-blind people");
     await expect(box.getByText("Anyone can read this")).toBeVisible();
     await expect(box.getByText(/GitHub shows who's assigned: Maya Okafor\./)).toBeVisible();
     await expect(within(box.getByRole("list", { name: "This stays on the board" })).getByRole("listitem")).toHaveTextContent("Colors for color-blind people: It has no place yet.");
@@ -476,14 +491,15 @@ export const Publishes: Story = {
 };
 export const CannotPublish: Story = {
   args: { canPublish: true },
-  beforeEach: () => { publishes(() => jsonResponse({ message: "The board changed since you looked at the list, so nothing was sent. Look at it again." }, 409)); },
+  beforeEach: () => { publishes(() => jsonResponse({ message: "The board changed since you looked at the list, so nothing was sent. Look at it again." }, 409), undefined, () => pageOf(planned, { stamp: "newer" })); },
   play: async ({ canvas }) => {
-    const box = within(canvas.getByRole("group", { name: "Publish the board" }));
-    await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
+    const box = toPublish(canvas);
     await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
     await expect(await box.findByRole("alert")).toHaveTextContent("The board changed since you looked at the list, so nothing was sent.");
-    await expect(box.queryByRole("list", { name: "What goes to GitHub" })).toBeNull();
-    await waitFor(() => expect(box.getByRole("button", { name: "See what goes to GitHub" })).toHaveFocus());
+    // The page looks again, and what went wrong stays there to read.
+    await waitFor(() => expect(box.getByText("This goes to example/map")).toHaveFocus());
+    await expect(box.getByRole("button", { name: "Publish 4 changes" })).toBeVisible();
+    await expect(box.getByRole("alert")).toBeVisible();
   },
 };
 /** Nobody can say what became of it, so the page doesn't say that it didn't work. */
@@ -491,17 +507,29 @@ export const LostWhilePublishing: Story = {
   args: { canPublish: true },
   beforeEach: () => { publishes(() => { throw new TypeError("no network"); }); },
   play: async ({ canvas }) => {
-    const box = within(canvas.getByRole("group", { name: "Publish the board" }));
-    await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
+    const box = toPublish(canvas);
     await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
     await expect(await box.findByRole("alert")).toHaveTextContent("We lost the connection, so we can't say what was published.");
   },
 };
+/** It doesn't work by itself, like when the team looked too often today. A press still does. */
+export const LooksAgain: Story = {
+  args: { canPublish: true },
+  beforeEach: () => { publishes(() => jsonResponse({ is: "published", rows: [] }), () => (calls("POST").at(-1)?.byItself ? jsonResponse({ message: "Your team looked at this a lot today, so the page doesn't do it by itself anymore. Press Look again." }, 409) : jsonResponse(list))); },
+  play: async ({ canvas }) => {
+    const box = toPublish(canvas);
+    await expect(await box.findByRole("alert")).toHaveTextContent("Your team looked at this a lot today");
+    await userEvent.click(box.getByRole("button", { name: "Look again" }));
+    await waitFor(() => expect(box.getByText("This goes to example/map")).toHaveFocus());
+    await expect(box.queryByRole("alert")).toBeNull();
+    await expect(calls("POST").at(-1)).toEqual({ teamId: "owls", sprint: 2 });
+  },
+};
 /** A teammate pressed it. */
 export const TeammatePublishes: Story = {
-  args: { canPublish: true, page: pageOf(planned, { publishing: { done: 3, all: 12 } }) },
+  args: { canPublish: true, board: pageOf(planned, { publishing: { done: 3, all: 12 } }) },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Publishing: 3 of 12. It makes one change a second.")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "See what goes to GitHub" })).toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByRole("button", { name: "Look again" })).toHaveAttribute("aria-disabled", "true");
   },
 };

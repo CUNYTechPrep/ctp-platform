@@ -41,7 +41,7 @@ and [two kinds of connected teams](adr/2026-12-30-two-kinds-of-connected-teams.m
 | How many | A team is in one at most, and the database checks it | Any number, also next to an app. We advise two or three at most |
 | The other teams' projects, repos and [open pull requests](#pull-requests-of-connected-teams) | Yes | Yes |
 | A timeline of the features, and what waits for what | Yes | No |
-| Issue titles for a team with [Brainstorm](brainstorm.md) and its AI | Yes | No |
+| Issue titles for a team with the [Planning board](brainstorm.md) and its AI | Yes | No |
 | On `/me/team/others` | The teams under the app's name, and the timeline | **Teams you help** |
 
 - **Read it with `sharedWith()`,** which gives the app and the teams that help each other apart. Something new says which of the two it's for, and has a test for each
@@ -129,6 +129,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | --- | --- |
 | `/me/team` | One sprint: what they build, the roles and its issues. A team that plans somewhere else, or has no project, has its milestone, people and badges here, and none of the others except the last |
 | `/me/team/finish` | What's done in the sprint and what isn't, the retro if it has one, and the button that finishes it. The way there is on `/me/team`, from an hour before the last class |
+| `/me/team/planning` | The [Planning board](brainstorm.md) of a sprint, for a team whose staff turned it on |
 | `/me/team/backlog` | What's open and in no sprint, for a repo with the [GitHub app](github-app.md). `/me/team/backlog/new` has the form for [a new issue](brainstorm.md#a-new-issue-for-the-backlog), and `?show=all` has [every issue of a repo that teams share](brainstorm.md#every-issue-of-a-shared-repo) |
 | `/me/team/standup` | The notes of each class |
 | `/me/team/people` | Who's on it, who does what, and the team's badges |

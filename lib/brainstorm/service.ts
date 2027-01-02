@@ -47,8 +47,8 @@ export const SILENT = 90 * 1000;
 export const isGoing = (now: Date) => ({ startedAt: { not: null }, endedAt: null, beatAt: { gt: new Date(now.getTime() - SILENT) } });
 const asksToday = (db: Db | Tx, teamId: string, now: Date, forHelp = false) => db.brainstormAsk.count({ where: { teamId, forHelp, createdAt: { gte: startOfDayInNewYork(now) } } });
 
-/** Whether someone can open it, for the buttons that lead there. */
-export const canBrainstorm = async (db: Db, { userId, roles }: { userId: string; roles: readonly Role[] }, now: Date) => (await db.team.count({ where: brainstormsOnTeam(userId, now) })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
+/** Whether someone can open the board of this team, or of any of theirs, for what leads there. */
+export const canBrainstorm = async (db: Db, { userId, roles, teamId }: { userId: string; roles: readonly Role[]; teamId?: string }, now: Date) => (await db.team.count({ where: { AND: [brainstormsOnTeam(userId, now), { id: teamId }] } })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
 
 /** Who's on a team, and the other teams of its app. Those are looked up each time, so it stops when the sharing does. */
 async function around(db: Db, team: Team) {

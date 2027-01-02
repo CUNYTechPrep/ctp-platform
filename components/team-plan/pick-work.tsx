@@ -114,7 +114,7 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
             onDone={done}
             onLater={() => { if (goes && !typing) void goOn(); }}
           />
-          {page.waits > 0 && <p className="text-sm text-muted-foreground">{page.waits === 1 ? "1 card on your board in Brainstorm has more that isn't on GitHub, and it stays there." : `${page.waits} cards on your board in Brainstorm have more that isn't on GitHub, and it stays there.`}</p>}
+          {page.waits > 0 && <p className="text-sm text-muted-foreground">{page.waits === 1 ? "1 card on your Planning board has more that isn't on GitHub, and it stays there." : `${page.waits} cards on your Planning board have more that isn't on GitHub, and it stays there.`}</p>}
         </AdvancementCard>
       }
     />

@@ -11,16 +11,21 @@ import type { Published, PublishList, Row } from "@/lib/brainstorm/outgoing";
 export const changes = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
 const SAYS = { waiting: null, sending: null, done: { icon: Check, word: "Done" }, skipped: { icon: Minus, word: "Not done" }, unknown: { icon: CircleHelp, word: "Not sure" } } as const;
 
+/** So long nothing changes before the page looks again by itself. */
+const QUIET = 3_000;
+
 type Words = { label: string; nothing: string; /** Above what isn't sent. */ stays: string; send: (count: number) => string; sending: string; later: string };
 const BOARD: Words = { label: "Publish the board", nothing: "There's nothing to publish yet.", stays: "This stays on the board", send: (count) => `Publish ${changes(count)}`, sending: "Publishing…", later: "Not now" };
 
 /** Shows everything that would go to GitHub, and sends exactly that with one press. A string from the server says why something didn't work. */
-export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pending = true, quiet = false, onOpen, onPress, onDone, onLater }: {
+export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, pending = true, quiet = false, onOpen, onPress, onDone, onLater }: {
   /** How far a teammate's press is. */
   publishing: { done: number; all: number } | null;
-  ask: () => Promise<PublishList | string>;
+  ask: (/** The page asks, and nobody pressed anything. */ byItself: boolean) => Promise<PublishList | string>;
   send: (list: string) => Promise<Published | string>;
   words?: Words;
+  /** What the list is of, as it is now. With it, the list is there by itself once someone gets to it, and again when this changes. */
+  of?: string;
   /** One more each time something else on the page asks for the list. */
   asked?: number;
   /** There's something to look at. */
@@ -38,6 +43,11 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
   const [rows, setRows] = useState<Row[] | null>(null);
   const [busy, setBusy] = useState<"list" | "publish" | null>(null);
   const [trouble, setTrouble] = useState("");
+  /** What the list on the page was made of, or the last one that didn't work. */
+  const [lookedAt, setLookedAt] = useState<string | null>(null);
+  /** What's wrong is about the last look, so the next one that works takes it away. What went wrong with a press stays. */
+  const aboutLook = useRef(false);
+  const old = of !== undefined && list !== null && lookedAt !== of;
   useAskBeforeLeaving(() => busy === "publish", "It's still publishing, and only this page says what became of each change. Leave anyway?");
   /** Where the keyboard goes next, because the button that was pressed is gone by then. */
   const next = useRef(false);
@@ -51,21 +61,29 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
     (start.current ?? look.current ?? (document.activeElement === document.body ? said.current : null))?.focus();
   });
 
-  async function see() {
+  async function see(byItself = false) {
     if (busy) return;
-    next.current = true;
     setBusy("list");
-    setTrouble("");
-    setRows(null);
-    const answer = await ask();
+    setLookedAt(of ?? null);
+    // The button goes away once the list is there.
+    if (!byItself || (look.current !== null && document.activeElement === look.current)) next.current = true;
+    if (!byItself) {
+      setTrouble("");
+      setRows(null);
+    }
+    const answer = await ask(byItself);
     setBusy(null);
     if (typeof answer === "string") {
       setList(null);
       setTrouble(answer);
-    } else setList(answer);
+      aboutLook.current = true;
+    } else {
+      if (aboutLook.current) setTrouble("");
+      setList(answer);
+    }
   }
   async function press() {
-    if (busy || !list) return;
+    if (busy || !list || old) return;
     next.current = true;
     setBusy("publish");
     onPress?.();
@@ -74,6 +92,8 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
     setBusy(null);
     // A list is good for one press.
     setList(null);
+    setLookedAt(null);
+    aboutLook.current = false;
     if (typeof answer === "string") setTrouble(answer);
     else setRows(answer.rows);
     onDone(typeof answer === "string" ? null : answer.rows);
@@ -81,6 +101,21 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
   const isOpen = list !== null;
   // Before anything is drawn, so its buttons and the ones they take the place of are never there together.
   useLayoutEffect(() => onOpen?.(isOpen), [isOpen, onOpen]);
+  const box = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(false);
+  const looks = of !== undefined && (pending || list !== null) && publishing === null;
+  useEffect(() => {
+    if (!looks || !box.current) return;
+    const watch = new IntersectionObserver((all) => setInView(all.at(-1)!.isIntersecting));
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [looks]);
+  useEffect(() => {
+    // What became of the last press stays until someone wants to go on.
+    if (!looks || !inView || busy || rows || lookedAt === of) return;
+    const timer = setTimeout(() => { if (document.visibilityState === "visible") void see(true); }, list ? QUIET : 300);
+    return () => clearTimeout(timer);
+  });
   const seen = useRef(asked);
   useEffect(() => {
     if (seen.current === asked) return;
@@ -88,11 +123,11 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
     void see();
   });
 
-  const status = busy === "list" ? "Asking GitHub how things are there…" : publishing ? `Publishing: ${publishing.done} of ${publishing.all}. It makes one change a second.` : busy === "publish" ? "Publishing. It makes one change a second, so leave this page open." : "";
+  const status = busy === "list" || (looks && inView && !rows && !trouble && lookedAt !== of) ? list ? "Something changed. Looking again…" : "Asking GitHub how things are there…" : publishing ? `Publishing: ${publishing.done} of ${publishing.all}. It makes one change a second.` : busy === "publish" ? "Publishing. It makes one change a second, so leave this page open." : "";
   if (!pending && !list && !rows && !trouble && !status) return null;
   return (
-    <div role="group" aria-label={words.label} className="grid min-w-0 gap-4 rounded-lg border border-border p-4">
-      {!list && pending && <Button ref={look} type="button" variant={quiet ? "outline" : "default"} className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>See what goes to GitHub</Button>}
+    <div ref={box} role="group" aria-label={words.label} className="grid min-w-0 gap-4 rounded-lg border border-border p-4">
+      {!list && pending && (of === undefined || trouble || rows || publishing) && <Button ref={look} type="button" variant={quiet ? "outline" : "default"} className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>{of === undefined ? "See what goes to GitHub" : "Look again"}</Button>}
       <p role="status" className="text-sm empty:sr-only">{status}</p>
       {trouble && <p ref={said} tabIndex={-1} role="alert" className="scroll-mt-20 font-medium">{trouble}</p>}
       {list && (
@@ -116,8 +151,8 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
             </div>
           )}
           <div className="flex flex-wrap gap-3">
-            {list.rows.length > 0 && <Button type="button" className="aria-disabled:opacity-50" aria-disabled={busy !== null || undefined} onClick={() => void press()}>{busy === "publish" ? words.sending : words.send(list.rows.length)}</Button>}
-            {busy === null && <Button type="button" variant="outline" onClick={() => { next.current = true; setList(null); onLater?.(); }}>{words.later}</Button>}
+            {list.rows.length > 0 && <Button type="button" className="aria-disabled:opacity-50" aria-disabled={busy !== null || old || undefined} onClick={() => void press()}>{busy === "publish" ? words.sending : words.send(list.rows.length)}</Button>}
+            {busy === null && of === undefined && <Button type="button" variant="outline" onClick={() => { next.current = true; setList(null); onLater?.(); }}>{words.later}</Button>}
           </div>
         </>
       )}
