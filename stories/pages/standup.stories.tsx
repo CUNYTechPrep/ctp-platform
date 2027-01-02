@@ -37,7 +37,7 @@ const owls: TeamStandup = {
 /** A partner's team has nothing from GitHub, and still has its standup. */
 const withNotes = (standup: TeamStandup): OwnSprint => ({
   id: standup.id, name: standup.name, project: "", northStar: { text: "", at: null }, cohort: standup.cohort, sprints: [1, 2], later: [], coming: null, sprint: 2, weeks: [5, 6], stage: "progress", starts: new Date("2027-03-05T20:00:00.000Z"), ends: new Date("2027-03-12T20:00:00.000Z"), over: false, canStart: true, needs: null, late: false,
-  tpm: standup.tpm, roles: [], out: [], people: [], plan: { text: { goal: "Search works.", away: "", waitsOn: "" }, at: AT, by: "Gus Hale" }, retro: null, hasRetro: true, tryNow: null, work: null, taken: [], waits: { clashes: [], waits: [] }, nudge: null, partner: true, ask: null, closed: null, open: { plan: true, retro: false }, before: [], standup,
+  tpm: standup.tpm, roles: [], out: [], people: [], plan: { text: { goal: "Search works.", away: "", waitsOn: "" }, at: AT, by: "Gus Hale" }, retro: null, hasRetro: true, tryNow: null, work: null, taken: [], waits: { clashes: [], waits: [] }, nudge: null, partner: true, ask: null, closed: null, open: { plan: true, retro: false }, before: [], opens: { now: 2, plan: 2 }, standup,
   notes: standup.weeks.filter((week) => week > 4).map((week) => ({ week, people: standup.people.map(({ name, note, own }) => ({ name, standup: { note, own } })) })),
 });
 
@@ -292,6 +292,15 @@ const opens = { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 86_400_000 };
 export const BeforeClass: Story = {
   args: { teams: [withNotes({ ...owls, opens })] },
   play: async ({ canvasElement }) => expect(within(canvasElement).getByText("Week 7 opens Friday, March 12 at 2:00 PM. These are the notes from Week 6.")).toBeVisible(),
+};
+
+/** They picked a sprint that has no class yet. The way to the notes of the one that's on is there. */
+export const OfTheNextSprint: Story = {
+  args: { teams: [{ ...withNotes(owls), sprint: 3, sprints: [1, 2, 3], stage: "plan", notes: [], standup: null }] },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "Go to the notes of Sprint 2" })).toHaveAttribute("href", "/me/sprint/standup?sprint=2");
+    await expect(canvas.getByRole("link", { name: "Sprint 2 (now)" })).toHaveAttribute("href", "/me/sprint/standup?sprint=2");
+  },
 };
 
 /** The new week opens by itself. */

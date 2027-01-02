@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
-import { sprintPlaces } from "@/lib/team-badges/access";
+import { sharesRepo } from "@/lib/brainstorm/shared-service";
+import { plansOnTeam, sprintPlaces } from "@/lib/team-badges/access";
 import { mayOpenWork } from "@/lib/team-badges/work";
 import { loadAnySprint } from "@/lib/team-plan/sprints";
 
@@ -16,9 +17,15 @@ export const dynamic = "force-dynamic";
 export default async function AnyTeamsSprintPage({ searchParams }: { searchParams: PlanSearch & Promise<{ team?: string | string[] }> }) {
   const asked = await planSearch(searchParams);
   const { team } = await searchParams;
-  const { data, frame } = await openPage("/me/sprint/teams", async (db, { viewer, reader, now }) => {
-    const places = await sprintPlaces(db, viewer, now);
-    return loadAnySprint(db, { places, whole: places.filter((place) => mayOpenWork(viewer, reader, place)) }, reader, typeof team === "string" ? team : null, asked, now);
+  const { data, frame } = await openPage("/me/sprint/teams", async (db, { viewer, reader, userId, now }) => {
+    const [places, plansWith] = await Promise.all([sprintPlaces(db, viewer, now), db.team.findMany({ where: plansOnTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, repoUrl: true } })]);
+    // The team they came from, when it's theirs.
+    const from = plansWith.find(({ id }) => id === team) ?? plansWith[0];
+    const [any, shares] = await Promise.all([
+      loadAnySprint(db, { places, whole: places.filter((place) => mayOpenWork(viewer, reader, place)) }, reader, typeof team === "string" ? team : null, asked, now),
+      from ? sharesRepo(db, from.repoUrl, now) : false,
+    ]);
+    return { ...any, own: from ? { team: plansWith.length > 1 ? from.id : null, shares } : null };
   });
-  return <AnySprintPage frame={frame} {...data} picked={asked.sprint !== null} />;
+  return <AnySprintPage frame={frame} {...data} />;
 }

@@ -97,11 +97,10 @@ const cardsIn = (canvas: Canvas, list: string) => within(canvas.getByRole("list"
 export const Planning: Story = {
   args: { shares: true },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/Under All teams, the teams that share your repo see which issues you have\./)).toBeVisible();
+    await expect(canvas.getByText(/Under Shared issues, the teams that share your repo see which issues you have\./)).toBeVisible();
     const tabs = within(canvas.getByRole("navigation", { name: "Pages of the sprint" }));
-    await expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Standup", "Every team"]);
+    await expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["Overview", "Planning", "Roles", "Start sprint", "Standup", "Shared issues", "Every team"]);
     await expect(tabs.getByRole("link", { name: "Planning" })).toHaveAttribute("aria-current", "page");
-    await expect(within(canvas.getByRole("navigation", { name: "Pages of Planning" })).getByRole("link", { name: "Goal and work" })).toHaveAttribute("aria-current", "page");
     // Publish is far down on a phone.
     await expect(canvas.getByText(/^3 cards have something that isn't on GitHub yet\./)).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Go to Publish" })).toHaveAttribute("href", "#to-github");

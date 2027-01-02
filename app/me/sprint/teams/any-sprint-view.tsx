@@ -3,15 +3,15 @@ import Link from "next/link";
 import { AdvancementCard } from "@/components/advancement/card";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageTabs } from "@/components/ctp/page-tabs";
+import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { IssuesTable } from "@/components/team-plan/issues-card";
-import { hasPage } from "@/lib/dashboard/pages";
 import { weeksInWords } from "@/lib/team-badges/board";
+import { sprintTabs } from "@/lib/team-plan/pages";
 import type { AnySprint, BoardIssue, SprintBoard } from "@/lib/team-plan/sprints";
 
 import { DashboardFrame, type DashboardFrameProps } from "../../dashboard-frame";
 import { Choice } from "../../teams/choice";
 import { PlanToRead, Sprints } from "../plan-view";
-import { SPRINT_PAGES } from "../sprint-pages";
 
 const HERE = "/me/sprint/teams";
 const LINK = "text-link underline underline-offset-4";
@@ -74,31 +74,36 @@ function Board({ board }: { board: SprintBoard }) {
 const NOTES_ARE_FOR = "Standup notes, retros and points are only for the team, and for the TAs, instructors and staff of its track.";
 
 /** Any team's sprint, to look at. Nothing on it can be changed, also not by whoever can change it somewhere else. */
-export function AnySprintPage({ frame, teams, open, missing = false, picked = false }: AnySprint & { frame: DashboardFrameProps; /** They picked a sprint, so the next team opens on that one too. */ picked?: boolean }) {
+export function AnySprintPage({ frame, teams, open, missing = false, own }: AnySprint & { frame: DashboardFrameProps; /** For the way to the pages of their own sprint. Null for someone without a team that plans here: this is the only page under Sprint for them. */ own: { /** For someone who plans with more than one. */ team: string | null; shares: boolean } | null }) {
   const shown = open && ("whole" in open ? open.whole : open.board);
   const isYours = teams.some(({ id, yours }) => yours && id === shown?.id);
+  const sprint = shown?.sprint ?? null;
+  const pick = teams.length > 0 && <Choice label="Teams" of={teams.map(({ id, name, yours }) => ({ href: `${HERE}?${new URLSearchParams({ ...(sprint && { sprint: String(sprint) }), team: id })}`, text: yours ? `${name} (yours)` : name, here: id === shown?.id }))} />;
   return (
-    <div>
-      {hasPage(frame.pages, "/me/sprint") && <PageTabs label="Pages of the sprint" pages={SPRINT_PAGES.map(({ path, title }) => ({ url: path, title }))} current={HERE} />}
-      <DashboardFrame {...frame} title={shown && !isYours ? `Sprint of ${shown.name}` : "Sprint"} description={shown ? [isYours && shown.name, shown.cohort].filter(Boolean).join(". ") : undefined} who={<>Anyone who&apos;s on a team in this cohort and track can open this page, and so can its TAs and instructors. Other teams see the goal, the roles and the issues. {NOTES_ARE_FOR} <Link href="/docs/your-team#what-other-teams-see" className={LINK}>What other teams see</Link></>}>
-        {teams.length > 0 && <Choice label="Teams" of={teams.map(({ id, name, yours: own }) => ({ href: `${HERE}?${new URLSearchParams({ team: id, ...(picked && shown && { sprint: String(shown.sprint) }) })}`, text: own ? `${name} (yours)` : name, here: id === shown?.id }))} />}
-        {missing && shown && <p>There&apos;s no sprint here for the team in that link, so this is the one of {shown.name}.</p>}
-        {!open || !shown ? (
-          <EmptyState title="No team plans here yet" body="Their sprints are here once they do." />
-        ) : "whole" in open ? (
-          <>
-            {open.whole.notesHere && <p><Link href={`/me/teams/work/${encodeURIComponent(shown.id)}`} className={LINK}>Notes about {shown.name}</Link> are under Teams.</p>}
-            <PlanToRead team={open.whole} base={HERE} kept={{ team: shown.id }} />
-            {open.issues && <Issues id={shown.id} issues={open.issues} />}
-          </>
-        ) : (
-          <>
-            {isYours && <p>This is what other teams see of your sprint.</p>}
-            <Sprints base={HERE} team={open.board} kept={{ team: shown.id }} />
-            <Board board={open.board} />
-          </>
-        )}
-      </DashboardFrame>
-    </div>
+    <DashboardFrame {...frame} title={shown && !isYours ? `Sprint of ${shown.name}` : "Sprint"} description={shown ? [isYours && shown.name, shown.cohort].filter(Boolean).join(". ") : undefined} who={null}>
+      {/* The sprint is for every page in the row, and the team only for this one. */}
+      <div className="grid gap-4">
+        {!own && pick}
+        {shown && <Sprints base={HERE} team={shown} kept={{ team: shown.id }} />}
+        {own && <PageTabs inPage label="Pages of the sprint" {...sprintTabs({ here: "teams", sprint, ...own })} />}
+      </div>
+      {own && pick}
+      <WhoSeesIt quiet open>Anyone who&apos;s on a team in this cohort and track can open this page, and so can its TAs and instructors. Other teams see the goal, the roles and the issues. {NOTES_ARE_FOR} <Link href="/docs/your-team#what-other-teams-see" className={LINK}>What other teams see</Link></WhoSeesIt>
+      {missing && shown && <p>There&apos;s no sprint here for the team in that link, so this is the one of {shown.name}.</p>}
+      {!open || !shown ? (
+        <EmptyState title="No team plans here yet" body="Their sprints are here once they do." />
+      ) : "whole" in open ? (
+        <>
+          {open.whole.notesHere && <p><Link href={`/me/teams/work/${encodeURIComponent(shown.id)}`} className={LINK}>Notes about {shown.name}</Link> are under Teams.</p>}
+          <PlanToRead team={open.whole} base={HERE} kept={{ team: shown.id }} picks={false} />
+          {open.issues && <Issues id={shown.id} issues={open.issues} />}
+        </>
+      ) : (
+        <>
+          {isYours && <p>This is what other teams see of your sprint.</p>}
+          <Board board={open.board} />
+        </>
+      )}
+    </DashboardFrame>
   );
 }

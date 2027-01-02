@@ -117,13 +117,23 @@ it("opens each part at its time", async () => {
   expect(await save("Bo", "retro", "Later", { seen: at(19, 19).toISOString(), standIn: true, now: at(25) })).toEqual({ ok: true });
 });
 
+it("says which sprint is on, and which one the team can plan", async () => {
+  const opens = async (now: Date, sprint: number | null = null) => (await page("Ana", now, sprint))!.opens;
+  expect([await opens(PLANNING), await opens(PLANNING, 2)]).toEqual([{ now: 1, plan: 1 }, { now: 1, plan: 1 }]);
+  // In its last class a sprint is still on, and they plan the next one.
+  expect([await opens(at(19, 23)), await opens(at(22)), await opens(at(22), 1)]).toEqual([{ now: 1, plan: 2 }, { now: 2, plan: 2 }, { now: 2, plan: 2 }]);
+  // Finishing it on that day leads on to the next one.
+  expect(await close("Ana")).toEqual({ ok: true });
+  expect(await opens(at(19, 23))).toEqual({ now: 2, plan: 2 });
+});
+
 it("plans nothing anymore once every sprint is over, not even one that nobody finished", async () => {
   const { id } = await db.section.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "To the end", slug: "to-the-end", classSessions: { create: Array.from({ length: 12 }, (_, week) => ({ week: week + 2, startsAt: at(5 + week * 7) })) } }, select: { id: true } });
   await db.team.update({ where: { id: teamId }, data: { sectionId: id } });
   // It has Weeks 11 and 12, and nothing is planned for the class of Week 13.
   expect(await save("Bo", "plan", "The last one", { sprint: 5, now: at(75, 19) })).toEqual({ ok: true });
   for (const now of [at(75), at(84)]) for (const [who, sprint, seen] of [["Ana", 1, null], ["Bo", 2, null], ["Bo", 5, at(75, 19).toISOString()]] as const) expect(await save(who, "plan", "After all", { sprint, seen, now })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("over") });
-  expect(await page("Ana", at(84), 1)).toMatchObject({ sprint: 1, over: true, open: { plan: false, retro: true } });
+  expect(await page("Ana", at(84), 1)).toMatchObject({ sprint: 1, over: true, open: { plan: false, retro: true }, opens: { now: null, plan: null } });
   // The retro of the last one is homework, so there's none to write here and none to miss.
   expect([await page("Ana", at(84), 1), await page("Ana", at(84), 5)].map((one) => [one!.hasRetro, one!.before.some((line) => line.includes("retro"))])).toEqual([[true, true], [false, false]]);
   expect(await save("Bo", "retro", "Anyway", { sprint: 5, now: at(75) })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("homework") });
@@ -565,7 +575,7 @@ it("shows another team the goal, the roles and the issues of a sprint, and nothi
   expect(teams).toEqual([{ id: own, name: "Cats", yours: true }, { id: teamId, name: "Owls", yours: false }]);
   expect(open).toEqual({
     board: {
-      id: teamId, name: "Owls", project: expect.any(String), cohort: expect.any(String), sprints: [1], sprint: 1, weeks: [3, 4], stage: "plan", coming: false, goal: "Search works", isPrivate: false,
+      id: teamId, name: "Owls", project: expect.any(String), cohort: expect.any(String), sprints: [1], sprint: 1, opens: { now: 1, plan: 1 }, weeks: [3, 4], stage: "plan", coming: false, goal: "Search works", isPrivate: false,
       roles: [["TPM", "Ana"], ["DEVOPS", "Bo"], ["SECURITY", null], ["PLATFORM", null]].map(([id, holder]) => ({ id, name: expect.any(String), holder })),
       issues: [
         { number: 3, title: "Feature 3", url: `https://github.com/${REPO}/map/issues/3`, kind: null, week: 4, due: at(19), done: false, who: [] },
