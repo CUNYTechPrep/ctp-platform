@@ -9,13 +9,33 @@ import { DocsSwitch } from "@/components/docs/docs-switch";
 import { docsComponents } from "@/components/docs/docs-text";
 import { requireUser } from "@/lib/auth/session";
 import { loadMenu } from "@/lib/docs/load-menu";
-import { mayOpen } from "@/lib/docs/menu";
+import { mayOpen, type MenuPage } from "@/lib/docs/menu";
 import { loadDocSets } from "@/lib/docs/sets";
 import { source } from "@/lib/docs/source";
 
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug?: string[] }> };
+
+const POLICIES = "/docs/policies";
+
+/** Links to some pages, with what each is about. Nothing without pages. */
+const Cards = ({ name, pages }: { name: string; pages: readonly MenuPage[] }) =>
+  pages.length > 0 && (
+    <section aria-label={name}>
+      <h2 className="mt-8 mb-3 font-heading text-xl font-semibold">{name}</h2>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {pages.map(({ url, title, description }) => (
+          <li key={url} className="rounded-lg border border-border bg-card p-4 text-card-foreground">
+            <Link href={url} className="font-semibold text-link underline underline-offset-4">
+              {title}
+            </Link>
+            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 
 /** The page at this address, or undefined when there's none for this reader. */
 async function pageAt(slug: string[] | undefined) {
@@ -67,26 +87,10 @@ export default async function DocsPage({ params }: Props) {
             </ul>
           </nav>
         )}
+        {page.url === POLICIES && <Cards name="Conduct, class and AI" pages={groups.find(({ pages }) => pages.some(({ url }) => url === page.url))?.pages.filter(({ url }) => url !== page.url) ?? []} />}
         <Body components={docsComponents} />
         {isStart &&
-          groups.map(({ name, pages }) => {
-            const others = pages.filter(({ url }) => url !== page.url);
-            return others.length === 0 ? null : (
-              <section key={name ?? "start"} aria-label={name ?? "Start here"}>
-                <h2 className="mt-8 mb-3 font-heading text-xl font-semibold">{name ?? "Start here"}</h2>
-                <ul className="grid gap-3 sm:grid-cols-2">
-                  {others.map(({ url, title, description }) => (
-                    <li key={url} className="rounded-lg border border-border bg-card p-4 text-card-foreground">
-                      <Link href={url} className="font-semibold text-link underline underline-offset-4">
-                        {title}
-                      </Link>
-                      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
+          groups.map(({ name, pages }) => <Cards key={name ?? "start"} name={name ?? "Start here"} pages={pages.filter(({ url }) => url !== page.url)} />)}
       </article>
     </div>
     </>
