@@ -37,11 +37,11 @@ export const Planning: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Sprint 1", "Sprint 2"]);
-    await expect(within(canvas.getByRole("navigation", { name: "Pages of Night Owls" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Backlog", "Standup", "People"]);
+    await expect(within(canvas.getByRole("navigation", { name: "Pages of Night Owls" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Backlog", "Standup", "People"]);
     await expect(canvas.getByText(/Is it still true\?/)).toBeVisible();
     await expect(canvas.getByText("Search works for every campus.")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Plan the sprint" })).toHaveAttribute("href", "/me/team/plan?sprint=2");
-    await expect(canvas.getByRole("link", { name: "Fill the roles" })).toHaveAttribute("href", "/me/team/plan/roles?sprint=2");
+    await expect(canvas.getByRole("link", { name: "Plan the sprint" })).toHaveAttribute("href", "/me/team/planning?sprint=2");
+    await expect(canvas.getByRole("link", { name: "Fill the roles" })).toHaveAttribute("href", "/me/team/planning/roles?sprint=2");
     await expect(canvas.getByText("Platform is empty, so the sprint can't start yet.")).toBeVisible();
     await expect(canvas.getByText(/^It starts by itself at class on .*, once every role has someone\.$/)).toBeVisible();
     // Nothing of the plan is written here.
@@ -55,7 +55,7 @@ export const PlanningWithTheRoles: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(within(canvas.getByLabelText("Roles")).getByText("Sitting out")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "See if you're ready to start" })).toHaveAttribute("href", "/me/team/plan/start?sprint=2");
+    await expect(canvas.getByRole("link", { name: "See if you're ready to start" })).toHaveAttribute("href", "/me/team/planning/start?sprint=2");
     await expect(canvas.getByText("2 features can't be done in time like this")).toBeVisible();
   },
 };
@@ -221,7 +221,7 @@ export const InProgress: Story = {
     await expect(canvas.getByText("3 features left: 8 of 11 points. That's about 5 points behind the line.")).toBeVisible();
     await expect(within(canvas.getByRole("list", { name: "Points left at the end of each day" })).getAllByRole("listitem").length).toBeGreaterThan(5);
     // The plan and the standup have their own pages.
-    await expect(canvas.getByRole("link", { name: "Change the plan or the roles" })).toHaveAttribute("href", "/me/team/plan?sprint=2");
+    await expect(canvas.getByRole("link", { name: "Change the plan or the roles" })).toHaveAttribute("href", "/me/team/planning?sprint=2");
     await expect(canvas.queryByText(/Ask at standup:/)).toBeNull();
     await expect(canvas.queryByRole("textbox")).toBeNull();
     await expect(canvas.queryByRole("button", { name: /^Start|^Finish/ })).toBeNull();
@@ -263,7 +263,7 @@ export const OnTwoTeams: Story = {
     await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/me/team?team=owls", "/me/team?team=boats"]);
     await expect(canvas.getByRole("link", { name: "Standup" })).toHaveAttribute("href", "/me/team/standup?team=owls");
     await expect(canvas.getByRole("link", { name: "Sprint 1" })).toHaveAttribute("href", "/me/team?sprint=1&team=owls");
-    await expect(canvas.getByRole("link", { name: "Change the plan or the roles" })).toHaveAttribute("href", "/me/team/plan?sprint=2&team=owls");
+    await expect(canvas.getByRole("link", { name: "Change the plan or the roles" })).toHaveAttribute("href", "/me/team/planning?sprint=2&team=owls");
   },
 };
 

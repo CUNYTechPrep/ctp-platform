@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Lines, Outside } from "@/components/team-plan/lines";
+import { WaitsForPublish } from "@/components/team-plan/publish";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -248,6 +249,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
 
   return (
     <div className="grid min-w-0 gap-8">
+      <WaitsForPublish count={waiting.length} what="card" />
       <form className="grid max-w-3xl gap-2" onSubmit={(event) => { event.preventDefault(); if (idea.trim()) void (canAsk ? ask(idea.trim()).then((worked) => { if (worked) setIdea(""); }) : addCard()); }}>
         <Label htmlFor={`${id}-idea`} className="text-base">Your next idea</Label>
         <Textarea id={`${id}-idea`} rows={3} value={idea} maxLength={MAX_IDEA} readOnly={asking && idea !== ""} aria-describedby={`${id}-note`} onChange={(event) => setIdea(event.target.value)} />

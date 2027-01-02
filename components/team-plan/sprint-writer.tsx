@@ -36,7 +36,7 @@ function stillTyped(part: SprintPart, typed: Typed | null, written: Written | nu
 export function KeepSprint({ sprint }: { sprint: number }) {
   useEffect(() => {
     const { pathname, search } = window.location;
-    if (!/^\/me\/team(\/(standup|finish|plan(\/(roles|start))?))?$/.test(pathname) || /[?&]sprint=/.test(search)) return;
+    if (!/^\/me\/team(\/(standup|finish|planning(\/(work|roles|start))?))?$/.test(pathname) || /[?&]sprint=/.test(search)) return;
     const query = new URLSearchParams(search);
     query.set("sprint", String(sprint));
     window.history.replaceState(window.history.state, "", `${pathname}?${query}`);
@@ -224,25 +224,18 @@ type StepProps = {
   box: "goal" | "away" | "waitsOn";
   /** In the card, above the box. */
   above?: ReactNode;
-  /** The cards of the page above and below it. */
+  /** The cards of the page above it. */
   before?: ReactNode;
-  after?: ReactNode;
   /** Where to go once it's saved. Without it, the button only saves. */
   next?: { href: string; text: string };
   back?: { href: string; text: string };
-  /** Next to the button. */
-  note?: string;
-  /** Asked once the plan is saved. True keeps them on the page, for something that comes first. */
-  waits?: () => boolean;
-  /** Something above has the buttons that go on. This one is back as soon as something is typed. */
-  hold?: boolean;
 };
 
 /** One page of the plan: a box with the cards around it. Whoever runs the sprint writes in it, and everyone else reads it. */
 export function PlanStep(props: StepProps) {
   const { writes, typed } = useContext(DeskContext);
   if (writes || (typed.plan && !typed.plan.saved)) return <PlanForm {...props} />;
-  const { written, box, above, before, after, next, back, note, waits, hold } = props;
+  const { written, box, above, before, next, back } = props;
   const said = written?.text[box];
   return (
     <>
@@ -252,25 +245,20 @@ export function PlanStep(props: StepProps) {
         {said ? <p className="break-words whitespace-pre-wrap">{said}</p> : <p className="text-muted-foreground">Not filled in</p>}
         {said && <p className="text-sm text-muted-foreground">{written.by ?? "Someone on the team"} wrote this</p>}
       </BoxCard>
-      {after}
-      {next && !hold && (
+      {next && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button asChild variant="outline"><Link href={next.href} onClick={(event) => { if (!event.metaKey && !event.ctrlKey && waits?.()) event.preventDefault(); }}>Go on to {next.text}</Link></Button>
+          <Button asChild variant="outline"><Link href={next.href}>Go on to {next.text}</Link></Button>
           {back && <Button asChild variant="ghost"><Link href={back.href}>Back to {back.text}</Link></Button>}
-          {note && <p className="text-sm text-muted-foreground">{note}</p>}
         </div>
       )}
     </>
   );
 }
 
-/** Something is typed in the plan, and it isn't saved. */
-export const useUnsavedPlan = () => { const { plan } = useContext(DeskContext).typed; return plan !== null && !plan.saved; };
-
 const boxOf = (box: StepProps["box"]) => SPRINT_PARTS.plan.find(({ id }) => id === box)!;
 const BoxCard = ({ box, children }: { box: StepProps["box"]; children: ReactNode }) => <AdvancementCard id={`plan-${box}`} title={boxOf(box).name}>{children}</AdvancementCard>;
 
-function PlanForm({ written, box, above, before, after, next, back, note, waits, hold }: StepProps) {
+function PlanForm({ written, box, above, before, next, back }: StepProps) {
   const { teamId, sprint, standIn } = useContext(DeskContext);
   const showAgain = useShowAgain();
   const router = useRouter();
@@ -286,7 +274,6 @@ function PlanForm({ written, box, above, before, after, next, back, note, waits,
     if (went === "done" && starts) went = await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "start" }, `Sprint ${sprint} is on`, boxes.changed ? "The plan is saved, and the sprint didn't start" : "The sprint didn't start");
     else if (went === "done" && (boxes.changed || !next)) toast.success("The plan is saved");
     setBusy(false);
-    if (went === "done" && !starts && waits?.()) return showAgain(boxes.changed ? "done" : null);
     const to = went !== "done" ? undefined : starts ? `/me/team?${new URLSearchParams({ sprint: String(sprint), team: teamId })}` : next?.href;
     if (to) return router.push(to);
     // The plan can be saved without the start. The page has to know, or the next save looks like someone else's came first.
@@ -316,12 +303,10 @@ function PlanForm({ written, box, above, before, after, next, back, note, waits,
         <Meanwhile part="plan" boxes={boxes} written={written} />
         {!next && <div>{save}</div>}
       </BoxCard>
-      {after}
-      {next && !(hold && !boxes.changed) && (
+      {next && (
         <div className="flex flex-wrap items-center gap-3">
           {save}
           {back && <Button asChild variant="ghost"><Link href={back.href}>Back to {back.text}</Link></Button>}
-          {note && <p className="text-sm text-muted-foreground">{note}</p>}
         </div>
       )}
     </form>
