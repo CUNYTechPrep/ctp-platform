@@ -2,6 +2,7 @@
 
 import type { Db } from "@/lib/auth/store";
 import { stringVar, type RuntimeEnv } from "@/lib/env";
+import type { Measure } from "@/lib/observability/page-speed";
 import { readCounts, type Counts, type Speed, type Use } from "@/lib/observability/read-counts";
 import { readEventCounts, type EventCount } from "@/lib/observability/read-events";
 import { readProblemCounts, type ProblemCount, type ProblemCounts } from "@/lib/observability/read-problems";
@@ -25,6 +26,8 @@ export type Read = {
   uses: (under?: string) => Promise<Use[]>;
   /** How long they took. */
   speeds: (under?: string) => Promise<Speed[]>;
+  /** How long pages took in the browser. `measure` is "firstContent", "mainContent" or "response". */
+  browserSpeeds: (measure: Measure, under?: string) => Promise<Speed[]>;
   /** What was logged with logError(), by its name in lib/problems.ts. `under` is like "router.". Always the last seven days. */
   problems: (under?: string) => Promise<ProblemCount[]>;
   /** Product events, by day. `under` is like "core.profile.". */
@@ -76,6 +79,7 @@ export function readerOf({ counts, problems, events, db, days, now }: Sources, o
     allDays: daysUntil(days, now),
     uses: async (under = "") => (await known(counts())).uses.filter(({ route }) => isUnder(route, under)),
     speeds: async (under = "") => (await known(counts())).speeds.filter(({ route }) => isUnder(route, under)),
+    browserSpeeds: async (measure, under = "") => (await known(counts())).browser.filter((speed) => speed.measure === measure && isUnder(speed.route, under)),
     problems: async (under = "") => (await known(problems())).problems.filter(({ problem }) => problem.startsWith(under)),
     events: async (under = "") => (await events()).filter(({ name }) => name.startsWith(under)),
     db,

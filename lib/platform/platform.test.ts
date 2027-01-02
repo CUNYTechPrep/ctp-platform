@@ -6,7 +6,7 @@ import { DATASETS, readCounts } from "../observability/read-counts";
 import { readProblemCounts } from "../observability/read-problems";
 import { sampleCounts } from "../observability/sample";
 import { searchFor } from "./cloudflare-logs";
-import { byDay, list, most, number, speeds, time } from "./feature";
+import { byDay, list, most, number, slowestFirst, speeds, time } from "./feature";
 import { FEATURES } from "./features";
 import { GENERAL } from "./general";
 import { daysUntil, openSources } from "./read";
@@ -29,13 +29,16 @@ const problemsAnswer = (aggregates: unknown[]) => ({ success: true, errors: [], 
 describe("reading the counts", () => {
   it("asks for the dataset of its own Worker, and keeps the token in the header", async () => {
     const fetcher = vi.fn<typeof fetch>(async (_url, init) =>
-      Response.json({ data: String(init?.body).includes("quantile") ? [{ route: "/me", kind: "page", total: "12", middle: 80.5, slow: 300 }] : [{ day: "2027-03-15", route: "/me", kind: "page", result: "ok", total: "12" }] }),
+      Response.json({ data: String(init?.body).includes("measure") ? [{ route: "/me", measure: "mainContent", total: "9", middle: 610, slow: 1900.5 }] : String(init?.body).includes("quantile") ? [{ route: "/me", kind: "page", total: "12", middle: 80.5, slow: 300 }] : [{ day: "2027-03-15", route: "/me", kind: "page", result: "ok", total: "12" }] }),
     );
     expect(await readCounts(DEPLOYED, 7, fetcher)).toEqual({
       state: "ok",
       uses: [{ day: "2027-03-15", route: "/me", kind: "page", result: "ok", count: 12 }],
       speeds: [{ route: "/me", kind: "page", count: 12, middle: 80.5, slow: 300 }],
+      browser: [{ route: "/me", kind: "page", measure: "mainContent", count: 9, middle: 610, slow: 1900.5 }],
     });
+    // Each number is from one kind of row. Flags and browsers don't count as pages that opened.
+    expect(fetcher.mock.calls.map(([, init]) => /blob2 (?:IN \(.*?\)|= '\w+')/.exec(String(init?.body))?.[0])).toEqual(["blob2 IN ('page', 'action')", "blob2 IN ('page', 'action')", "blob2 = 'browser'"]);
     for (const [url, init] of fetcher.mock.calls) {
       expect(String(url)).toBe(`https://api.cloudflare.com/client/v4/accounts/${"0".repeat(32)}/analytics_engine/sql`);
       expect(String(url) + String(init?.body)).not.toContain(TOKEN);
@@ -101,13 +104,19 @@ describe("what a card gets", () => {
   it("asks Cloudflare once, however many cards there are", async () => {
     const fetcher = answers({ data: [] });
     const sources = openSources(db, DEPLOYED, 7, NOW, fetcher);
-    await Promise.all([load(sources, (read) => read.uses()), load(sources, (read) => read.speeds()), load(sources, (read) => read.uses("/me"))]);
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    await Promise.all([load(sources, (read) => read.uses()), load(sources, (read) => read.speeds()), load(sources, (read) => read.uses("/me")), load(sources, (read) => read.browserSpeeds("response"))]);
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
   it("is only what's under its own address", async () => {
     const result = await load(openSources(db, {}, 7, NOW), async (read) => [...new Set((await read.uses("/homework")).map(({ route }) => route))]);
     expect(result).toMatchObject({ value: ["/homework", "/homework/week/[week]/[slug]", "/homework/review"] });
+  });
+
+  it("has one thing that the browser measured at a time", async () => {
+    const sources = openSources(db, {}, 7, NOW);
+    const first = await load(sources, async (read) => (await read.browserSpeeds("firstContent", "/people")).map(({ route, middle }) => [route, middle]));
+    expect(first).toEqual({ state: "ok", sample: true, value: [["/people", 400], ["/people/[id]", 360]] });
   });
 });
 
@@ -185,6 +194,11 @@ describe("the way to Cloudflare's logs", () => {
   it("looks for one page or problem, in one Worker", () => {
     expect(searchFor("ctp-platform", { route: "/people/[id]" })).toBe('$metadata.service = "ctp-platform" AND route = "/people/[id]"');
     expect(searchFor("ctp-platform-staging", { problem: "router.chat.no_answer" })).toBe('$metadata.service = "ctp-platform-staging" AND problem = "router.chat.no_answer"');
+  });
+
+  it("leaves out a page that few people opened, and has the slowest one first", () => {
+    const page = { kind: "page" as const, middle: 80 };
+    expect(slowestFirst([{ ...page, route: "/me", count: 10, slow: 300 }, { ...page, route: "/people", count: 9, slow: 9000 }, { ...page, route: "/homework", count: 50, slow: 700 }]).map(({ route }) => route)).toEqual(["/homework", "/me"]);
   });
 
   it("says which times they are, and links each one", () => {

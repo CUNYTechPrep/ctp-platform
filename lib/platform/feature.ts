@@ -54,6 +54,9 @@ export function speeds(rows: readonly Speed[], empty = "Nothing yet."): Extract<
   const kinds = new Set(rows.map(({ kind }) => kind));
   return { kind: "speeds", of: kinds.size > 1 ? "Page or change" : kinds.has("action") ? "Change" : "Page", rows: routes(rows.map(({ route, middle, slow }) => ({ name: route, slow: time(slow), middle: time(middle) }))), empty };
 }
+/** A page that few people opened has a slowest time that says little. */
+const ENOUGH = 10;
+export const slowestFirst = (rows: readonly Speed[]) => rows.filter((row) => row.count >= ENOUGH).sort((a, b) => b.slow - a.slow);
 export const ABOUT_SPEEDS = "19 of 20 were faster than P95. Half were faster than P50, the usual time.";
 
 /**

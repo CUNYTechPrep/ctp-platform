@@ -525,6 +525,7 @@ export const PAGES = {
   "/platform/[feature]": {
     variants: [
       { name: "a feature's view", path: "/platform/profiles", matrix: ["desktop-light", "mobile-dark"], expect: PLATFORM_DASHBOARD },
+      { name: "how long pages take in the browser", path: "/platform/page-speed", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_DASHBOARD },
       { name: "a feature that isn't there", path: "/platform/gate-nothing", expect: { ...PLATFORM_DASHBOARD, fellow: status(404), staff: status(404) } },
     ],
   },
