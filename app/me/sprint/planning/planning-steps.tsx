@@ -140,7 +140,7 @@ export function WorkPage({ work, adds = false, ...props }: PlanPageProps & { wor
       backlog={backlog}
       who={board ? (
         <>
-          Everyone on {board.name} sees this board. CTP staff have no page with it. The AI gets the board and your ideas, without names, and CTP may be able to read that in the account of its AI.{" "}
+          Everyone on {board.name} sees this board. CTP staff have no page with it. The goal is part of the plan, so the TAs, instructors and staff of your track can read that. The AI gets the board and your ideas, without names, and CTP may be able to read that in the account of its AI.{" "}
           {board.shares.length > 0 && `You and the AI also get the titles of issues that ${new Intl.ListFormat("en").format(board.shares)} planned. `}
           <Link href="/docs/planning#who-sees-it" className={LINK}>Who sees what</Link>
         </>
