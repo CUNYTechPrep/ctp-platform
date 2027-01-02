@@ -4,7 +4,6 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 
-import { developmentHelp } from "./scripts/dev-help/plugin";
 import { routes } from "./scripts/routes/plugin";
 import { runnerAssets } from "./scripts/runner-assets/plugin";
 import { stories } from "./scripts/stories/plugin";
@@ -14,7 +13,6 @@ import { stories } from "./scripts/stories/plugin";
 // Cloudflare Worker (see wrangler.jsonc and dist/server/wrangler.json).
 export default defineConfig({
   plugins: [
-    developmentHelp(),
     stories(),
     routes(),
     tailwindcss(),

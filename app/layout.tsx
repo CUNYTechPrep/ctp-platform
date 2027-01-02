@@ -11,9 +11,7 @@ import { SwitchStatus } from "@/components/ctp/switch-link";
 import { UserMenu } from "@/components/ctp/user-menu";
 import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
-import { isInProgram } from "@/lib/auth/program";
 import { getSession } from "@/lib/auth/session";
-import { runsLocally } from "@/lib/auth/sign-in-options";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { readRuntimeEnv } from "@/lib/env";
 import { siteMenu } from "@/lib/nav/site-menu";
@@ -29,7 +27,6 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await getSession();
   const menu = session && (await siteMenu());
-  const showDevHelp = (await runsLocally()) && (await isInProgram());
   const userMenu = session ? (
     <UserMenu
       name={session.user.name}
@@ -52,7 +49,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               Skip to content
             </a>
             <div className="contents group-has-data-plain-screen/screen:hidden">
-              <SiteHeader userMenu={userMenu} menu={menu} showDevHelp={showDevHelp} />
+              <SiteHeader userMenu={userMenu} menu={menu} />
             </div>
             {isSample(await readRuntimeEnv()) && <SampleNotice name={session?.user.name ?? null} />}
             <div className="contents group-has-data-plain-screen/screen:hidden">{session && !session.user.name.trim() && <NameNotice />}</div>
@@ -69,7 +66,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             </div>
             <SwitchStatus />
             <div className="contents group-has-data-plain-screen/screen:hidden">
-              <SiteFooter showDevHelp={showDevHelp} />
+              <SiteFooter signedIn={session !== null} />
             </div>
           </div>
           {session && session.renews !== null && <KeepSignedIn renews={session.renews} />}

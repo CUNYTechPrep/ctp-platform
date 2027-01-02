@@ -12,18 +12,15 @@ import { ThemeToggle } from "@/components/ctp/theme-toggle";
 import { currentUrl, type NavLink, type SiteMenu } from "@/lib/nav/links";
 import { cn } from "@/lib/utils";
 
-/** For everyone who's signed in. */
-const HELP: NavLink = { url: "/docs", title: "Help" };
-
-/** For the program, and only when the platform runs on your own computer. A deployed platform doesn't have those pages. The code runner belongs to the design system, which is in there. */
-const DEV_HELP: NavLink = { url: "/dev-help", title: "Development help", also: ["/design-system"] };
+/** For everyone who's signed in: how to use the platform, and how it's built. The code runner's own pages belong to the design system, which is in Docs. */
+const TOP: NavLink[] = [{ url: "/docs", title: "Help" }, { url: "/dev-help", title: "Docs", also: ["/design-system"] }];
 
 // Client component: on a narrow screen the whole menu is a Sheet. `userMenu` is the right
 // side slot for the signed-in user menu (a server component passed in). Without one there's a
 // "Sign in" button.
-export function SiteHeader({ userMenu, menu = null, showDevHelp = false }: { userMenu?: ReactNode; /** Of whoever is signed in (lib/nav/menu.ts). */ menu?: SiteMenu | null; showDevHelp?: boolean }) {
+export function SiteHeader({ userMenu, menu = null }: { userMenu?: ReactNode; /** Of whoever is signed in (lib/nav/menu.ts). */ menu?: SiteMenu | null }) {
   const pathname = usePathname();
-  const top = menu ? [HELP, ...(showDevHelp ? [DEV_HELP] : [])] : [];
+  const top = menu ? TOP : [];
   const current = currentUrl(pathname, top);
 
   return (
@@ -57,7 +54,7 @@ export function SiteHeader({ userMenu, menu = null, showDevHelp = false }: { use
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {top.length > 0 && (
-            <nav aria-label="Help" className="hidden shrink-0 items-center lg:flex">
+            <nav aria-label="Help and docs" className="hidden shrink-0 items-center lg:flex">
               {top.map(({ url, title }) => (
                 <Link key={url} href={url} aria-current={url === current ? "page" : undefined} className={cn("rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground", url === current && "text-foreground")}>
                   {title}

@@ -1,7 +1,7 @@
 # Class docs
 
 `/class-docs` has the syllabus, the homework guide, the fellow ladder and interview prep of a track, in one semester. It's one
-of three sets of docs, next to the [help pages and the development help](help-pages.md).
+of three sets of docs, next to [Help and Docs](help-pages.md).
 Why it's one Markdown file: [the record](adr/2026-12-29-syllabus-is-one-markdown-file.md).
 
 **This repo is public, and the syllabus in it is the real one.** Anyone can read `content/class-docs/web-dev.md` on GitHub, also a week that's still a draft on the platform. So these never go in it:
