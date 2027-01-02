@@ -79,7 +79,7 @@ function PlanFrame({ step, who, wide, backlog, children, ...page }: PlanPageProp
           {backlog}
         </>
       ) : (
-        <SprintDesk key={`${id} ${sprint}`} teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={stage === "finished"}>{steps}</SprintDesk>
+        <SprintDesk key={`${id} ${sprint}`} teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={stage === "finished"} reads={!open.plan}>{steps}</SprintDesk>
       )}
     </SprintFrame>
   );

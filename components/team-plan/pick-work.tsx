@@ -89,6 +89,14 @@ export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; n
   const saved = useRef(page);
   const unsaved = useRef<{ key: string; next: Partial<PickCard> }[]>([]);
   const box = (key: string) => `${id}-${key}`;
+  /** They can go on to the next step while a pick is still being saved. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (moved.current === null) return;
     document.getElementById(box(moved.current))?.focus();
@@ -112,6 +120,8 @@ export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; n
       } else {
         saved.current = answer.page;
         setSaid(words);
+        // The page they're on now was made without this pick.
+        if (!here.current && unsaved.current.length === 0) router.refresh();
       }
       show();
     });

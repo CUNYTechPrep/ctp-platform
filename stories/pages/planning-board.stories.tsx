@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fireEvent, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { WorkPage, type PlanPageProps } from "../../app/me/sprint/planning/planning-steps";
 import { EMPTY, suggest, takeStep, viewOf, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "../../lib/brainstorm/board";
 import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../../lib/homework/help-note";
@@ -127,6 +129,28 @@ export const KeepsTheNextIdea: Story = {
     answer();
     await waitFor(() => expect(cardsIn(canvas, "Cards without a place")).toContain("Offline map"));
     await expect(idea).toHaveValue("Offline map and tiles");
+  },
+};
+/** They went on to the next step before it was saved. That page was made without it, so it's asked for again. */
+export const LeavesBeforeItsSaved: Story = {
+  tags: ["!design-system"],
+  render: function Goes(args) {
+    const [left, setLeft] = useState(false);
+    return left ? <p>Start</p> : <><button type="button" onClick={() => setLeft(true)}>Next page</button><BoardOf {...args} /></>;
+  },
+  play: async ({ canvas }) => {
+    routerMock.refresh.mockClear();
+    let answer: () => void = () => {};
+    const save = platform.spy.getMockImplementation()! as unknown as (path: string, init: RequestInit) => Promise<Response>;
+    platform.spy.mockImplementation((async (path: string, init: RequestInit) => { if (init.method === "PUT") await new Promise<void>((resolve) => { answer = resolve; }); return save(path, init); }) as never);
+    await userEvent.click(canvas.getByRole("button", { name: "Move Colors for color-blind people" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Put it here Ana Lima, Week 6" }));
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    await userEvent.click(canvas.getByRole("button", { name: "Next page" }));
+    await expect(canvas.getByText("Start")).toBeVisible();
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
+    answer();
+    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalledTimes(1));
   },
 };
 /** The board does everything without the AI too. */
