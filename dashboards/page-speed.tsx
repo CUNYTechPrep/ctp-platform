@@ -7,7 +7,7 @@ import { ABOUT_SPEEDS, defineFeature, slowestFirst, speeds } from "@/lib/platfor
 const PARTS: { measure: Measure; title: string; about: string }[] = [
   { measure: "firstContent", title: "First content", about: "Until the first text or picture showed. Browsers call it First Contentful Paint." },
   { measure: "mainContent", title: "Main content", about: "Until the biggest text or picture showed. Browsers call it Largest Contentful Paint." },
-  { measure: "response", title: "After a click", about: "Until the screen changed after a click, a tap or a key, for about the slowest one of each visit. It's called Interaction to Next Paint." },
+  { measure: "response", title: "After a click", about: "Until the screen changed after a click, a tap or a key. Each visit counts once, with about its slowest one. Browsers call it Interaction to Next Paint." },
 ];
 
 export default defineFeature({
@@ -17,6 +17,7 @@ export default defineFeature({
     return (
       <section className="grid gap-4">
         <div className="max-w-prose space-y-2 text-muted-foreground">
+          <h2 className="font-heading text-xl font-semibold text-foreground">How long pages take in the browser</h2>
           <p>{ABOUT_SPEEDS}</p>
           <p>It counts a page that the browser loads from the start, like from a link in a message, and not one that someone opens from a page here.</p>
         </div>

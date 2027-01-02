@@ -52,7 +52,7 @@ export const Deployed: Story = {
     const canvas = within(canvasElement);
     const table = within(canvas.getByRole("table", { name: "Slowest pages on the server (P95)" }));
     // Said once, over the times.
-    await expect(table.getAllByRole("columnheader").map(({ textContent }) => textContent)).toEqual(["Page", "P95", "P50"]);
+    await expect(table.getAllByRole("columnheader").map(({ textContent }) => textContent)).toEqual(["Page", "Slow (P95)", "Usual (P50)"]);
     await expect(table.getAllByRole("cell").map(({ textContent }) => textContent)).toEqual(["1.9 s", "230 ms", "640 ms", "120 ms"]);
     await expect(canvas.getByRole("link", { name: /^\/homework\/week\/\[week\]\/\[slug\] in Cloudflare's logs/ })).toBeVisible();
     await expect(canvas.getByText(/You need a Cloudflare sign-in/)).toBeVisible();
