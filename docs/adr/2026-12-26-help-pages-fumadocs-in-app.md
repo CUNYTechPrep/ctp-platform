@@ -1,6 +1,6 @@
 # Help pages live in the app, with Fumadocs for content and search
 
-- **Status:** Accepted. The design system pages are now in the [development help](2026-12-27-development-help-only-on-your-own-computer.md).
+- **Status:** Accepted. The design system pages are in [Docs](2027-01-02-docs-for-everyone-signed-in.md) now.
 - **Date:** 2026-12-26
 
 ## Context

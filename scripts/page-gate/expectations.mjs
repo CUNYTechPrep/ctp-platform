@@ -23,7 +23,7 @@ const STAFF_ONLY = {
 /** Every fellow, TAs and instructors, and staff with `platform.view` (lib/platform/access.test.ts has the others). */
 const PLATFORM_DASHBOARD = { "signed-out": redirect("/sign-in"), fellow: page(), partner: status(403), staff: page() };
 
-/** The design system: fellows and staff, and TAs and instructors (lib/auth/program.ts has tests for those). */
+/** The code runner's own pages: fellows and staff, and TAs and instructors (lib/auth/program.ts has tests for those). */
 const PROGRAM_ONLY = { "signed-out": redirect("/sign-in"), fellow: page(), partner: status(403), staff: page() };
 
 /** Homework: for people in a section (the seeded fellow and staff are). Nobody else learns that it exists. */
@@ -491,7 +491,6 @@ export const PAGES = {
       { name: "help page that isn't there", path: "/docs/gate-nothing", matrix: ["desktop-light"], expect: { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) } },
     ],
   },
-  // Only on your own computer, which is where the gate runs. A deployed build has none of these (scripts/dev-help/plugin.test.ts).
   "/platform": {
     variants: [
       { name: "platform", path: "/platform", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_DASHBOARD },
@@ -512,12 +511,13 @@ export const PAGES = {
   },
   "/dev-help/[[...slug]]": {
     variants: [
-      ...["", "/design", "/design/basics", "/design/ctp", "/design/homework", "/homework", "/adr"].map((name) => ({ name: `development help${name && `, ${name.slice(1)}`}`, path: `/dev-help${name}`, matrix: ALL_COMBOS, expect: PROGRAM_ONLY })),
-      { name: "a dev doc with a diagram", path: "/dev-help/data-model", matrix: ["desktop-light", "mobile-dark"], expect: PROGRAM_ONLY },
-      { name: "a decision record", path: "/dev-help/adr/2026-12-26-help-pages-fumadocs-in-app", matrix: ["desktop-dark"], expect: PROGRAM_ONLY },
-      { name: "development help that isn't there", path: "/dev-help/gate-nothing", matrix: ["desktop-light"], expect: { ...PROGRAM_ONLY, fellow: status(404), staff: status(404) } },
+      ...["", "/design", "/design/basics", "/design/ctp", "/design/homework", "/homework", "/adr"].map((name) => ({ name: `docs${name && `, ${name.slice(1)}`}`, path: `/dev-help${name}`, matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY })),
+      { name: "docs, with a diagram", path: "/dev-help/data-model", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
+      { name: "docs, a decision record", path: "/dev-help/adr/2026-12-26-help-pages-fumadocs-in-app", matrix: ["desktop-dark"], expect: SIGNED_IN_ONLY },
+      { name: "a page of docs that isn't there", path: "/dev-help/gate-nothing", matrix: ["desktop-light"], expect: { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) } },
     ],
   },
+  // Only on your own computer, which is where the gate runs. A deployed platform says that these aren't there (lib/auth/program.ts).
   "/design-system/code-runner": {
     variants: [{ name: "code runner", path: "/design-system/code-runner", matrix: ALL_COMBOS, expect: PROGRAM_ONLY }],
   },
@@ -533,7 +533,7 @@ export const PAGES = {
 /** Route handlers, one entry per method. */
 export const APIS = [
   { route: "/api/docs-search", method: "GET", path: "/api/docs-search?query=hint", expect: { "signed-out": status(401), fellow: status(200), partner: status(200), staff: status(200) } },
-  { route: "/api/dev-help-search", method: "GET", path: "/api/dev-help-search?query=token", expect: { "signed-out": status(401), fellow: status(200), partner: status(403), staff: status(200) } },
+  { route: "/api/dev-help-search", method: "GET", path: "/api/dev-help-search?query=token", expect: { "signed-out": status(401), fellow: status(200), partner: status(200), staff: status(200) } },
   { route: "/api/health", method: "GET", path: "/api/health", expect: everyone(status(200)) },
   { route: "/runner/frame", method: "GET", path: "/runner/frame", expect: everyone(status(200)) },
   { route: "/api/auth/[...all]", method: "GET", path: "/api/auth/get-session", expect: everyone(status(200)) },

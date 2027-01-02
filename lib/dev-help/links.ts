@@ -1,4 +1,4 @@
-// Where the dev docs are in the app. They're the Markdown files in docs/, as they
+// Where Docs is in the app. They're the Markdown files in docs/, as they
 // are, so GitHub shows the same text. Their links are written for GitHub, and this
 // turns them into addresses here.
 

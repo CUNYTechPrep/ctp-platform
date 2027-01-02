@@ -17,7 +17,7 @@ Sign-in (GitHub and magic links, role policy) is set up: see `docs/auth.md`.
 Profiles, the member directory, avatars (Cloudflare R2) and the staff invitation
 admin are set up: see `docs/profiles.md`.
 Homework (problems, hints, the interviewer, turning in and the TA's grid) is described in `docs/homework.md`.
-The help pages at `/docs` are in `content/docs`. On your own computer there's also development help at `/dev-help`: the files in `docs/`, and the design system. See `docs/help-pages.md`.
+The help pages at `/docs` are in `content/docs`. Docs, at `/dev-help`, has the files in `docs/`, the decision records and the design system. Both are for everyone who's signed in. See `docs/help-pages.md`.
 Claude's help, router keys and token use are described in `docs/ai.md`.
 The page-error gate that runs in `pnpm build` is described in `docs/page-error-gate.md`.
 Which test is for what, the smoke tests and what runs on GitHub: see `docs/tests.md`.
