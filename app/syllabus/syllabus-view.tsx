@@ -1,12 +1,11 @@
-import { CalendarDays, Presentation } from "lucide-react";
-import Link from "next/link";
+import { CalendarDays } from "lucide-react";
 
 import { EmptyState } from "@/components/ctp/empty-state";
+import { FullScreenLink } from "@/components/ctp/full-screen";
 import { PageHeader } from "@/components/ctp/page-header";
 import { WeekLine } from "@/components/ctp/week-line";
 import { WeekItems, weekSummary } from "@/components/homework/week-list";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { nextInWords, shortDay, weeksOffWords, weekTitle, type ClassLine } from "@/lib/class-docs/line";
 import type { Syllabus } from "@/lib/class-docs/service";
 import type { SyllabusProblem } from "@/lib/class-docs/syllabus-file";
@@ -39,16 +38,9 @@ type Props = {
 };
 
 export function SyllabusView({ picks, description, syllabus: { line, drafts, open }, problems = [], homework, showProgress, inHomework, hrefOf, showHref, now }: Props) {
-  const show = showHref && open && (
-    <Button asChild variant="outline">
-      <Link href={showHref}>
-        <Presentation aria-hidden="true" /> Show in class
-      </Link>
-    </Button>
-  );
   return (
     <div>
-      <PageHeader title="Syllabus" description={description} actions={show} />
+      <PageHeader title="Syllabus" description={description} actions={showHref && open && <FullScreenLink href={showHref} />} />
       <Picked picks={picks} />
       {problems.length > 0 && (
         <Alert className="mb-6 max-w-3xl">

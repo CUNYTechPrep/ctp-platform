@@ -23,6 +23,11 @@ export function menuFor(nodes: readonly MenuNode[], pages: readonly DocsPageInfo
 /** Without the headings that have nothing under them. */
 export const menuOf = (groups: MenuGroup[]): MenuGroup[] => groups.filter((group) => group.pages.length > 0);
 
+const has = (menu: readonly MenuGroup[], url: string) => menu.some(({ pages }) => pages.some((page) => page.url === url));
+
+/** Whether a link to a page opens for this reader. A page for `program` opens only for them, and any other one for everyone signed in. */
+export const mayOpen = ({ url, for: readers }: Pick<DocsPageInfo, "url" | "for">, menu: readonly MenuGroup[] | null): boolean => ![readers].flat().includes("program") || (menu !== null && has(menu, url));
+
 export type Found = { id: string; url: string; content: string; type: string };
 
 /** Search results on pages in this reader's menu. A result's address can end in a heading. */

@@ -269,6 +269,8 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     // Another one was still going when this look began, or someone pressed it since. What became of that one isn't in here, also when GitHub's answer got lost and the board is still the same.
     if (!alone && (await tx.boardPublish.count({ where: { teamId: team.id, way: { in: OF_BOARD }, beatAt: { gte: list.createdAt } } })) > 0) return no("Your team published since you looked at the list, so nothing was sent. Look at it again.");
     const items = readItems(list.items);
+    // The class it was for can be gone since, and then no instructor has it on a list.
+    if (about.facts.canLive !== true && items.some((item) => (item.is === "new" ? isLive(item.labels) : item.is === "change" && item.set.live === true))) return no("Live coding isn't there for your team anymore, so nothing was sent. Look at the list again.");
     // Two people can look at the same words, and one of them presses first.
     const made = about.way === "ISSUE" ? items.find((item) => item.is === "new") : undefined;
     const same = made && (await sameIssue(tx, where, made.title, now));

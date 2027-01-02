@@ -1332,4 +1332,11 @@ describe("live coding", () => {
     await db.team.update({ where: { id: ids.owls! }, data: { sectionId: null } });
     await expect(give(2)).rejects.toThrow("Live coding isn't there for your team");
   });
+  it("sends nothing when the team lost its class after someone looked at the list", async () => {
+    await give(2);
+    const { id } = await made();
+    await db.team.update({ where: { id: ids.owls! }, data: { sectionId: null } });
+    expect(await press(id)).toMatchObject({ ok: false });
+    expect(repo.issues[1]!.labels).not.toContain(LIVE);
+  });
 });
