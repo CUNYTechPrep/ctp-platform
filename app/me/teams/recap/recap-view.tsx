@@ -1,6 +1,4 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
-
+import { FullScreenControls } from "@/components/ctp/full-screen";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { BadgeRow, Streak } from "@/components/team-badges/team-badges";
 import { appInWords, weeksInWords } from "@/lib/team-badges/board";
@@ -13,13 +11,13 @@ export function RecapView({ board: { place, set, sprint, weeks, running, togethe
   // A name with nothing next to it would point at a team, so it isn't here.
   const withAny = sprint === 0 ? [] : teams.filter(({ badges }) => badges.length > 0);
   return (
-    <div className="grid gap-12">
-      <header>
-        <Link href={`/me/teams?board=${encodeURIComponent(place.id)}${sprint > 0 ? `&sprint=${sprint}` : ""}`} className="mb-2 flex min-h-6 w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
-          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" /> Sprint recap
-        </Link>
-        <h1 className="font-heading text-5xl font-semibold sm:text-6xl">{sprint === 0 ? "Sprint recap" : `Sprint ${sprint} recap`}</h1>
-        <p className="mt-3 text-2xl text-muted-foreground">{[weeks.length > 0 ? weeksInWords(weeks) : "", place.name].filter(Boolean).join(". ")}</p>
+    <div data-plain-screen className="grid gap-12">
+      <header className="flex flex-wrap-reverse items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-heading text-5xl font-semibold sm:text-6xl">{sprint === 0 ? "Sprint recap" : `Sprint ${sprint} recap`}</h1>
+          <p className="mt-3 text-2xl text-muted-foreground">{[weeks.length > 0 ? weeksInWords(weeks) : "", place.name].filter(Boolean).join(". ")}</p>
+        </div>
+        <FullScreenControls closeHref={`/me/teams?board=${encodeURIComponent(place.id)}${sprint > 0 ? `&sprint=${sprint}` : ""}`} />
       </header>
       {withAny.length === 0 ? (
         <p className="text-2xl">No badges {running || sprint === 0 ? "yet" : "in this sprint"}.</p>

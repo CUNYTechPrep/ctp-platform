@@ -68,7 +68,7 @@ and [two kinds of connected teams](adr/2026-12-30-two-kinds-of-connected-teams.m
 
 ## Team badges
 
-Web dev teams earn badges together: a team has [pages of its own](#the-pages-of-a-team) from `/me/team`, and `/me/teams` has a recap of each sprint with every team's, also for the projector.
+Web dev teams earn badges together: a team has [pages of its own](#the-pages-of-a-team) from `/me/team`, and `/me/teams` has a recap of each sprint with every team's, also full screen for class.
 What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team badges](adr/2026-12-28-team-badges.md) and [a recap instead of a ranking](adr/2026-12-30-sprint-recap-instead-of-a-ranking.md).
 
 | Part | Where |
@@ -95,8 +95,8 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **Who's doing what is for the people on the team, and for the TAs, instructors and staff of the team's track.** It has the titles of issues, and those can come
   from a private repo. The board has only the badge
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
-- **The board is a recap and ranks nobody.** Teams go from A to Z, with the badges of one sprint and the homework streak as it was at its end. Nothing says that a team has none, and the projector leaves
-  its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it.
+- **The board is a recap and ranks nobody.** Teams go from A to Z, with the badges of one sprint and the homework streak as it was at its end. Nothing says that a team has none, and the full screen leaves
+  its name out. The full screen has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it.
   An [app](#connected-teams) has a line of its own on both pages (`appsTogether()`): how many of its teams finished every milestone they could, and never which. It takes five teams that could.
   With three or four the line waits until all of them did, because each team's badges are next to it, and "2 of 3" would say which one didn't
 - **Roles:** anyone on the team picks who has each role, and who sits out, on the Roles page of a sprint's plan. One person for each role, one role for each person, and nobody the same one twice, sitting out included. Someone has two when there are fewer people than roles, and the same one again when the team can't fill every role without that (`turnsOf()` in `lib/team-badges/role-turns.ts`, [why](adr/2026-12-31-every-role-before-a-sprint.md)). The server says no to anything else. Once a sprint's last

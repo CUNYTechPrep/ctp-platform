@@ -217,7 +217,7 @@ export const EveryTeam: Story = {
     const movedUp = within(canvas.getByRole("list", { name: "Moved up" }));
     await expect(movedUp.getByRole("img", { name: "FE2 badge" })).toBeVisible();
     await expect(movedUp.queryByText(/Night Owls/)).toBeNull();
-    await expect(canvas.getByRole("link", { name: "Show on a projector" })).toHaveAttribute("href", "/me/teams/recap?board=c12.WEB_DEV&sprint=2");
+    await expect(canvas.getByRole("link", { name: "Show full screen" })).toHaveAttribute("href", "/me/teams/recap?board=c12.WEB_DEV&sprint=2");
     await expect(within(canvas.getByRole("navigation", { name: "Sprint" })).getByRole("link", { name: "Sprint 2" })).toHaveAttribute("aria-current", "page");
     // Nothing says that a team has none.
     await expect(canvas.getByRole("article", { name: "Side Door" }).textContent).toBe("Side Door Which building entrances are step-free");
@@ -234,7 +234,7 @@ export const BeforeTheFirstSprint: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "No teams yet" })).toBeVisible();
     await expect(canvas.queryByText(/moved up/i)).toBeNull();
-    await expect(canvas.queryByRole("link", { name: "Show on a projector" })).toBeNull();
+    await expect(canvas.queryByRole("link", { name: "Show full screen" })).toBeNull();
     await expect(within(canvas.getByRole("navigation", { name: "Cohort and track" })).getAllByRole("link")).toHaveLength(2);
   },
 };
@@ -244,6 +244,9 @@ export const Recap: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "Sprint 2 recap" })).toBeVisible();
+    // The screen in class has no menu, and nobody's name on top.
+    await expect(canvasElement.querySelector("[data-plain-screen]")).not.toBeNull();
+    await expect(canvas.getByRole("link", { name: "Close" })).toHaveAttribute("href", "/me/teams?board=c12.WEB_DEV&sprint=2");
     await expect(within(canvas.getByRole("region", { name: "What we did together" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["5 of 6 teams finished everything they planned", "3 of 6 teams finished all their homework", "CTP Platform: 4 of 5 teams finished everything they planned."]);
     await expect(canvas.getByText("Homework, 4 weeks in a row")).toBeVisible();
     await expect(canvas.getAllByRole("img", { name: /^FE\d badge$/ }).map((img) => img.getAttribute("alt"))).toEqual(["FE2 badge", "FE3 badge"]);
@@ -321,7 +324,7 @@ export const SprintWithoutBadges: Story = {
   render: () => <BoardView frame={{ ...frame, current: "/me/teams" }} places={[place]} board={{ ...board, sprint: 3, weeks: [7, 8], running: true, together: [], apps: [], movedUp: [], teams: board.teams.map((one) => ({ ...one, badges: [] })) }} />,
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText(/^No badges/).map(({ textContent }) => textContent)).toEqual(["No badges yet."]);
-    await expect(canvas.queryByRole("link", { name: "Show on a projector" })).toBeNull();
+    await expect(canvas.queryByRole("link", { name: "Show full screen" })).toBeNull();
   },
 };
 
