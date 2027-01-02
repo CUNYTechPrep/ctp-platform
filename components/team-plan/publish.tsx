@@ -23,13 +23,19 @@ const readAs = ({ title, url, does, text }: Row) => JSON.stringify([title, url, 
 type Words = { label: string; nothing: string; /** Above what isn't sent. */ stays: string; send: (count: number) => string; sending: string; later: string };
 const BOARD: Words = { label: "Publish the board", nothing: "There's nothing to publish yet.", stays: "This stays on the board", send: (count) => `Publish ${changes(count)}`, sending: "Publishing…", later: "Not now" };
 
+/** Above the work, because Publish can be a long way down. */
+export const WaitsForPublish = ({ count, what }: { count: number; what: string }) => count > 0 && (
+  <p>{count === 1 ? `1 ${what} has` : `${count} ${what}s have`} something that isn&apos;t on GitHub yet. <a href="#to-github" className="text-link underline underline-offset-4">Go to Publish</a></p>
+);
+
 /** Shows everything that would go to GitHub, and sends exactly that with one press. A string from the server says why something didn't work. */
-export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, pending = true, quiet = false, onOpen, onDone, onLater }: {
+export function Publish({ publishing, ask, send, words: its, of, asked = 0, pending = true, onOpen, onDone, onLater }: {
   /** How far a teammate's press is. */
   publishing: { done: number; all: number } | null;
   ask: (/** The page asks, and nobody pressed anything. */ byItself: boolean) => Promise<PublishList | string>;
   send: (list: string) => Promise<Published | string>;
-  words?: Words;
+  /** Where it isn't about a board. */
+  words?: Partial<Words>;
   /** What the list is of, as it is now. With it, the list is there by itself once someone gets to it, and again when this changes. */
   of?: string;
   /** One more each time something else on the page asks for the list. */
@@ -38,11 +44,10 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
   pending?: boolean;
   /** Whether the list is there to look at. */
   onOpen?: (open: boolean) => void;
-  /** Another button on the page is the main one. */
-  quiet?: boolean;
   onDone: (rows: Row[] | null) => void;
   onLater?: () => void;
 }) {
+  const words = { ...BOARD, ...its };
   const id = useId();
   const [list, setList] = useState<PublishList | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -161,7 +166,7 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
   if (!pending && !list && !rows && !trouble && !status) return null;
   return (
     <div ref={box} role="group" aria-label={words.label} className="grid min-w-0 gap-4 rounded-lg border border-border p-4">
-      {!list && pending && (of === undefined || trouble || rows || publishing) && <Button ref={look} type="button" variant={quiet ? "outline" : "default"} className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>{of === undefined ? "See what goes to GitHub" : "Look again"}</Button>}
+      {!list && pending && (trouble || rows || publishing) && <Button ref={look} type="button" className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>Look again</Button>}
       <p role="status" className={list && unread ? "font-medium" : "text-sm empty:sr-only"}>{status}</p>
       {trouble && <p ref={said} tabIndex={-1} role="alert" className="scroll-mt-20 font-medium">{trouble}</p>}
       {list && (

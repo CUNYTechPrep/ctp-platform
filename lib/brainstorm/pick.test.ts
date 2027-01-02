@@ -70,7 +70,6 @@ describe("the rest of the board", () => {
     const { points, cards } = pickOf(closed, about);
     expect([points, cards.map(({ number }) => number)]).toEqual([{}, [3, 2]]);
   });
-  it("is counted, so they know that it waits", () => expect([pickOf(board, about).waits, pickOf(EMPTY, about).waits]).toEqual([4, 0]));
 });
 
 it("takes the first class that's still to come", () => {

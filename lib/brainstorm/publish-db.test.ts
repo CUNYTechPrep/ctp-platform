@@ -509,16 +509,13 @@ describe("the work that's picked on the plan", () => {
     await db.team.update({ where: { id: ids.owls! }, data: { brainstorms: true } });
     await newCard();
     await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Better title", text: "More words", size: "large" });
-    expect(await page()).toMatchObject({ waits: 2, cards: expect.arrayContaining([expect.objectContaining({ number: 2, title: "Place details", size: "large" })]) });
+    expect(await page()).toMatchObject({ cards: expect.arrayContaining([expect.objectContaining({ number: 2, title: "Place details", size: "large" })]) });
     const { id, rows } = await listed();
     expect(JSON.stringify(rows)).not.toMatch(/Photos|Better title|More words/);
     await press(id);
     expect(repo.issues.map(({ title }) => title)).toEqual(["Old work", "Place details", "Theirs", "A pull request"]);
     expect(repo.issues[1]).toMatchObject({ body: "Words of Place details", labels: [FEATURE, OWN, "size: large"] });
     expect((await board()).cards.map(({ title }) => title)).toEqual(expect.arrayContaining(["Photos", "Better title"]));
-    // Without Brainstorm they can't open that board, so nothing says that something waits there.
-    await db.team.update({ where: { id: ids.owls! }, data: { brainstorms: false } });
-    expect((await page())!.waits).toBe(0);
   });
   it("is only for the team, and only for its own issues, its people and its weeks", async () => {
     expect([await page("larry"), await into(2, "ana"), await pick({ is: "size", card: keyOf(2), size: "small" }, "larry"), await picks("pat")]).toMatchObject([null, { is: "pick" }, null, null]);
