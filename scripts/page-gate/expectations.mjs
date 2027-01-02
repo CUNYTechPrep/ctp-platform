@@ -501,6 +501,8 @@ export const PAGES = {
       { name: "help, the levels", path: "/docs/levels", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
       { name: "help, policies", path: "/docs/policies", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
       { name: "help, policies for class and homework", path: "/docs/class-policies", matrix: ["desktop-light", "mobile-dark"], expect: PROGRAM_HELP },
+      { name: "help, conduct", path: "/docs/conduct", matrix: ["desktop-dark", "mobile-light"], expect: PROGRAM_HELP },
+      { name: "help, missing a class", path: "/docs/absences", matrix: ["desktop-light", "mobile-dark"], expect: PROGRAM_HELP },
       { name: "help, policies for using AI", path: "/docs/ai-policies", matrix: ["desktop-dark", "mobile-light"], expect: PROGRAM_HELP },
       { name: "help, drawing", path: "/docs/drawings", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.

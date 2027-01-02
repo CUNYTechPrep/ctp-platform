@@ -58,7 +58,7 @@ Use it. Also, know when to put it down. AI is a lever, and a lever multiplies wh
 
 ### Showing up
 
-Classes are recorded, but code review, homework reviews and project time only work if you're there. If life happens, tell your team and your TA before class.
+Classes are recorded, but code review, homework reviews and project time only work if you're there. If life happens, Slack your TA [2 business days before class](/docs/absences), and tell your team.
 
 Stuck for 15 minutes? Ask. Your section channel first, then your TA, then office hours. To grow the fastest you have to ask for help, and that's as true at a job as it is here.
 
@@ -195,7 +195,7 @@ It's the same ladder on every track: a team, your own project or interview prep.
 These aren't scores. Each one is met or excused:
 
 - **Homework and weekly entries:** all turned in. One or two late in the last two sprints is fine. With three or more, a promotion waits until the next sprint.
-- **Attendance:** you're in class. Can't make it? Follow the regular CTP protocol for absences. An unexcused absence means no promotion after that sprint's demo. The next sprint is a fresh start.
+- **Attendance:** you're in class. Can't make it? Follow [CTP's rules for absences](/docs/absences). An unexcused absence means no promotion after that sprint's demo. The next sprint is a fresh start.
 - **Cameras:** on when we're remote. Can't have yours on? Ask your TA to excuse you, and you don't have to share anything private to do it.
 
 ### What to link in your entries

@@ -38,8 +38,8 @@ describe("the help pages", () => {
   const files = readdirSync(folder).filter((file) => file.endsWith(".mdx"));
   const text = new Map(files.map((file) => [file.replace(/\.mdx$/, ""), readFileSync(`${folder}/${file}`, "utf8")]));
   const forOf = (name: string) => (/^for: \[?([\w, ]+)\]?$/m.exec(text.get(name) ?? "")?.[1]?.split(", ") ?? []) as Audience[];
-  /** Everyone the first is for, the second is for too. Staff without a section don't have the homework pages in their menu, but a link to one opens for them. */
-  const covers: Record<Audience, Audience[]> = { members: ["members"], program: ["members", "program", "homework"], homework: ["members", "homework"], reviewers: ["members", "program", "homework", "reviewers"], instructors: [...AUDIENCES].filter((one) => one !== "staff" && one !== "partners"), partners: ["members", "partners"], staff: ["members", "program", "staff"] };
+  /** Everyone the first is for, the second is for too. Staff without a section don't have the homework pages in their menu, but a link to one opens for them. A fellow who was dropped keeps those, and the program's pages don't open for them anymore. */
+  const covers: Record<Audience, Audience[]> = { members: ["members"], program: ["members", "program", "homework"], homework: ["members", "program", "homework"], reviewers: ["members", "program", "homework", "reviewers"], instructors: [...AUDIENCES].filter((one) => one !== "staff" && one !== "partners"), partners: ["members", "partners"], staff: ["members", "program", "staff"] };
 
   it("are all in the menu", () => {
     const { pages: listed } = JSON.parse(readFileSync(`${folder}/meta.json`, "utf8")) as { pages: string[] };
