@@ -54,6 +54,11 @@ describe("DevOps", () => {
     expect(weeks(at(5, 21))).toEqual([6, 7]);
     // In the last sprint there's no next one.
     expect(devOpsClasses({ ...dates, classes: classes.slice(0, 3) }, at(5, 21)).map(({ week }) => week)).toEqual([6]);
+    // Without a class in Week 6, Week 7's is the one that ends the sprint, and the next sprint's first one. So it counts.
+    const without = { ...dates, until: at(19), classes: [...classes.filter(({ week }) => week !== 6), { week: 8, startsAt: at(26) }] };
+    expect([null, at(5, 21)].map((pickedAt) => devOpsClasses(without, pickedAt).map(({ week }) => week))).toEqual([[5, 7], [7]]);
+    // One of an earlier week never does, also when the sprint has no class at all.
+    expect(devOpsClasses({ ...without, classes: without.classes.filter(({ week }) => week !== 5) }, at(-6)).map(({ week }) => week)).toEqual([7]);
     const picked = at(5, 21);
     const red = [build(9, false)];
     expect(good("DEVOPS", { builds: red }, at(12), picked)).toBe("can");
