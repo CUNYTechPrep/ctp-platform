@@ -16,7 +16,7 @@ You've joined a team with a codebase you didn't write. So first we get you set u
 
 You work on one thing all semester, for people who are going to use it. That means figuring out what they need, reading code you didn't write, and shipping a little every sprint.
 
-- **The CTP platform:** one app that CTP will actually use. Each team owns a piece of it, and plans it from a CTP staff member's wishlist. Each section can have a platform data team too, for the more data science side of the work: Tuesday's goes from a strange log pattern to the PR that likely caused it, Friday's reviews PRs before they merge.
+- **The CTP platform:** one app that CTP will actually use. Each team owns a piece of it, and plans it from ideas that CTP staff share. That includes data work, like going from a strange log pattern to the PR that likely caused it, or reviewing PRs before they merge.
 - **Enterprise Labs:** a project for a partner company, run with the partner.
 - **Your own project:** solo, or with one or two other fellows. The core features we agree on in Week 2 become your requirements. If you stay solo, you're paired with a team for standups and code review.
 - **Interview prep:** no project. [Interview prep](/class-docs/interview-prep) says what you do instead.
@@ -26,7 +26,7 @@ You work on one thing all semester, for people who are going to use it. That mea
 You pick between Week 1 and Week 2, on the platform. It's one piece of your Week 1 homework, so think about it early.
 
 - Got an idea? Pitch it. Your whole section can read it, so it's also how you find a team.
-- Rank your choices, at least four. Did you pitch? Your own idea can be one of them. The pitches are there, right next to Enterprise Labs, a platform team, the platform data team, and interview prep with no project. Pick a platform team and I'll put you on one.
+- Rank your choices, at least four. Did you pitch? Your own idea can be one of them. The pitches are there, right next to Enterprise Labs, a platform team, and interview prep with no project. Pick a platform team and I'll put you on one.
 - Pitching a project for class credit? Then you don't rank anything. You'll do your project, solo or with a team.
 - Your ranking is an ask. I decide the teams, and you'll have yours before your Week 2 class.
 
@@ -69,9 +69,9 @@ Stuck for 15 minutes? Ask. Your section channel first, then your TA, then office
 
 Your team is set before class starts, so we get right to work.
 
-- Every team writes its first issues, so you're already moving when the first sprint begins in Week 3.
-- Your team lists the features it's planning, each with the week it's due. The features go in GitHub, one issue each, with the week as its milestone.
-- On a platform team, you work out who's TPM, DevOps, Security and Platform each sprint. The roles go on your team's page on the platform.
+- Every team writes its first issues and plans its first sprint, which starts this week.
+- Your team lists the features it wants to build, one GitHub issue each. The ones for this sprint get the week they're due as their milestone, and the rest wait in your [Backlog](/docs/your-team#the-backlog).
+- On a platform team, you pick who's TPM, DevOps, Security and Platform this sprint. Every role needs someone before the sprint starts. The roles go on your team's page on the platform.
 - On an Enterprise Labs team, you don't have those four roles, and your partner decides how you plan the work. That doesn't change how you move up the ladder.
 - Building your own project? You and I agree on its core features this week.
 - There's a baseline quiz, so that in Week 12 you can see how far you've moved.
@@ -82,66 +82,68 @@ Start in class, finish by the end of the week. From here on your team writes its
 
 Platform teams rotate them every sprint, and everybody gets a turn:
 
-- **TPM:** turns the staff wishlist into issues with the team, runs the standups, and leaves a handoff note. It's extra work, so look at your calendar before you pick.
+- **TPM:** turns staff ideas into issues with the team, runs the standups, and leaves a handoff note. It's extra work, so look at your calendar before you pick.
 - **DevOps:** keeps CI green and deploys going out.
 - **Security:** reviews the team's PRs for secrets and access rules.
 - **Platform:** keeps your team in step with Core, the shared code, and gets its components into the shared UI kit.
 
-## Week 3: Review of the Weeks 1 and 2 Coding Problems
-
-We go back over the coding problems you've already done: two pointers, sliding window and hash maps. If I flagged your solution, you share it and talk us through it. Getting the answer is half of it, saying how you got there is the other half. Then we plan the first sprint.
-
 ### How sprints work
 
-We work in two-week sprints, starting this week, and the class that ends one sprint starts the next: a retro on the one that just ended, then planning the next one.
+We work in two-week sprints, starting this week, and the class that ends one sprint starts the next: a retro on the one that just ended, then planning the next one. The last sprint ends differently: you demo it in Week 12, its retro is part of that week's homework, and the final demos are in Week 13.
 
 In the middle there's a quick standup check-in, and teams demo the sprint before. We split into three groups and demo to each other, one feature and one bug, live, about three minutes a team. No slides, and a different person presents each time.
 
 There's a second standup midweek, in Slack: three lines on what's done, what's next, and what's blocked.
 
+## Week 3: Review of the Weeks 1 and 2 Coding Problems
+
+We go back over the coding problems you've already done: two pointers, sliding window and hash maps. If I flagged your solution, you share it and talk us through it. Getting the answer is half of it, saying how you got there is the other half. Then a show and tell, so you get practice presenting before the real demos.
+
 ## Week 4: Review of the Weeks 1 to 3 Design Exercises
 
-Same idea, this time with your requirements, your schema and your API. What would you build first, and what breaks when more people show up? Then a show and tell, so you get practice presenting before the real demos.
+Same idea, this time with your requirements, your schema and your API. What would you build first, and what breaks when more people show up? A retro, then planning.
 
 ## Week 5: Access Control
 
-Fall answered "who are you?" This answers "what are you allowed to do?" Roles, ownership and sharing. A retro, then planning.
+Fall answered "who are you?" This answers "what are you allowed to do?" Roles, ownership and sharing. Then the first sprint demos.
 
 ## Week 6: Production Databases
 
-What changes when the data belongs to real people? I'll show you how to change the schema of a live database safely. Then I'll restore from a backup, because a backup you haven't restored is a rumor. The career coaches join us for offer negotiation. Then demos, and your first shot at a promotion.
+What changes when the data belongs to real people? I'll show you how to change the schema of a live database safely. Then I'll restore from a backup, because a backup you haven't restored is a rumor. The career coaches join us for offer negotiation. A retro, then planning, and your first shot at a promotion.
 
 ## Week 7: Review of the Weeks 3 to 6 Coding Problems
 
-Stacks, Big O and graphs. How would you spot the same pattern in a problem you've never seen? A retro, then planning.
+Stacks, Big O and graphs. How would you spot the same pattern in a problem you've never seen? Then demos.
 
 ## Week 8: Review of the Weeks 4 to 7 Design Exercises
 
 - Note (Tuesday): Next week, on March 30, we have class, and CUNY runs a Monday schedule that day. If that's a conflict, tell me early.
 
-Four different apps, so which decisions keep coming back? Then demos.
+Four different apps, so which decisions keep coming back? A retro, then planning.
 
 ## Week 9: Performance and Optimization
 
-Measure first, find the one bottleneck, fix it, measure again. That works on a slow query, a busy server and a heavy page load. A retro, then planning.
+Measure first, find the one bottleneck, fix it, measure again. That works on a slow query, a busy server and a heavy page load. Then demos.
 
 ## Week 10: Event-Driven Systems
 
-Scheduled work, webhooks, jobs that kick off other jobs, live updates pushed to the browser. So what do you do when step three of five fails? Then demos.
+Scheduled work, webhooks, jobs that kick off other jobs, live updates pushed to the browser. So what do you do when step three of five fails? A retro, then planning.
 
 ## Week 11: First Week on the Job
 
 - Date: Monday, April 19 to Friday, April 30: spring break, no CTP class and no homework
 
-The career coaches are back, this time for what happens after you say yes to the offer. A retro, then planning.
+The career coaches are back, this time for what happens after you say yes to the offer. Then demos.
 
 ## Week 12: Container Orchestration
 
 What runs your app when there's more than one copy of it? Scheduling, health checks, restarts, rolling updates and scaling. Then demos, and the end assessment quiz.
 
+This week's homework includes a project retro: a few questions in the end of semester survey.
+
 ## Week 13: Final Demos
 
-Your project, or your last Interview Prep Task if you don't have a project, live. We split into smaller groups and demo to each other. Then a retro on the last sprint, and the last promotions of the spring. Then graduation!
+Your project, or your last Interview Prep Task if you don't have a project, live. We split into smaller groups and demo to each other. Then the last promotions of the spring. Then graduation!
 
 ## Homework guide
 
@@ -154,6 +156,7 @@ Homework is its own thing, separate from your project. It's due every week, befo
 - **Your weekly entry:** one claim for each dimension of the ladder. The [Fellow ladder](/class-docs/ladder) covers what goes in it.
 - **Interview Prep Tasks:** one a sprint from Week 3. [Interview prep](/class-docs/interview-prep) says who has to do them.
 - **Fireside chats:** when the other section has one, watch the recording.
+- **Project retro:** in Week 12 only, a few questions in the end of semester survey.
 
 ### When you're stuck
 

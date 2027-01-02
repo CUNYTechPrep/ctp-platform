@@ -70,6 +70,10 @@ export async function answerExcuse(db: Db, viewer: HomeworkViewer, id: string, {
   const { item, user } = request;
   if (!canAnswerFor(viewer, { ...item, userId: request.userId, authorClosed: false, authorSections: user.sectionMemberships.map(({ section }) => section) })) return "missing";
   return db.$transaction(async (tx) => {
+    // The record and who decided need both accounts, and whoever excuses all of someone's old work has locked them before the requests
+    // (late-joiner.ts). In the same order here, so the two never wait for each other.
+    const accounts = await tx.$queryRaw<{ status: string }[]>`SELECT status::text AS status FROM users WHERE id = ANY(${[viewer.userId, request.userId]}) ORDER BY id FOR SHARE`;
+    if (accounts.some(({ status }) => status === "CLOSED")) return "missing";
     // Two people can answer at once. The second waits here, and then its record says what the first did.
     await tx.$queryRaw`SELECT id FROM excuse_requests WHERE id = ${id} FOR UPDATE`;
     const before = await tx.excuseRequest.findUnique({ where: { id }, select: { status: true } });

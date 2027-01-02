@@ -263,6 +263,22 @@ export const SendsFromOneOfTwoTabs: Story = {
   },
 };
 
+/** The first try didn't arrive, and the second one does. What the page said about the first goes away when they send again. */
+export const SendsAfterAnError: Story = {
+  render: () => <SendClaim {...sending} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("What you did, and why it's strong"), " And it was fixed.");
+    post.mockResolvedValueOnce(null);
+    await userEvent.click(canvas.getByRole("button", { name: "Send it again" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("The platform can't be reached right now.");
+    post.mockResolvedValueOnce({ status: 200, data: { updatedAt: "2027-03-09T15:00:00.000Z" } });
+    await userEvent.click(canvas.getByRole("button", { name: "Send it again" }));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith(sending.back));
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
 /** The part about agents has their chats next to it. */
 export const ChangeAgents: Story = {
   render: () => <SendClaim {...sending} part="agents" state={{ words: "a", feedback: said({ notYet: true, note: "Show what you asked next." }) }} answered={{ claim: claims.agents, at: null, first: false }} work={{ level: 2, week: 4, items: [], homework: [], activity: { sprint: 1, roles: [], standups: [], gitHub: null, without: [] } }} />,
