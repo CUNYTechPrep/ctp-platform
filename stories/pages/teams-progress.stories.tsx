@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { OthersPage, PeoplePage, SprintPage, type TeamPageProps } from "@/app/me/team/team-view";
+import { OthersPage, PeoplePage, type TeamPageProps } from "@/app/me/team/team-view";
 import { BoardView } from "@/app/me/teams/board-view";
 import { RecapView } from "@/app/me/teams/recap/recap-view";
 import type { DashboardPages } from "@/lib/dashboard/pages";
@@ -40,9 +40,9 @@ const milestone: NonNullable<TeamProgress["milestone"]> = {
   ],
 };
 
-/** With the GitHub app on the team's repo. */
+/** With the GitHub app on the team's repo. A team with sprints here has it under Sprint, and the others on their own page. */
 export const Milestone: Story = {
-  render: () => <SprintPage {...own({ ...owls, milestone })} sprint={null} />,
+  render: () => <PeoplePage {...own({ ...owls, plansHere: false, milestone })} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const week = within(canvas.getByRole("region", { name: "Week 6 milestone" }));
@@ -66,7 +66,7 @@ export const WhoDoesWhat: Story = {
 const lunch = { title: "Leftover lunch", by: "Ana Lima", about: "", pitch: { title: "Leftover lunch", problem: "My office throws food away after every meeting.", audience: "Anyone who works in a big building", canDo: ["Post what's left", "Claim a portion", "See what was saved"], solo: false, lookingFor: "Someone who likes maps" } };
 /** A new team reads what it was put together for, before staff gave it a project. One that plans somewhere else has it on its one page. */
 export const ANewTeam: Story = {
-  render: () => <SprintPage {...own({ ...owls, plansHere: false, project: "", projectUrl: null, badges: [], streak: 0, from: lunch })} sprint={null} />,
+  render: () => <PeoplePage {...own({ ...owls, plansHere: false, project: "", projectUrl: null, badges: [], streak: 0, from: lunch })} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Leftover lunch. C12, Spring")).toBeVisible();
@@ -76,9 +76,9 @@ export const ANewTeam: Story = {
   },
 };
 
-/** Once it has a project, the pitch is there to look back at, at the end of This sprint. */
+/** Once it has a project, the pitch is there to look back at, at the end. */
 export const FromAChoice: Story = {
-  render: () => <SprintPage {...own({ ...owls, from: { title: "Night map", by: null, about: "Places to study after ten.", pitch: null } })} sprint={null} />,
+  render: () => <PeoplePage {...own({ ...owls, from: { title: "Night map", by: null, about: "Places to study after ten.", pitch: null } })} />,
   play: async ({ canvasElement }) => {
     const card = within(within(canvasElement).getByRole("region", { name: "What you're building" }));
     await expect(card.getByText("From your section's list")).toBeVisible();
@@ -88,7 +88,7 @@ export const FromAChoice: Story = {
 
 /** A partner's team plans its own way, and has its people, homework and badges on its one page. */
 export const PlansSomewhereElse: Story = {
-  render: () => <SprintPage {...own({ ...owls, plansHere: false, people: owls.people.map((one) => ({ ...one, roles: [] })) })} sprint={null} />,
+  render: () => <PeoplePage {...own({ ...owls, plansHere: false, people: owls.people.map((one) => ({ ...one, roles: [] })) })} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("navigation", { name: "Sprints" })).toBeNull();
@@ -102,14 +102,14 @@ export const PlansSomewhereElse: Story = {
 };
 
 export const MilestoneFinished: Story = {
-  render: () => <SprintPage {...own({ ...owls, badges: earned([3, 4, 5, 6], [3, 4, 5]), milestone: { ...milestone, features: milestone.features.map((one) => ({ ...one, done: true })) } })} sprint={null} />,
+  render: () => <PeoplePage {...own({ ...owls, plansHere: false, badges: earned([3, 4, 5, 6], [3, 4, 5]), milestone: { ...milestone, features: milestone.features.map((one) => ({ ...one, done: true })) } })} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/^The team has the Week 6 milestone badge\./)).toBeVisible();
   },
 };
 
 export const NothingPlanned: Story = {
-  render: () => <SprintPage {...own({ ...owls, repoUrl: url(""), milestone: { ...milestone, url: null, features: [] } })} sprint={null} />,
+  render: () => <PeoplePage {...own({ ...owls, plansHere: false, repoUrl: url(""), milestone: { ...milestone, url: null, features: [] } })} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/A week with nothing planned has no badge\./)).toBeVisible();
@@ -120,7 +120,7 @@ export const NothingPlanned: Story = {
 };
 /** In a repo with other teams, an issue is the team's by its label. */
 export const NothingPlannedInASharedRepo: Story = {
-  render: () => <SprintPage {...own({ ...owls, repoUrl: url(""), repoLabels: ["module: map"], milestone: { ...milestone, url: null, features: [] } })} sprint={null} />,
+  render: () => <PeoplePage {...own({ ...owls, plansHere: false, repoUrl: url(""), repoLabels: ["module: map"], milestone: { ...milestone, url: null, features: [] } })} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/A week with nothing planned has no badge\./)).toHaveTextContent("give the feature's issue the label type: feature, your team's label module: map and the milestone \"Week 6\"");
   },
@@ -128,7 +128,7 @@ export const NothingPlannedInASharedRepo: Story = {
 
 /** The week before ended short, and the platform hasn't seen every issue of this one. */
 export const LeftFromLastWeek: Story = {
-  render: () => <SprintPage {...own({ ...owls, milestone: { ...milestone, unseen: true, behind: { week: 5, url: url("milestone/5"), features: ["Sign in with GitHub"] } } })} sprint={null} />,
+  render: () => <PeoplePage {...own({ ...owls, plansHere: false, milestone: { ...milestone, unseen: true, behind: { week: 5, url: url("milestone/5"), features: ["Sign in with GitHub"] } } })} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("One feature of Week 5 is still open")).toBeVisible();
@@ -171,15 +171,15 @@ export const TwoTeams: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "Paper Boats" })).toBeVisible();
-    await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getByRole("link", { name: "Night Owls" })).toHaveAttribute("href", "/me/team/people?team=owls");
-    await expect(canvas.getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+    await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getByRole("link", { name: "Night Owls" })).toHaveAttribute("href", "/me/team?team=owls");
+    await expect(canvas.getByRole("link", { name: "Sprint" })).toHaveAttribute("href", "/me/sprint?team=boats");
     await expect(canvas.getByText(/^None yet/)).toBeVisible();
   },
 };
 
 /** Fellows who do interview prep instead. Nothing on it asks for a milestone or a role. */
 export const WithoutAProject: Story = {
-  render: () => <SprintPage {...own({ ...owls, id: "un", name: "Unassigned", noProject: true, onGitHub: false, project: "", projectUrl: null, badges: [], streak: 0 })} sprint={null} />,
+  render: () => <PeoplePage {...own({ ...owls, id: "un", name: "Unassigned", noProject: true, onGitHub: false, project: "", projectUrl: null, badges: [], streak: 0 })} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "Unassigned" })).toBeVisible();

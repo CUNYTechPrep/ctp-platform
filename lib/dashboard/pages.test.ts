@@ -30,8 +30,8 @@ describe("the pages of a dashboard", () => {
   });
 
   it("have the team of whoever is on one, and all teams for whoever may see them", () => {
-    expect(titles(viewer(place("FELLOW")), [], false, { own: true, all: true })).toEqual(["Dashboard", "Your team", "Sprint recap", "Your AI"]);
-    expect(titles(viewer(place("TA")), [], false, { own: false, all: true })).toEqual(["Dashboard", "Sprint recap"]);
+    expect(titles(viewer(place("FELLOW")), [], false, { own: true, sprints: true, all: true })).toEqual(["Dashboard", "Sprint", "Your team", "Sprint recap", "Your AI"]);
+    expect(titles(viewer(place("TA")), [], false, { own: false, sprints: false, all: true })).toEqual(["Dashboard", "Sprint recap"]);
   });
 
   it("leave what they turned in for a fellow who was dropped", () => {

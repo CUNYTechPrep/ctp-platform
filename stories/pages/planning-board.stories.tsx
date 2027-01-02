@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
-import { WorkPage, type PlanPageProps } from "../../app/me/team/planning/planning-steps";
+import { WorkPage, type PlanPageProps } from "../../app/me/sprint/planning/planning-steps";
 import { EMPTY, suggest, takeStep, viewOf, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "../../lib/brainstorm/board";
 import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../../lib/homework/help-note";
 import type { Row } from "../../lib/brainstorm/outgoing";
@@ -11,7 +11,7 @@ import type { DashboardPages } from "../../lib/dashboard/pages";
 import { teamOf } from "../own-plan-view";
 import { planning } from "../sprint-data";
 
-const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
+const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const day = (date: string) => new Date(`2027-${date}T20:00:00.000Z`);
 const owls = { id: "owls", name: "Night Owls" };
 const issue = (number: number, title: string, more: Partial<BoardIssue> = {}): BoardIssue => ({ key: `map#${number}`, number, title, url: `https://github.com/example/map/issues/${number}`, open: true, own: true, team: owls, size: "medium", week: 5, due: day("03-05"), assigneeIds: ["1"], blockedBy: [], ...more });
@@ -68,14 +68,14 @@ const works = (ask: () => Response = () => reply({ is: "no answer" })) =>
     return reply({ is: "board", page: pageOf(board) });
   }) as never);
 
-/** The Work step of a team that has the board. */
+/** Planning, of a team that has the board. */
 const BoardOf = ({ board: page, canPublish = false, ...rest }: PlanPageProps & { board: BoardPage; canPublish?: boolean }) => <WorkPage {...rest} work={{ is: "board", page, canPublish }} />;
 
 const meta = {
   title: "Pages/Planning board",
   component: BoardOf,
   parameters: { layout: "fullscreen", nextjs: { appDirectory: true } },
-  args: { frame: { pages, current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), sprint: planning, board: pageOf(planned) },
+  args: { frame: { pages, current: "/me/sprint" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), /** Its Backlog is the one on the board. */ sprint: { ...planning, work: planning.work && { ...planning.work, backlog: [] } }, board: pageOf(planned) },
   beforeEach: () => {
     [board, version, left] = [planned, 0, 12];
     aboutCard = { is: "same" };
@@ -93,10 +93,10 @@ const cardsIn = (canvas: Canvas, list: string) => within(canvas.getByRole("list"
 /** A sprint while the team plans it: cards for each teammate and week, one left from before, and two that get in each other's way. */
 export const Planning: Story = {
   play: async ({ canvas }) => {
-    const tabs = within(canvas.getByRole("navigation", { name: "Pages of Night Owls" }));
-    await expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Backlog", "Standup", "People"]);
+    const tabs = within(canvas.getByRole("navigation", { name: "Pages of the sprint" }));
+    await expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Standup"]);
     await expect(tabs.getByRole("link", { name: "Planning" })).toHaveAttribute("aria-current", "page");
-    await expect(within(canvas.getByRole("navigation", { name: "Plan of the sprint" })).getByRole("link", { name: "Work" })).toHaveAttribute("aria-current", "page");
+    await expect(within(canvas.getByRole("navigation", { name: "Pages of Planning" })).getByRole("link", { name: "Goal and work" })).toHaveAttribute("aria-current", "page");
     // Publish is far down on a phone.
     await expect(canvas.getByText(/^3 cards have something that isn't on GitHub yet\./)).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Go to Publish" })).toHaveAttribute("href", "#to-github");
@@ -168,7 +168,7 @@ export const Moves: Story = {
 };
 
 const someday = { ...facts, issues: [...facts.issues, ...["Offline map", "Open a place in Maps", "Say how loud it is", "Show the way there", "Save a place for later", "Places with outlets", "Spanish", "Opening hours in summer"].map((title, index) => issue(30 + index, title, { week: null, due: null, assigneeIds: [], size: null }))] };
-/** What's for later: open issues without a week, and new cards. A long one is short at first. */
+/** What's for later: open issues without a week, and new cards. All of them show. */
 export const Backlog: Story = {
   args: { board: pageOf(planned, {}, someday) },
   beforeEach: () => {
@@ -183,6 +183,7 @@ export const Backlog: Story = {
   },
   play: async ({ canvas }) => {
     await expect(cardsIn(canvas, "Backlog")).toHaveLength(8);
+    await expect(canvas.getByRole("link", { name: /^New issue/ })).toBeVisible();
     // Into the Backlog: no week and nobody on it, so no points.
     await userEvent.click(canvas.getByRole("button", { name: "Move Place details #8" }));
     // It's on GitHub, so it can't go back to the ones that nobody sorted.
@@ -190,13 +191,8 @@ export const Backlog: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Put it here Backlog" }));
     await waitFor(() => expect(within(canvas.getByRole("list", { name: "Changes to Place details" })).getByRole("listitem")).toHaveTextContent("Into the Backlog, without a week or a person"));
     await expect(lane(canvas, "Maya Okafor (you)").getByText("2 points, and on 1 card with someone")).toBeVisible();
-    // The whole Backlog opens, so the card that just moved is there.
     await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Move Place details #8" })).toHaveFocus());
-    await userEvent.click(canvas.getByRole("button", { name: "Show fewer" }));
-    await expect(cardsIn(canvas, "Backlog")).toHaveLength(8);
-    await userEvent.click(canvas.getByRole("button", { name: "Show all 9" }));
-    await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
     // Out of it: the place says who and which week.
     await userEvent.click(canvas.getByRole("button", { name: "Move Offline map #30" }));
     await userEvent.click(canvas.getByRole("button", { name: "Put it here Ana Lima, Week 6" }));

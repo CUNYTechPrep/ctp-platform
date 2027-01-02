@@ -73,8 +73,8 @@ export const OnATeam: Story = {
     const team = within(canvas.getByRole("region", { name: "Your team" }));
     await expect(team.getByRole("heading", { name: "Night Owls" })).toBeVisible();
     await expect(team.getByRole("link", { name: "Night Owls" })).toHaveAttribute("href", "/me/team");
-    await expect(team.getByRole("link", { name: "This sprint of Night Owls" })).toHaveAttribute("href", "/me/team");
-    await expect(team.getByRole("link", { name: "Standup notes of Night Owls" })).toHaveAttribute("href", "/me/team/standup");
+    await expect(team.getByRole("link", { name: "This sprint of Night Owls" })).toHaveAttribute("href", "/me/sprint");
+    await expect(team.getByRole("link", { name: "Standup notes of Night Owls" })).toHaveAttribute("href", "/me/sprint/standup");
     await expect(team.getByText("With Ana Lima and Ben Cole")).toBeVisible();
     // Only what's close to a limit or stopped is there right away.
     await expect(team.getByText("Summaries, production key: $2.80 of $3.00 used")).toBeVisible();
@@ -371,8 +371,8 @@ export const Advancement: Story = {
     await expect(standups.getByText("You wrote this on March 5")).toBeVisible();
     await expect(standups.getAllByText("Ana Lima wrote this on March 5")).toHaveLength(2);
     // Each week opens its own notes.
-    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/team/standup?team=owls&week=6");
-    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/team/standup?team=owls&week=5");
+    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/sprint/standup?team=owls&week=6");
+    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/sprint/standup?team=owls&week=5");
     await expect(canvas.getByText("Show the sprint before")).toBeVisible();
     await expect(canvas.getByText("Unexcused absence")).toBeVisible();
     // Every class is in the table, and only what they can ask about is under it.

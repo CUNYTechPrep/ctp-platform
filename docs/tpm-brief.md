@@ -8,7 +8,7 @@ owns the plan.
 It reads the team's planned features on GitHub, where the milestone is the week
 each one is due ([github-workflow.md](github-workflow.md#planned-features)).
 
-It ends with a link to the team's plan on the platform (`/me/team`), once `PLATFORM_URL` is set. That page has the whole plan by
+It ends with a link to the team's plan on the platform (`/me/sprint`), once `PLATFORM_URL` is set. That page has the whole plan by
 milestone and by week, the burndown and the standup notes. Both go by the same rules, in `lib/team-plan/rules.ts`. The page reads only what GitHub's
 events told the platform ([github-app.md](github-app.md)), so it doesn't have what moved to another week, how many comments are open, requested
 changes, new commits since a review, or failing checks. Notes of a standup never go to Slack.

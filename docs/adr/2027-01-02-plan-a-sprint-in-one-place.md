@@ -1,6 +1,6 @@
 # Plan a sprint in one place
 
-- **Status:** Proposed
+- **Status:** Proposed. [Sprint has its own entry](2027-01-02-sprint-has-its-own-entry.md) changes where it is, and joins the goal, the work and the Backlog
 - **Date:** 2027-01-02
 
 ## Context

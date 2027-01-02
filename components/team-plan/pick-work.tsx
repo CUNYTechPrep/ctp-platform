@@ -1,15 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { AdvancementCard, More } from "@/components/advancement/card";
+import { AdvancementCard } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
 import { HelpIcon } from "@/components/ctp/help-icon";
 import { SizeKey } from "@/components/team-plan/burndown";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/sonner";
 import type { Published, PublishList } from "@/lib/brainstorm/outgoing";
@@ -27,8 +25,6 @@ const some = (count: number, one: string) => `${count} ${one}${count === 1 ? "" 
 /** Check, issue, who, size and due, in a row where there's room. */
 const COLUMNS = "md:grid-cols-[1.5rem_minmax(0,1fr)_12.5rem_8rem_11rem]";
 const SELECT = "h-9 w-full rounded-md border border-input bg-background px-2 text-base disabled:opacity-50 sm:text-sm";
-/** How much of a long Backlog is open. */
-const FIRST = 12;
 
 const sendStep = ({ teamId, sprint }: PickPage, step: PickStep["step"], heard: (status: number) => void) => talk<{ is: "pick"; page: PickPage }>(PATH, { method: "PUT", body: JSON.stringify({ teamId, sprint, step }) }, undefined, heard);
 const askForList = ({ teamId, sprint }: PickPage, byItself: boolean) => talk<PublishList>(`${PATH}/publish`, { method: "POST", body: JSON.stringify({ teamId, sprint, ...(byItself && { byItself }) }) });
@@ -38,7 +34,7 @@ const send = (list: string, heard: (status: number) => void) => talk<Published>(
 const WORDS = { label: "Publish the work", nothing: "There's nothing to change on GitHub.", stays: "This doesn't go to GitHub" };
 
 /** The work of a sprint, for a team without the board: a list to pick from, and then what would go to GitHub, with the button that puts it there. */
-export function WorkToPick({ pick }: { pick: PickPage }) {
+export function WorkToPick({ pick, newIssue }: { pick: PickPage; /** The way to add one to the Backlog. */ newIssue?: ReactNode }) {
   const router = useRouter();
   const [page, setPage] = useState(pick);
   const [from, setFrom] = useState(pick);
@@ -62,7 +58,7 @@ export function WorkToPick({ pick }: { pick: PickPage }) {
     <>
       <WaitsForPublish count={changed.length} what="issue" />
       <AdvancementCard id="work" title="Work" wide help={<HelpIcon about="picking work" />}>
-        <PickWork page={page} onPage={setPage} saving={saving} />
+        <PickWork page={page} onPage={setPage} saving={saving} newIssue={newIssue} />
       </AdvancementCard>
       <AdvancementCard id="to-github" title="Publish" wide>
         <p>{changed.length > 0 ? "This is what you picked and isn't on GitHub yet: the week, the size and who does it. Read it with your team before you publish it." : "GitHub has everything you picked."}</p>
@@ -81,7 +77,7 @@ export function WorkToPick({ pick }: { pick: PickPage }) {
 }
 
 /** Which issues are in the sprint, with who, how big and by when, and the Backlog to pick from. Each change is kept right away. */
-export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (page: PickPage) => void; saving: RefObject<Promise<void>> }) {
+export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; newIssue?: ReactNode; onPage: (page: PickPage) => void; saving: RefObject<Promise<void>> }) {
   const router = useRouter();
   const id = useId();
   const [said, setSaid] = useState("");
@@ -213,15 +209,14 @@ export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (pa
           <h3 className="font-heading text-lg font-semibold">Backlog</h3>
           <p className="text-sm text-muted-foreground">{some(backlog.length, "issue")}</p>
         </div>
-        <Button asChild size="sm" variant="outline"><Link href={`/me/team/backlog/new?${new URLSearchParams({ from: "plan", sprint: String(page.sprint), team: page.teamId })}`}>New issue</Link></Button>
+        {newIssue}
       </div>
       {backlog.length === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. A feature, bug, chore or docs from GitHub without a week&apos;s milestone shows up here too.</p> : (
         <div className="grid gap-4">
           <div>
             <div aria-hidden="true" className={cn("hidden gap-x-4 pb-2 text-sm font-medium text-muted-foreground md:grid", COLUMNS)}><span /><span>Issue</span><span /><span>Size</span></div>
-            {rows(backlog.slice(0, FIRST), "Backlog")}
+            {rows(backlog, "Backlog")}
           </div>
-          {backlog.length > FIRST && <More text={`Show the ${backlog.length - FIRST} others`}>{rows(backlog.slice(FIRST), "The rest of the Backlog")}</More>}
         </div>
       )}
     </div>

@@ -16,7 +16,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const menu: SiteMenu = {
-  main: [{ url: "/me", title: "Dashboard" }, { url: "/homework", title: "Homework" }, { url: "/me/team", title: "Your team" }, { url: "/class-docs", title: "Class docs" }],
+  main: [{ url: "/me", title: "Dashboard" }, { url: "/homework", title: "Homework" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }, { url: "/class-docs", title: "Class docs" }],
   more: [{ url: "/directory", title: "Directory" }],
   teams: [],
 };
@@ -96,7 +96,7 @@ export const MenuOnAPhone: Story = {
       await userEvent.click(await within(canvasElement).findByRole("button", { name: "Open the menu" }));
       const all = within(await screen.findByRole("navigation", { name: "All pages" }));
       await waitFor(() => expect(all.getByRole("link", { name: "Directory" })).toBeVisible());
-      await expect(all.getAllByRole("link").map(({ textContent }) => textContent)).toEqual(["Dashboard", "Homework", "Your team", "Class docs", "Directory", "Help", "Development help"]);
+      await expect(all.getAllByRole("link").map(({ textContent }) => textContent)).toEqual(["Dashboard", "Homework", "Sprint", "Your team", "Class docs", "Directory", "Help", "Development help"]);
       await expect(all.getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
     } finally {
       await page.viewport(innerWidth, innerHeight);

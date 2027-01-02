@@ -92,7 +92,7 @@ closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whethe
 
 ## Role badges
 
-`lib/team-badges/role-checks.ts` has the rules, and `/me/team/roles/devops` and its neighbors show them. For the fellow who
+`lib/team-badges/role-checks.ts` has the rules, and `/me/sprint/roles/devops` and its neighbors show them. For the fellow who
 the team picked, the platform counts whether the sprint had one good week ([record](adr/2026-12-30-one-good-week-for-a-role-badge.md)). A bad week never undoes a good one. Once the sprint is over, staff and instructors give the badge ([record](adr/2026-12-29-staff-give-role-badges.md)).
 
 | Badge | A good week |
@@ -119,7 +119,7 @@ the team picked, the platform counts whether the sprint had one good week ([reco
 
 ## What helps with a role
 
-`lib/team-badges/role-helpers.ts` reads the same builds, alerts and pull requests for the pages under `/me/team/roles`. Everyone on the team can open them, so they
+`lib/team-badges/role-helpers.ts` reads the same builds, alerts and pull requests for the pages under `/me/sprint/roles`. Everyone on the team can open them, so they
 never say who did something. How the badge is going stays with the one who has the role.
 
 - **DevOps:** main now, each time a workflow went red until its next green run, and the latest builds
@@ -130,7 +130,7 @@ never say who did something. How the badge is going stays with the one who has t
 
 ## Try it on your computer
 
-`pnpm db:seed` makes up repos for the Night Owls, the Day Larks and the two platform teams. Nothing asks GitHub. To see it, sign in as Maya and open `/me/team`.
+`pnpm db:seed` makes up repos for the Night Owls, the Day Larks and the two platform teams. Nothing asks GitHub. To see it, sign in as Maya and open `/me/sprint`.
 `lib/github/webhook-db.test.ts` sends signed events to the route, and it's a good place to start when you add one.
 
 ## Register it

@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { SharedBacklogPage } from "../../app/me/team/team-view";
+import { AllTeamsPage } from "../../app/me/sprint/planning/planning-steps";
 import { Toaster } from "../../components/ui/sonner";
 import type { PublishList, Row } from "../../lib/brainstorm/outgoing";
 import type { SharedIssue, SharedPage } from "../../lib/brainstorm/shared";
@@ -34,12 +34,12 @@ const dialog = async () => {
 
 const meta = {
   title: "Pages/Shared backlog",
-  component: SharedBacklogPage,
-  args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }], current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), shared, takes: true },
-  parameters: { pathname: "/me/team/backlog" },
+  component: AllTeamsPage,
+  args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }], current: "/me/sprint" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), sprint: planning, shares: true, shared, takes: true },
+  parameters: { pathname: "/me/sprint/planning/all-teams" },
   beforeEach: () => { const undo = post.install(); answers(became({ is: "done", number: 40 })); return undo; },
   decorators: [(Story) => <><Story /><Toaster /></>],
-} satisfies Meta<typeof SharedBacklogPage>;
+} satisfies Meta<typeof AllTeamsPage>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

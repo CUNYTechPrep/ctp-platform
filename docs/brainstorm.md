@@ -1,6 +1,6 @@
 # The Planning board
 
-A board where a team plans its sprint, in the **Work** step of the team's Planning tab. In the code, the database and the audit log it's called `brainstorm`, its first name. They collect ideas, make cards of them, and say who does what in which week. An AI suggests, and the team decides.
+A board where a team plans its sprint, under the goal on **Planning**. In the code, the database and the audit log it's called `brainstorm`, its first name. They collect ideas, make cards of them, and say who does what in which week. An AI suggests, and the team decides.
 The record: [Brainstorm is a board that the team shares](adr/2026-12-30-brainstorm-is-a-team-board.md). What fellows read: [the help page](../content/docs/planning.mdx).
 
 ## Turning it on
@@ -10,11 +10,11 @@ Both have to be on:
 - **For a team:** its staff or instructors tick **It has the Planning board** in the team's form (`teams.brainstorms`). It's off at first. A team with an EPL partner, or one that plans somewhere else, can't have it
 - **For everyone:** the flag `brainstorm` at `/platform/flags`. Turning it off closes every board, and what's on them stays. It's [locked](experiments.md#locked-flags), so it starts off, and only staff who manage locked flags turn it on
 
-While one is off, the Work step has the [list to pick from](#picking-the-work-on-the-plan) (`loadWork`), and the board's route answers 404.
+While one is off, Planning has the [list to pick from](#picking-the-work-on-the-plan) (`loadWork`), and the board's route answers 404.
 
 ## How it works
 
-1. The page shows the board of a sprint that isn't over or finished, at `/me/team/planning/work?team=&sprint=`. `/me/team/brainstorm` leads there
+1. The page shows the board of a sprint that isn't over or finished, at `/me/sprint/planning?team=&sprint=`. The old addresses lead there
 2. Every change is one step: add, edit, move, link, close, undo, accept or skip. `PUT /api/me/brainstorm` takes it while it holds the team's lock, and gives back the whole board
 3. Every page asks `GET` each four seconds whether the board or an issue changed, while someone looks at it
 4. `POST` asks the AI, with an idea or about the board. What it suggests goes on the board's list. An idea isn't saved
@@ -33,7 +33,7 @@ While one is off, the Work step has the [list to pick from](#picking-the-work-on
 | `lib/brainstorm/outgoing.ts` | What Publish sends: the list, the rules for its words, and what a change does to an issue. No server code |
 | `lib/brainstorm/publish.ts` | Makes the list, and sends it |
 | `lib/github/write.ts` | The only file that reads the app's key and writes on GitHub |
-| `app/me/team/planning` | The page |
+| `app/me/sprint/planning` | The page |
 
 ## Rules
 
@@ -93,7 +93,7 @@ It never finishes, reopens, deletes or moves an issue, and never comments. A tea
 
 ## Picking the work on the plan
 
-A team without the Planning board gets a list in the Work step (`/me/team/planning/work`), with the same issues as the board. So each team has one way to pick work, and the same Publish under it. The record: [Pick the work on the plan](adr/2026-12-31-pick-the-work-on-the-plan.md).
+A team without the Planning board gets a list on the same page (`/me/sprint/planning`), with the same issues as the board. So each team has one way to pick work, and the same Publish under it. The record: [Pick the work on the plan](adr/2026-12-31-pick-the-work-on-the-plan.md).
 
 - **It's one board.** What's picked is kept in `sprint_boards` like a change on the Planning board, and both pages show it
 - **It has three things:** which week an issue is in, who does it, and its size (`pickStepSchema`). It can't make an issue or change its words, and `onlyPicks` leaves everything else out of what it sends
@@ -105,7 +105,7 @@ A team without the Planning board gets a list in the Work step (`/me/team/planni
 
 ## A new issue for the Backlog
 
-`/me/team/backlog/new` has a form of our own for one issue: a title, when it's done, its size and kind, and what it waits for. It's for the same teams and behind the same flag as [picking the work](#picking-the-work-on-the-plan) (`canAddIssue`), also while no sprint is open to plan. Everywhere else, **New issue** opens GitHub's form.
+`/me/sprint/planning/new` has a form of our own for one issue: a title, when it's done, its size and kind, and what it waits for. It's for the same teams and behind the same flag as [picking the work](#picking-the-work-on-the-plan) (`canAddIssue`), also while no sprint is open to plan. Everywhere else, **New issue** opens GitHub's form.
 
 - **It's on no board.** `makeIssue()` makes the list of [Publish](#publish) out of the form alone, and the press sends that list, with the same words, checks and limits. In `board_publishes` its `way` is `ISSUE`, and it has no sprint
 - **It goes in the Backlog,** without a milestone and for nobody. The team's own label goes on it by itself
@@ -115,7 +115,7 @@ A team without the Planning board gets a list in the Work step (`/me/team/planni
 
 ## Every issue of a shared repo
 
-`/me/team/backlog?show=all` has every open issue of a repo that two or more teams have now, for the people on those teams (`loadShared`). The record: [One backlog for teams in one repo](adr/2026-12-31-one-backlog-for-teams-in-one-repo.md).
+`/me/sprint/planning/all-teams` has every open issue of a repo that two or more teams have now, for the people on those teams (`loadShared`). The record: [One backlog for teams in one repo](adr/2026-12-31-one-backlog-for-teams-in-one-repo.md).
 
 - **Which repo** comes from the team that someone is on, and never from the browser. It has to be public, with the app, and no team with an EPL partner may have it, of any year. Anywhere else this page isn't there
 - **It says which team has an issue, and who.** `sharedPage()` is the only place that decides what's in it, and `holdersIn()` (`lib/brainstorm/holders.ts`) whose name is: the GitHub username of someone on one of these teams now, from the account they signed in with. Anyone else is "someone else". Issues only have GitHub's numbers for people, and a removed account has no name here
@@ -128,7 +128,7 @@ A team without the Planning board gets a list in the Work step (`/me/team/planni
 - **How it moves** (`lib/brainstorm/take.ts`): our label goes on, their label comes off, then the person. In between it has both labels, and the platform doesn't change it for either team. When something isn't right before their last label is off, everything goes back as it was
 - **The dialog says** which open issues of that team wait for it on GitHub. They still wait for it after it moved
 - **One that stopped halfway** stays in `issue_takes`. The next list of either team finishes it, or takes our label off when it can't move anymore or this is switched off
-- **The other team sees it:** "Taken by another team" is on its Backlog, and on the page that staff have of the team, until its next sprint starts. It says which team, and who has the issue now, by the same rule (`lib/brainstorm/taken.ts`). We don't keep who took it, except in the audit log
+- **The other team sees it:** "Taken by another team" is on its Planning page, and on the page that staff have of the team, until its next sprint starts. It says which team, and who has the issue now, by the same rule (`lib/brainstorm/taken.ts`). We don't keep who took it, except in the audit log
 - **Its limits:** three a day out of one team's Backlog, whoever takes them. They count for the five, too, and each as three changes
 - `POST /api/me/team-issues/take` makes the list, and `PUT /api/me/team-issues` sends it. The audit log has the team, the team that had it, the repo and the number, and the staff of both teams can read it
 
