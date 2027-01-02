@@ -53,7 +53,7 @@ export function StandInForPlan({ children }: { children: ReactNode }) {
 }
 
 /** Says who runs the sprint, and lets someone else do it when the TPM isn't there. */
-export function SprintDesk({ teamId, sprint, tpm, written, open, finished, children }: { teamId: string; sprint: number; tpm: { name: string; you: boolean } | null; written: Record<SprintPart, Written | null>; /** What can still change. */ open: Record<SprintPart, boolean>; finished: boolean; children: ReactNode }) {
+export function SprintDesk({ teamId, sprint, tpm, written, open, finished, reads = false, children }: { teamId: string; sprint: number; tpm: { name: string; you: boolean } | null; written: Record<SprintPart, Written | null>; /** What can still change. */ open: Record<SprintPart, boolean>; finished: boolean; /** Nothing on this page can be written any more, so it doesn't matter who leads. */ reads?: boolean; children: ReactNode }) {
   const [here, setHere] = useState(false);
   const plan = useContext(StandInContext);
   const key = `${teamId} ${sprint}`;
@@ -73,7 +73,7 @@ export function SprintDesk({ teamId, sprint, tpm, written, open, finished, child
     <DeskContext.Provider value={{ teamId, sprint, standIn, writes, typed, inBoxes: all, type, keepSaved }}>
       {unsaved.length > 0 && <span hidden data-unsaved-sprint="" />}
       {tooLate}
-      {!finished && <div className="grid gap-2">
+      {!finished && !reads && <div className="grid gap-2">
         <p ref={line} tabIndex={-1} className="outline-none">{tpm === null ? `Nobody is TPM of Sprint ${sprint}, so anyone on the team can write here.` : tpm.you ? `You're the TPM of Sprint ${sprint}. Go through this with your team.` : standIn ? `You're doing this for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM of Sprint ${sprint}, and leads this.`}</p>
         {!writes && (
           <Button type="button" variant="outline" size="sm" className="w-fit" onClick={setStandIn}>

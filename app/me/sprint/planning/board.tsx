@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { AdvancementCard, More } from "@/components/advancement/card";
@@ -9,6 +10,7 @@ import { Lines, Outside } from "@/components/team-plan/lines";
 import { WaitsForPublish } from "@/components/team-plan/publish";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_IDEA, MAX_TITLE, samePlace, spotOf, writtenIn, type Card, type Place, type Step, type SuggestionView } from "@/lib/brainstorm/board";
 import { adviceOn, formUrl } from "@/lib/brainstorm/draft";
@@ -37,6 +39,7 @@ const points = (count: number, shares: number) => {
 
 /** The board. Everyone's page asks now and then whether something changed, and what someone is typing never does. */
 export function Board({ first, canPublish, newIssue }: { first: BoardPage; /** This site can put the whole board on GitHub. */ canPublish: boolean; /** The way to add one issue with everything in it. */ newIssue?: ReactNode }) {
+  const router = useRouter();
   const id = useId();
   const [page, setPage] = useState(first);
   const [idea, setIdea] = useState("");
@@ -84,6 +87,15 @@ export function Board({ first, canPublish, newIssue }: { first: BoardPage; /** T
     setHelp({ words });
     setSays("");
   }
+
+  /** They can go on to the next step while something is still being saved. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   const { teamId, sprint, stamp } = page;
   useEffect(() => {
@@ -139,6 +151,11 @@ export function Board({ first, canPublish, newIssue }: { first: BoardPage; /** T
     const wrote = writtenIn(what, "card" in what ? (cards.find(({ key }) => key === what.card) ?? null) : null).trim();
     const answer = await sendStep(page, what);
     const why = take(answer);
+    if (!here.current) {
+      // The page they're on now was made without this, and has no other place to say that it didn't work.
+      if (why === null) router.refresh();
+      else toast.error("Your last change on the board wasn't saved", { description: why });
+    }
     setBusy(false);
     if (why === null) setMine(true);
     // Only this page gets the answer, and nobody waits for it.

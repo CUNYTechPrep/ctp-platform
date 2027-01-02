@@ -222,6 +222,28 @@ export const TwoInARow: Story = {
 
 
 
+/** They went on to Start before it was saved. That page was made without it, so it's asked for again. */
+export const StartBeforeItsSaved: Story = {
+  tags: ["!design-system"],
+  args: { pick: picking },
+  render: function Goes(args) {
+    const [step, setStep] = useState(args.step);
+    return <><button type="button" onClick={() => setStep("start")}>Next page</button><PlanOf {...args} step={step} /></>;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const waiting: ((response: Response) => void)[] = [];
+    post.spy.mockImplementation((() => new Promise<Response>((done) => waiting.push(done))) as never);
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Quiet hours filter, in this sprint" }));
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    await userEvent.click(canvas.getByRole("button", { name: "Next page" }));
+    await expect(canvas.queryByRole("list", { name: "In this sprint" })).toBeNull();
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
+    waiting[0]!(jsonResponse({ is: "pick", page: picked }));
+    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalledTimes(1));
+  },
+};
+
 /** Anyone on the team can pick and publish, not only the TPM. */
 export const SomeoneElsePicks: Story = {
   tags: ["!design-system"],
@@ -496,12 +518,14 @@ export const RolesOfAFinishedSprint: Story = {
 
 /** After its last class a role that's still empty can be filled in, and the others stay. */
 export const RolesAfterTheSprint: Story = {
-  args: { step: "roles", team: { ...progress, people: five, over: true, open: { plan: false, retro: true }, roles: owls.roles.map((role) => ({ ...role, not: [] })), out: [] } },
+  args: { step: "roles", team: { ...progress, people: five, tpm: { name: "Ana Lima", you: false }, over: true, open: { plan: false, retro: true }, roles: owls.roles.map((role) => ({ ...role, not: [] })), out: [] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("combobox")).toHaveLength(1);
     await expect(canvas.getByText(/earns no badge/)).toBeVisible();
     await expect(canvas.queryByRole("textbox")).toBeNull();
+    // The plan can't change anymore, so it doesn't matter who leads it.
+    await expect(canvas.queryByText(/TPM of Sprint 2|The TPM isn't here/)).toBeNull();
   },
 };
 
