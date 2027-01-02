@@ -12,8 +12,8 @@ export function RecapView({ board: { place, set, sprint, weeks, running, togethe
   const withAny = sprint === 0 ? [] : teams.filter(({ badges }) => badges.length > 0);
   return (
     <div data-plain-screen className="grid gap-12">
-      <header className="flex flex-wrap-reverse items-start justify-between gap-4">
-        <div className="min-w-0">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-72">
           <h1 className="font-heading text-5xl font-semibold sm:text-6xl">{sprint === 0 ? "Sprint recap" : `Sprint ${sprint} recap`}</h1>
           <p className="mt-3 text-2xl text-muted-foreground">{[weeks.length > 0 ? weeksInWords(weeks) : "", place.name].filter(Boolean).join(". ")}</p>
         </div>
