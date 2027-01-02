@@ -81,6 +81,25 @@ describe("an answer that's sent in parts", () => {
   });
 });
 
+describe("how long a page took in the browser", () => {
+  const counted = () => ({ USAGE: { writeDataPoint: vi.fn() }, PAGE_SPEED_LIMIT: { limit: async () => ({ success: true }) } });
+
+  it("starts with the page's pattern in a header", async () => {
+    inside.fetch.mockImplementation(async () => new Response("<p>Hi</p>", { headers: { "content-type": "text/html" } }));
+    expect((await ask(counted())).headers.get("server-timing")).toBe('page;desc="/people/[id]"');
+    expect((await ask({})).headers.has("server-timing")).toBe(false);
+  });
+
+  it("is counted without the app, and not as something that someone did", async () => {
+    const env = counted();
+    const request = new Request("https://platform.example/api/page-speed", { method: "POST", headers: { "sec-fetch-site": "same-origin" }, body: JSON.stringify({ page: "/people/[id]", firstContent: 640 }) });
+    const response = await (worker.fetch as unknown as (...args: unknown[]) => Promise<Response>)(request, env, {});
+    expect([response.status, response.headers.get("referrer-policy")]).toEqual([204, "strict-origin"]);
+    expect(inside.fetch).not.toHaveBeenCalled();
+    expect(env.USAGE.writeDataPoint.mock.calls).toEqual([[expect.objectContaining({ blobs: ["/people/[id]", "browser", "firstContent", ""] })]]);
+  });
+});
+
 describe("a made-up person on staging", () => {
   const STAGING = { VINEXT_QUIET: "1", WORKER_NAME: "ctp-platform-staging", SAMPLE_PEOPLE: "1", BETTER_AUTH_URL: "https://ctp-platform-staging.example.workers.dev" };
   const whose = () => (globalThis as { [KEPT_AS]?: { getStore(): boolean | undefined } })[KEPT_AS]?.getStore();

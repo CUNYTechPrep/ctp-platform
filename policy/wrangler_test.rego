@@ -53,6 +53,14 @@ test_one_analytics_dataset_for_both if {
 	count(found) == 1
 }
 
+test_one_rate_limit_for_both if {
+	found := wrangler.deny with input as json.patch(good, [
+		{"op": "add", "path": "/env/staging/ratelimits", "value": [{"name": "LIMIT", "namespace_id": "1"}]},
+		{"op": "add", "path": "/env/production/ratelimits", "value": [{"name": "LIMIT", "namespace_id": "1"}]},
+	])
+	count(found) == 1
+}
+
 test_a_second_binding_is_checked_too if count(after("/env/staging/kv_namespaces/-", {"binding": "MORE", "id": "2"})) == 1
 
 test_one_worker_name_for_both if count(after("/env/staging/name", "app")) == 1
