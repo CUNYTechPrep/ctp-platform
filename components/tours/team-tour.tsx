@@ -6,7 +6,7 @@ import { Done, Pick, PlainLink, Stop, type StopsProps } from "./parts";
 
 /** The team's page, its sprint, standup notes, Planning and the recap. A team only has the ones it has pages for. */
 export function TeamStops({ page, looking, busy, over, wrongAt, did }: StopsProps<TeamPage>) {
-  const { steps, team, people, sprint, writers, lanes, recap, turnedIn } = page;
+  const { steps, team, board, people, sprint, writers, lanes, recap, turnedIn } = page;
   // Another team can have more stops than the one they did the tour on. Nothing is asked anymore then.
   const ask = (step: StepId, asks: string, choices: TeamPage["people"], done = "You found it.") =>
     over(step) ? <Done>{done}</Done> : turnedIn && !looking ? null : <Pick asks={asks} choices={choices} busy={looking || busy} wrong={wrongAt(step)} onPick={(answer) => did(step, answer)} />;
@@ -36,7 +36,7 @@ export function TeamStops({ page, looking, busy, over, wrongAt, did }: StopsProp
       {steps.includes("brainstorm") && (
         <Stop title="Planning" done={over("brainstorm")}>
           <p>Your team plans each sprint on the Planning tab of its page. Under Work there&apos;s a board to do that together. Ideas go in at the top and become cards, and each card gets a place.</p>
-          <PlainLink href="/me/team/planning/work">Open the board</PlainLink>
+          <PlainLink href={`/me/team/planning/work${board ? `?${new URLSearchParams({ team: board })}` : ""}`}>Open the board</PlainLink>
           {ask("brainstorm", "The columns are weeks. What's a lane?", lanes)}
         </Stop>
       )}

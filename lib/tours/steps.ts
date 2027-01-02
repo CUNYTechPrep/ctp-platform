@@ -33,6 +33,8 @@ export type TeamPage = Base & {
   tour: "TEAM";
   /** Null while they're on none, and then there are no steps. */
   team: string | null;
+  /** That team's id, when it has the Planning board. */
+  board?: string;
   /** How many people there are. */
   people: Choice[];
   /** The weeks of the sprint that's on, or of the next one. */
