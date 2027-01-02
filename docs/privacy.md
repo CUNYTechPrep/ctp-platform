@@ -166,8 +166,8 @@ This protects everyone on the platform from the people who build it, us included
   like who signed in or opened a profile, and the data teams don't get that part. No page shows it either, except
   that staff see when someone accepted their invitation, which is their first sign-in ([events.md](events.md#no-personal-data-in-properties),
   [what they read about it](../content/docs/your-account.mdx#what-we-save-about-what-you-do))
-- **How long a page takes in a browser** is counted by the kind of page, like `/people/[id]`. The browser sends that and up to three times, and never the address of the page. It sends no cookie, so nothing says who it was, and we don't save
-  which browser it was or where. It's the same for someone who isn't signed in ([observability.md](observability.md#how-long-pages-take-in-the-browser),
+- **How long a page takes in a browser** is counted by the kind of page, like `/people/[id]`. The browser sends that and up to three times, and never the address of the page. Nothing in that says who it was, it goes without the cookie of whoever is signed in, and we don't
+  save which browser it was or from where. It's the same for someone who isn't signed in ([observability.md](observability.md#how-long-pages-take-in-the-browser),
   [what they read about it](../content/docs/your-account.mdx#what-we-save-about-what-you-do))
 - **The TPM brief** gives Claude no names or logins, and nothing that people wrote in an issue or a comment, apart from titles. It never
   says who did what ([tpm-brief.md](tpm-brief.md#what-haiku-does))
