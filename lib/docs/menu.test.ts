@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { readDoc } from "../dev-help/text";
 import { AUDIENCES, type Audience } from "./audience";
 import { menuFor, onlyOpen, type DocsPageInfo } from "./menu";
 
@@ -42,6 +43,19 @@ describe("the help pages", () => {
     for (const [, target] of text.get(name)!.matchAll(/\]\(\/docs\/?([\w-]*)/g)) {
       const theirs = forOf(target || "index");
       for (const one of mine) expect(theirs.some((audience) => covers[one].includes(audience)), `${name} links to ${target}, for ${one}`).toBe(true);
+    }
+  });
+
+  // A rule lives on the page that explains it, so the policies never say one that's nowhere else.
+  it.each(["policies", "class-policies", "ai-policies"])("%s has a link on each line, to a part that's there", (name) => {
+    const rules = text.get(name)!.split("\n").filter((line) => line.startsWith("- "));
+    expect(rules.length).toBeGreaterThan(4);
+    for (const rule of rules) {
+      const [, path = "", part = ""] = /\]\((\/[^)#?]*)[^)#]*#?([^)]*)\)$/.exec(rule) ?? [];
+      expect(path, rule).not.toBe("");
+      const [, kind, page] = /^\/(docs|dev-help)\/([\w-]+)$/.exec(path) ?? [];
+      if (kind === "docs") expect(readDoc(text.get(page!) ?? "").parts.map(({ id }) => id), rule).toContain(part);
+      if (kind === "dev-help") expect(existsSync(`docs/${page}.md`), rule).toBe(true);
     }
   });
 });

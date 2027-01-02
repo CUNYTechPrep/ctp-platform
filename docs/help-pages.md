@@ -31,6 +31,16 @@ Link only to pages that the same readers have in their menu. A test checks that.
 
 Running text is `max-w-reading` wide (`app/globals.css`), about 68 characters a line. Demos and examples get the whole column.
 
+## Policies
+
+The pages under **Policies** in the menu are a list: [policies](../content/docs/policies.mdx) for everyone, and two for
+[class and homework](../content/docs/class-policies.mdx) and [using AI](../content/docs/ai-policies.mdx). **Policies** in the menu under your name opens the first one.
+
+- **A rule lives on the page that explains it.** Here it's a line or two with a link to that page. A test checks that each line has one, and that
+  it goes to a part that's there
+- **Never make one up.** A rule binds people, so CTP has to have decided it. If you can't find the page that says it, ask staff
+- **Change the rule on its own page first,** and its line here in the same pull request
+
 ## Examples and demos
 
 A page can use what `components/docs/docs-text.tsx` lists, by name: `<StatusList />`.
