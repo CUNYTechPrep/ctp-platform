@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import { KeepSignedIn } from "@/components/ctp/keep-signed-in";
 import { NameNotice } from "@/components/ctp/name-notice";
+import { PageSpeed } from "@/components/ctp/page-speed";
 import { SampleNotice } from "@/components/ctp/sample-notice";
 import { SiteFooter } from "@/components/ctp/site-footer";
 import { SiteHeader } from "@/components/ctp/site-header";
@@ -70,6 +71,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             </div>
           </div>
           {session && session.renews !== null && <KeepSignedIn renews={session.renews} />}
+          <PageSpeed />
           <Toaster />
         </ThemeProvider>
       </body>
