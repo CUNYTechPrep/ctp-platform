@@ -12,7 +12,7 @@ import { canPublish, canReadSection, fellowPlace, newestPlaces, reviewSections, 
 import { can, fellowsOf, isOnStaff, TRACKS, type TrackName, type Who } from "../permissions";
 import { isGoingOn } from "../going-on";
 import { fileOf, hasSyllabus, inMenu } from "./files";
-import { isPast, runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
+import { isPast, isStillThere, runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 
 export type DocsPlace = {
   semesterId: string;
@@ -51,6 +51,8 @@ export async function docsPlaces(db: Pick<Db, "section">, viewer: HomeworkViewer
 
   const found = rows.flatMap((row): (DocsPlace & { order: number })[] => {
     const { id, name, slug, cohortId, semesterId, track, semester } = row;
+    // Staff read the sections of every cohort, and one can be deleted right now.
+    if (!isStillThere(semester)) return [];
     const { cohort } = semester;
     const past = !isGoingOn(cohort, now) || isPast(semester.term, cohort.semesters, now);
     // Where the homework pages are, what's over stays readable. Anywhere else only what runs or comes.

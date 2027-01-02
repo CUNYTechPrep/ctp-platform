@@ -99,6 +99,11 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
+it("leaves out a section whose cohort is deleted while the list is read", async () => {
+  const half = { section: { findMany: async (query: object) => (await db.section.findMany(query)).map((row) => (row.id === sections.friday ? { ...row, semester: null } : row)) } } as unknown as typeof db;
+  expect(here(await docsPlaces(db, await viewer("Staff"), WEB_STAFF, now))).toContain("friday TRACK_STAFF");
+  expect(here(await docsPlaces(half, await viewer("Staff"), WEB_STAFF, now))).toEqual(["tuesday TRACK_STAFF"]);
+});
 it("gives everyone only the sections that are theirs to read", async () => {
   expect(here(await placesOf("Ana"))).toEqual(["friday FELLOW"]);
   expect(here(await placesOf("Ta"))).toEqual(["tuesday TA", "friday TA"]);
