@@ -1,4 +1,4 @@
-// The menu of the development help: the design system pages, and the dev docs by
+// The menu of Docs: the design system pages, and the dev docs by
 // what they're about. A doc that isn't in a group here is under "More", so a new
 // file in docs/ is in the menu without touching this one.
 

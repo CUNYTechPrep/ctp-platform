@@ -49,7 +49,8 @@ puts it on staging.
 
 - What needs Cloudflare, like Workers AI, can only be tried on staging.
 - Staging holds fake people, and the name, email and work of anyone who signed in
-  to try it. Sign in there to test, and not with anything private.
+  to try it. It also keeps traces of visits, with the browser, the network and the city
+  ([observability.md](observability.md#what-cloudflare-doesnt-keep)). Sign in there to test, and not with anything private.
 
 ## One-time setup (Ryan)
 

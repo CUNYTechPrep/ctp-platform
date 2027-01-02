@@ -10,6 +10,7 @@ import { loadBackendNotices } from "@/lib/ai/partner-account";
 import { getBackends } from "@/lib/ai/router-backends";
 import { askedIn, unconfirmedIn } from "@/lib/attendance/service";
 import { loadClassDay } from "@/lib/class-day/service";
+import { loadOwnClasses } from "@/lib/class-docs/own-classes";
 import { DASHBOARD } from "@/lib/auth/redirect";
 import { requireUser } from "@/lib/auth/session";
 import { ownPages } from "@/lib/dashboard/own-pages";
@@ -42,7 +43,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
   if (!hasDashboard(menu)) redirect("/directory");
   const { user, viewer, data: { flagged, asked, unconfirmed, claims, again, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, reader, seenBy, userId, now }) => {
     const place = fellowPlace(viewer);
-    const [teams, backendNotices, flagged, asked, unconfirmed, weeks, classes, claims, again] = await Promise.all([
+    const [teams, backendNotices, flagged, asked, unconfirmed, weeks, classes, claims, again, ownClasses] = await Promise.all([
       teamsOf(db, seenBy, getCodeUse, getBackends, now),
       loadBackendNotices(db, userId, getBackends, now),
       flaggedSections(db, viewer),
@@ -52,8 +53,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
       loadClassDay(db, viewer, reader, now),
       place ? loadOpenClaims(db, place, userId, now) : [],
       sentAgainSections(db, viewer),
+      loadOwnClasses(db, viewer, reader, now),
     ]);
-    return { teams, backendNotices, flagged, asked, unconfirmed, weeks, classes, claims, again, now };
+    return { teams, backendNotices, flagged, asked, unconfirmed, weeks, classes, claims, again, ownClasses, now };
   });
   const partner = user.roles.includes("EPL_PARTNER") ? await openPartnerDashboard(searchParams) : null;
   const canBeSomeoneElse = samplesOn(await readRuntimeEnv()) && mayBeSample(user);

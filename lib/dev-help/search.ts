@@ -1,4 +1,4 @@
-// The search of the development help. The one of the help pages starts timers when it reads this many texts, and a
+// The search of Docs. The one of the help pages starts timers when it reads this many texts, and a
 // Worker can't do that while it loads. This looks for each word as it's typed, which is enough for a few dozen files.
 
 import type { Found } from "../docs/menu";

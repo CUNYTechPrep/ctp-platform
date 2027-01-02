@@ -84,8 +84,10 @@ afterAll(async () => {
 });
 
 const open = async (url: string) => {
-  const { default: Page } = (await import(/* @vite-ignore */ new URL(`../../app${url}/page.tsx`, import.meta.url).pathname)) as { default: (props: object) => Promise<unknown> };
-  return Page({ searchParams: Promise.resolve({}), params: Promise.resolve({}) }).then((page) => ((page as { type?: { name?: string } } | null)?.type?.name === "DirectoryClosed" ? "closed for them" : "open"), (error: Error) => error.message);
+  // The class docs share one page.tsx, and the entry opens the first one.
+  const [, page] = /^\/class-docs\/(.+)$/.exec(url) ?? [];
+  const { default: Page } = (await import(/* @vite-ignore */ new URL(`../../app${page ? "/class-docs/[page]" : url}/page.tsx`, import.meta.url).pathname)) as { default: (props: object) => Promise<unknown> };
+  return Page({ searchParams: Promise.resolve({}), params: Promise.resolve({ page }) }).then((page) => ((page as { type?: { name?: string } } | null)?.type?.name === "DirectoryClosed" ? "closed for them" : "open"), (error: Error) => error.message);
 };
 
 describe("every entry of the menu opens", () => {

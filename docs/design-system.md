@@ -2,8 +2,8 @@
 
 The CTP design system is shadcn/ui on Tailwind v4, with CTP colour tokens and
 three bundled fonts. The look is called Five Boroughs Line. It's in
-the [development help](help-pages.md#development-help), at `/dev-help/design`: every component with what it's for and its
-live examples. A deployed platform doesn't have those pages, so run it on your own computer to see them.
+[Docs](help-pages.md#docs), at `/dev-help/design`: every component with what it's for and its live examples. Everyone who's
+signed in can open those pages, on the live platform too.
 
 ## Where things live
 
