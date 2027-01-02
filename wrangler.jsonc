@@ -62,9 +62,9 @@
       "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
       "vars": { "VINEXT_QUIET": "1", "WORKER_NAME": "ctp-platform-staging", "SAMPLE_PEOPLE": "1" },
       "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "ctp_usage_staging" }],
-      // How many pages of one kind may send their times in a minute (lib/observability/page-speed.ts).
+      // How many pages of one kind are counted in a minute (lib/observability/page-speed.ts). When a whole class opens one, that is enough to know.
       // The id is ours to choose. Each environment has its own, or they would count together.
-      "ratelimits": [{ "name": "PAGE_SPEED_LIMIT", "namespace_id": "2027010201", "simple": { "limit": 300, "period": 60 } }]
+      "ratelimits": [{ "name": "PAGE_SPEED_LIMIT", "namespace_id": "2027010201", "simple": { "limit": 60, "period": 60 } }]
     },
     "production": {
       "name": "ctp-platform",
@@ -87,7 +87,7 @@
       // The app's own onRequestError logs an error, cleaned. This turns vinext's own line off.
       "vars": { "VINEXT_QUIET": "1", "WORKER_NAME": "ctp-platform" },
       "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "ctp_usage" }],
-      "ratelimits": [{ "name": "PAGE_SPEED_LIMIT", "namespace_id": "2027010202", "simple": { "limit": 300, "period": 60 } }]
+      "ratelimits": [{ "name": "PAGE_SPEED_LIMIT", "namespace_id": "2027010202", "simple": { "limit": 60, "period": 60 } }]
     }
   }
 }
