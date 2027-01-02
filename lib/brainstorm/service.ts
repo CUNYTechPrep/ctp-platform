@@ -141,6 +141,7 @@ async function toPage(db: Db, about: About, shown: Shown, hasAi: boolean, now: D
     members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === userId })),
     repoUrl: team.repoUrl,
     hasIssues: facts.hasIssues,
+    canLive: facts.canLive === true,
     labels: team.repoLabels,
     others: othersOf(facts, view.cards),
     shares,

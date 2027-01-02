@@ -18,6 +18,8 @@ import type { PublishList, Published } from "./outgoing";
 import type { NewIssue } from "./new-issue";
 import { CHANGES_A_DAY, GOOD_FOR, KEPT_FOR_PRESSES, LISTS_A_DAY, makeIssue, makePublish, makeTake, runPublish } from "./publish";
 import type { PickStep } from "./pick";
+import { INSTRUCTOR, LIVE } from "../team-plan/live";
+import { loadLiveLists } from "../team-plan/live-list";
 import { loadOwnSprints } from "../team-plan/sprints";
 import { FROM_ONE_TEAM_A_DAY, TAKES_A_DAY } from "./shared";
 import { loadShared } from "./shared-service";
@@ -1244,5 +1246,86 @@ describe("everything in a repo that teams share", () => {
       await press((await listed(30)).id);
       expect(await weeks()).toEqual(before);
     });
+  });
+});
+
+describe("live coding", () => {
+  const give = (number: number, week = 5) => step({ is: "move", card: keyOf(number), place: { member: INSTRUCTOR, week } });
+  const lists = (when = now, teaches = [{ semesterId: `${slug}:spring`, track: "WEB_DEV" as const }]) => loadLiveLists(db, teaches, when);
+  const mine = { id: "", repoUrl: "", repoLabels: [OWN] };
+  const plan = async (week: number) => (await loadRepoWork(db, [{ ...mine, id: ids.owls!, repoUrl: `https://github.com/${repo.name}` }], new Date(0))).get(ids.owls!)!.plans.get(week)?.features.map(({ number }) => number) ?? [];
+  const weeksLeft = async (number: number) => (await db.gitHubIssue.findFirstOrThrow({ where: { repoId: repo.id, number }, select: { leftWeeks: true } })).leftWeeks;
+
+  it("gives an issue to the instructor of the class with one press, and only with a label", async () => {
+    expect((await board()).canLive).toBe(true);
+    expect(await plan(5)).toContain(2);
+    await give(2);
+    const seen = await made();
+    expect(seen.rows.map(({ title }) => title)).toEqual(["The label “live coding”", "Place details"]);
+    expect(seen.people).toEqual([]);
+    // Nobody hears of it before someone publishes.
+    expect((await lists())[0]!.issues).toEqual([]);
+    expect(said((await press(seen.id)) as Published).map(([, is]) => is)).toEqual(["done", "done"]);
+    expect(repo.issues[1]).toMatchObject({ labels: [FEATURE, OWN, LIVE], milestone: 5, assignees: [] });
+    const page = await board();
+    expect(page.cards.find(({ number }) => number === 2)).toMatchObject({ place: { member: INSTRUCTOR, week: 5 }, changes: [] });
+    expect(page.points).toEqual({});
+    // No plan of a week has it, so no badge does either.
+    expect(await plan(5)).not.toContain(2);
+    expect(await lists()).toEqual([{ id: expect.any(String), name: "Friday", semester: expect.any(String), issues: [{ number: 2, title: "Place details", url: `https://github.com/${repo.name}/issues/2`, team: "owls", due: at("03-13"), week: 5, is: "next" }] }]);
+  });
+  it("stays on the instructor's list after the class, until the team takes it back", async () => {
+    await give(2);
+    await go();
+    const later = at("03-14");
+    expect((await lists(later))[0]!.issues).toMatchObject([{ number: 2, is: "not done" }]);
+    expect(repo.issues[1]).toMatchObject({ labels: [FEATURE, OWN, LIVE], milestone: 5 });
+    await step({ is: "move", card: keyOf(2), place: "backlog" });
+    const back = (await list("ana", later)) as PublishList;
+    expect(back.rows.map(({ does }) => does)).toEqual([expect.arrayContaining(["Takes the label live coding off it"])]);
+    expect(said((await press(back.id, "ana", later)) as Published)).toEqual([["Place details", "done"]]);
+    expect(repo.issues[1]).toMatchObject({ labels: [FEATURE, OWN], milestone: null });
+    expect((await lists(later))[0]!.issues).toEqual([]);
+    // It was never the team's own work, so no week of theirs is missing something.
+    expect(await weeksLeft(2)).toEqual([]);
+  });
+  it("still counts a feature of the team as left when it goes to the instructor after its week", async () => {
+    await give(1);
+    await go();
+    expect(repo.issues[0]!.labels).toContain(LIVE);
+    expect(await weeksLeft(1)).toEqual([4]);
+  });
+  it("has only the classes that this person teaches, and only teams that plan here in a public repo", async () => {
+    await give(2);
+    await go();
+    expect(await lists(now, [])).toEqual([]);
+    expect(await lists(now, [{ semesterId: `${slug}:fall`, track: "WEB_DEV" as const }])).toEqual([]);
+    await db.team.update({ where: { id: ids.owls! }, data: { plansHere: false } });
+    expect((await lists())[0]!.issues).toEqual([]);
+    await db.team.update({ where: { id: ids.owls! }, data: { plansHere: true } });
+    expect((await lists())[0]!.issues).toHaveLength(1);
+    await db.gitHubRepo.update({ where: { id: repo.id }, data: { private: true } });
+    expect((await lists())[0]!.issues).toEqual([]);
+  });
+  it("isn't there for a team with an EPL partner, also when the issue had the label before", async () => {
+    await give(2);
+    await go();
+    await give(1);
+    const waits = await made();
+    await db.partnerCohort.create({ data: { userId: ids.pat!, cohortId } });
+    await db.teamPartner.create({ data: { teamId: ids.owls!, userId: ids.pat!, cohortId } });
+    const where = { teamId: ids.owls!, sprint: 2 };
+    const gives: PickStep["step"] = { is: "move", card: keyOf(1), place: { member: INSTRUCTOR, week: 5 } };
+    // Neither the board nor the list to pick from is there, so nothing offers it, and the server takes none.
+    expect((await loadBrainstorm(db, ids.ana!, { team: null, sprint: 2 }, false, now)).page).toBeNull();
+    expect(await loadPick(db, ids.ana!, where, now)).toBeNull();
+    expect([await stepOnBoard(db, ids.ana!, { ...where, step: gives }, false, now), await stepOnPick(db, ids.ana!, { ...where, step: gives }, now)]).toEqual([null, null]);
+    expect(await press(waits.id)).toBeNull();
+    expect(repo.issues[0]!.labels).not.toContain(LIVE);
+    expect((await lists())[0]!.issues).toEqual([]);
+  });
+  it("isn't there for a team without a class", async () => {
+    await db.team.update({ where: { id: ids.owls! }, data: { sectionId: null } });
+    await expect(give(2)).rejects.toThrow("Live coding isn't there for your team");
   });
 });

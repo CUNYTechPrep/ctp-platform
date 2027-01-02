@@ -20,6 +20,7 @@ import type { Role } from "../roles";
 import { semesterNow } from "../semesters";
 import { becomesIssue, readBoard, settle, spotOf, type Refused } from "./board";
 import { carriedLabel, changedSince, isMade, makeList, newLabel, notTheirs, readItems, rowsOf, sameList, toLookAt, withoutWords, writeOf, type ChangeItem, type Item, type NewItem, type Published, type PublishList } from "./outgoing";
+import { INSTRUCTOR, isLive, LIVE } from "../team-plan/live";
 import { sizeOf } from "../team-plan/sizes";
 import { picksToSend } from "./pick";
 import { boardOf, type NewIssue } from "./new-issue";
@@ -344,7 +345,7 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   const assigned = (person: NewItem["who"] | undefined, { issue }: Pick<Saved, "issue">) => !person?.accountId || issue.assignees.some((one) => one.id === person.accountId);
   const NOT_ASSIGNED = (person: NewItem["who"] | undefined) => `GitHub didn't assign ${person?.name}. They may not be in the repo yet.`;
   /** Where it is now, the way the board says it. The week is undefined when we don't know the milestone. */
-  const placeOf = ({ issue }: Pick<Saved, "issue">): Now => ({ week: issue.milestone === null ? null : [...milestones].find(([, number]) => number === issue.milestone)?.[0], member: facts.members.find(({ gitHubIds }) => issue.assignees.some(({ id: on }) => gitHubIds.includes(on)))?.id ?? null });
+  const placeOf = ({ issue }: Pick<Saved, "issue">): Now => ({ week: issue.milestone === null ? null : [...milestones].find(([, number]) => number === issue.milestone)?.[0], member: isLive(issue.labels) ? INSTRUCTOR : facts.members.find(({ gitHubIds }) => issue.assignees.some(({ id: on }) => gitHubIds.includes(on)))?.id ?? null });
   const lacks = (names: readonly string[]) => names.some((name) => !labels.has(name.toLowerCase()));
 
   async function makeNew(item: NewItem): Promise<Item["result"]> {
@@ -379,11 +380,12 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
     if (different.length > 0) return skip(`Someone changed it on GitHub after you looked: ${different.join(", ")}. The board still has what you planned: ${rowsOf([item], sprint, "")[0]!.does.join(", ")}.`);
     if (typeof set.week === "number" && !milestones.has(set.week)) return skip("Its milestone isn't in the repo.");
     const write = writeOf(item, now, { sprint, milestone: typeof set.week === "number" ? milestones.get(set.week)! : null, login });
-    if (write.labels && lacks([...(set.size ? [`size: ${set.size}`] : []), ...(set.carried !== undefined ? [carriedLabel(set.carried)] : [])])) return skip("One of its labels isn't in the repo.");
+    if (write.labels && lacks([...(set.size ? [`size: ${set.size}`] : []), ...(set.carried !== undefined ? [carriedLabel(set.carried)] : []), ...(set.live ? [LIVE] : [])])) return skip("One of its labels isn't in the repo.");
     await sending(item);
     // What wasn't done in a week that's over stays undone for that week, wherever it goes now.
     const issue = facts.issues.find(({ key }) => key === item.card);
-    const from = issue?.week != null && issue.due !== null && issue.due <= clock() && (set.week !== undefined || set.close) ? issue.week : null;
+    // That's about the team's own work, and not about live coding.
+    const from = issue?.week != null && issue.due !== null && issue.due <= clock() && !isLive(now.labels) && (set.week !== undefined || set.close || set.live) ? issue.week : null;
     const row = { repoId_number: { repoId: at.id, number } };
     const before = from === null ? null : await db.gitHubIssue.findUnique({ where: row, select: { leftWeeks: true } });
     if (before && !before.leftWeeks.includes(from!)) await db.gitHubIssue.update({ where: row, data: { leftWeeks: [...before.leftWeeks, from!] } });

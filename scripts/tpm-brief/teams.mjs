@@ -12,3 +12,5 @@ export const TEAMS = [
 
 /** An issue with this label is one planned feature. */
 export const FEATURE_LABEL = "type: feature";
+/** Their instructor codes these in class, so the brief about the team leaves them out (lib/team-plan/live.ts). */
+export const LIVE_LABEL = "live coding";
