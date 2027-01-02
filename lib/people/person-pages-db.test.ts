@@ -269,7 +269,9 @@ describe("the dashboard", () => {
     expect(seen.includes('"/me/ai"')).toBe(who !== "partner");
     // The badges of all teams are for whoever teaches there and for staff.
     expect(seen.includes('"/me/teams"')).toBe(who !== "partner");
-    for (const hidden of [/"\/me\/(?!(?:ai|teams|teams\/work|teams\/timeline)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
+    // Only an instructor can look at the sprint of any team.
+    expect(seen.includes('"/me/sprint/teams"')).toBe(["instructor", "staffInstructor"].includes(who));
+    for (const hidden of [/"\/me\/(?!(?:ai|teams|teams\/work|teams\/timeline|sprint\/teams)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
     for (const page of ["homework", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
   });
 
