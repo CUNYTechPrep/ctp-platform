@@ -48,7 +48,7 @@ Topics can shift as we learn what your projects need.
 
 I drive, with Claude Duet, and you give the prompts out loud. I'll give you feedback on them as we go. Stop me when something doesn't make sense.
 
-In Weeks 1 and 2 we build pieces of the homework platform. From Week 3 on, you vote on what we build, and it comes from real work: something the platform's Core needs next, or something your teams are building. So it won't always match the week's topic, and Tuesday and Friday might build different things. That's fine.
+In Weeks 1 and 2 we build pieces of the homework platform. From Week 3 on, I choose what we build, and it comes from real work: something the platform's Core needs next, or something your teams are building. So it won't always match the week's topic, and Tuesday and Friday might build different things. That's fine.
 
 Got something you want built live? When your team plans its sprint, you can give me an issue for live coding. What we don't get to goes back to your team's [Backlog](/docs/your-team#the-backlog).
 
