@@ -30,6 +30,7 @@ const facts: Facts = {
     issue(4, "Search by name", { open: false }),
   ],
   now: day("03-02"),
+  canLive: true,
 };
 const steps = (...all: Step[]): Board => all.reduce((board, step) => { const next = takeStep(board, step, facts); if (!next.ok) throw new Error(next.message); return next.board; }, EMPTY);
 const planned = steps({ is: "add", title: "Photos of a room", done: "Someone adds a photo and sees it on the place's page." }, { is: "add", title: "Colors for color-blind people", done: "" }, { is: "move", card: "d1", place: { member: "maya", week: 5 } }, { is: "link", card: "d1", by: "map#8", on: true }, { is: "move", card: "map#8", place: { member: "maya", week: 5 } });
@@ -49,7 +50,7 @@ const pageOf = (now: Board, more: Partial<BoardPage> = {}, about = facts): Board
   teamId: "owls", name: "Night Owls", northStar: "Students without a quiet home find a place to study within ten minutes.", sprint: 2, sprints: [2, 3],
   weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })),
   members: facts.members.map(({ id, name }) => ({ id, name, you: id === "maya" })),
-  repoUrl: "https://github.com/example/map", hasIssues: true, canLive: true, labels: [],
+  repoUrl: "https://github.com/example/map", hasIssues: true, canLive: about.canLive === true, labels: [],
   others: [{ key: "meter#2", title: "Send readings to the map", url: "https://github.com/example/meter/issues/2", team: "Day Larks", here: false }],
   shares: ["Day Larks"], left, unread: false, publishing: null, stamp: String(version), ...more,
 });
