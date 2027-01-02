@@ -134,6 +134,24 @@ export function buildPageJobs(pages) {
   return jobs;
 }
 
+/** How a page is checked for accessibility: on the first of these that it's opened on, as the first of these who may open it. */
+const AXE_COMBOS = ["desktop-light", "mobile-light", "desktop-dark", "mobile-dark"];
+const AXE_VIEWERS = ["fellow", "staff", "partner", "signed-out"];
+const axeTurn = ({ viewer, combo }) => AXE_COMBOS.indexOf(combo) * AXE_VIEWERS.length + AXE_VIEWERS.indexOf(viewer);
+
+/** Marks one visit of each page for the accessibility check. Every visit would find the same again. */
+export function markForAxe(jobs) {
+  const chosen = new Map();
+  for (const job of jobs) {
+    if (job.expect.kind !== "page") continue;
+    const key = `${job.route} ${job.name}`;
+    const before = chosen.get(key);
+    if (!before || axeTurn(job) < axeTurn(before)) chosen.set(key, job);
+  }
+  const marked = new Set(chosen.values());
+  return jobs.map((job) => (marked.has(job) ? { ...job, axe: true } : job));
+}
+
 /** One job per API check and viewer. */
 export function buildApiJobs(apis) {
   return apis.flatMap((check) =>

@@ -20,6 +20,10 @@ pnpm dev
 | \`pnpm dev\` | Starts it |
 | \`pnpm test\` | Runs the tests |
 
+| | Reads it |
+| --- | --- |
+| A fellow | No |
+
 > A note about this.
 
 ### Setup
@@ -46,6 +50,8 @@ export const Doc: Story = {
     await expect(canvas.getByRole("link", { name: "the guide" })).toHaveAttribute("href", "https://github.com/CUNYTechPrep/ctp-platform/blob/main/CLAUDE.md");
     await expect(canvas.getAllByRole("heading", { name: "Setup" }).map(({ id }) => id)).toEqual(["setup", "setup-1"]);
     await expect(canvas.getByRole("cell", { name: "Runs the tests" })).toBeVisible();
+    await expect(canvas.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Command", "What it does", "Reads it"]);
+    await expect(canvas.queryByRole("region")).toBeNull();
     await expect(canvas.getByRole("link", { name: "GitHub draws it" })).toHaveAttribute("href", expect.stringContaining("docs/adr/example.md"));
     await expect([...canvasElement.querySelectorAll("script")].filter((script) => script.text.includes("alert(1)"))).toEqual([]);
   },

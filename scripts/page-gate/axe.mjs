@@ -26,13 +26,14 @@ async function setTheme(tab, scheme) {
   await tab.waitForFunction((dark) => document.documentElement.classList.contains("dark") === dark, scheme === "dark");
 }
 
-/** Every problem on a page that's open in the light: all of axe there, and the colours once more in the dark. */
-export async function findProblems(tab) {
+/** Every problem on an open page: all of axe in the light, and the colours once more in the dark. `scheme` is the one it was opened in, and has again afterwards. */
+export async function findProblems(tab, scheme) {
   await tab.evaluate(axe.source);
+  await setTheme(tab, "light");
   const light = await run(tab);
   await setTheme(tab, "dark");
   const dark = await run(tab, ONLY_COLORS);
-  await setTheme(tab, "light");
+  await setTheme(tab, scheme);
   return [...light.map((problem) => ({ ...problem, scheme: "light" })), ...dark.map((problem) => ({ ...problem, scheme: "dark" }))];
 }
 

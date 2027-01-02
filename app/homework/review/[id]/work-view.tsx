@@ -65,7 +65,7 @@ function PitchedWork({ work: { pitch, own, picksHref } }: { work: Pick<ReviewedW
 
 function TheirWork({ work }: Pick<Props, "work">) {
   const { kind, questions } = work;
-  if (questions) return <QuestionSet questions={questions.questions} replies={questions.replies} answerKey={questions.key} readOnly />;
+  if (questions) return <QuestionSet questions={questions.questions} replies={questions.replies} answerKey={questions.key} readOnly headings="h3" />;
   if (kind === "CODE") return <ReadCode drafts={work.code} />;
   if (work.drawn) return <DesignAnswerView answers={work.answers} />;
   if (kind === "TOUR") return <p>{work.submittedAt ? "They did every stop of the tour." : "They haven't done every stop yet."} Nothing they typed on it is saved.</p>;

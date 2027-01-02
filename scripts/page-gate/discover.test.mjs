@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { buildApiJobs, buildPageJobs, discoverMethods, discoverRoutes, matchesPattern, parsePart, takePart, validateExpectations } from "./discover.mjs";
+import { buildApiJobs, buildPageJobs, discoverMethods, discoverRoutes, markForAxe, matchesPattern, parsePart, takePart, validateExpectations } from "./discover.mjs";
 import { everyone, page, status, UNKNOWN_URL } from "./expect.mjs";
 import { APIS, PAGES } from "./expectations.mjs";
 
@@ -96,6 +96,22 @@ describe("takePart", () => {
   it("makes the parts about as long as each other, for every viewer", () => {
     const sizes = (viewer) => [1, 2, 3, 4].map((number) => takePart(all.pages, { number, of: 4 }).filter((job) => job.viewer === viewer).length);
     for (const viewer of ["signed-out", "fellow", "partner", "staff"]) expect(Math.max(...sizes(viewer)) - Math.min(...sizes(viewer))).toBeLessThanOrEqual(4);
+  });
+});
+
+describe("markForAxe", () => {
+  const name = ({ route, name: variant }) => `${route} ${variant}`;
+  const jobs = markForAxe(buildPageJobs(PAGES));
+  const marked = jobs.filter(({ axe }) => axe);
+  it("marks one visit of every page that somebody may open", () => {
+    expect(marked.map(name).sort()).toEqual([...new Set(jobs.filter(({ expect: { kind } }) => kind === "page").map(name))].sort());
+  });
+  it("leaves no check out", () => {
+    expect(jobs.map((job) => ({ ...job, axe: undefined }))).toEqual(buildPageJobs(PAGES).map((job) => ({ ...job, axe: undefined })));
+  });
+  it("opens it as a fellow where a fellow may, and otherwise as somebody who may", () => {
+    const pages = { "/both": { variants: [{ name: "a", path: "/both", expect: everyone(page()) }] }, "/staff": { variants: [{ name: "b", path: "/staff", expect: { ...everyone(status(403)), staff: page() } }] } };
+    expect(markForAxe(buildPageJobs(pages)).filter(({ axe }) => axe).map(({ route, viewer }) => [route, viewer])).toEqual([["/both", "fellow"], ["/staff", "staff"]]);
   });
 });
 
