@@ -31,7 +31,7 @@ labels). To add one, change the file in a PR.
 | Section | `section: tuesday`, `section: friday` |
 | Priority | `priority: high` (blocks another team or a deadline), `medium`, `low` |
 | Status | `status: blocked`, `status: needs stakeholder` |
-| Flags | `schema change`, `cross-team` (bring to the TPM sync), `rotation: devops`, `rotation: security`, `good first issue` |
+| Flags | `schema change`, `cross-team` (bring to the TPM sync), `rotation: devops`, `rotation: security`, `good first issue`, `live coding` (the instructor codes it in class) |
 
 ## Pull requests
 

@@ -36,6 +36,7 @@ describe("toFeatures", () => {
       issue(5, { state: "closed", state_reason: "duplicate" }),
       issue(6, { state: "closed", state_reason: "completed" }),
       issue(7, { labels: ["Type: Feature"] }),
+      issue(8, { labels: ["Type: Feature", "live coding"] }),
     ]);
     expect(numbers(kept)).toEqual([1, 6, 7]);
   });

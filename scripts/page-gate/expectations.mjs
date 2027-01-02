@@ -361,6 +361,8 @@ export const PAGES = {
   // These moved to the pages of the teams, which decide who may open them.
   "/teaching/team-notes": { variants: [{ name: "team notes, where they were", path: "/teaching/team-notes?week=1", expect: { ...everyone(redirect("/me/teams/work")), "signed-out": redirect("/sign-in") } }] },
   "/teaching/team-notes/[team]": { variants: [{ name: "a team's notes, where they were", path: "/teaching/team-notes/seed-night-owls", expect: { ...REVIEWERS_ONLY, staff: redirect("/me/teams/work/seed-night-owls") } }] },
+  // Only what the teams of their own classes gave them (lib/team-plan/live-list-db.test.ts).
+  "/teaching/live-coding": { variants: [{ name: "what teams gave me to code live", path: "/teaching/live-coding", matrix: ALL_COMBOS, expect: STAFF_ONLY }] },
   "/teaching/projects": {
     variants: [
       { name: "a voting list with votes", path: "/teaching/projects", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },

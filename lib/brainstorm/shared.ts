@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 
+import { LIVE } from "../team-plan/live";
 import type { Size } from "../team-plan/sizes";
 
 /** This repo's labels come from .github/labels.json. */
@@ -33,7 +34,7 @@ export function whyNotFree(issue: Looked, { name, teams, taken }: Sharing): stri
   if (teams.some((team) => team.labels.length === 0)) return "A team in this repo has no label of its own, so we can't tell which issues are free. Ask your staff to add one.";
   // In our own repo each part has such a label, and some belong to nobody yet.
   if (labels.some((label) => taken.includes(label) || (name === OWN_REPO && label.startsWith("module:")))) return "A team has it already.";
-  if (issue.assigned || labels.some((label) => label.startsWith("status:"))) return "Someone has it already.";
+  if (issue.assigned || labels.some((label) => label.startsWith("status:") || label === LIVE)) return "Someone has it already.";
   return issue.known ? null : "Nobody on your teams or on CTP staff opened it, so talk to your team about it on GitHub first.";
 }
 
@@ -48,7 +49,7 @@ export function takenFrom(issue: LookedAtTeams, sharing: Sharing, teamId: string
 }
 /** Labels that say that someone else has it, or that it's under way. `fine` has the ones that don't matter here. */
 export const othersOn = (labels: readonly string[], fine: readonly string[], { taken }: Sharing) =>
-  lower(labels).filter((label) => !fine.includes(label) && (taken.includes(label) || ["module:", "status:", "carried over:"].some((start) => label.startsWith(start))));
+  lower(labels).filter((label) => !fine.includes(label) && (taken.includes(label) || ["module:", "status:", "carried over:", LIVE].some((start) => label.startsWith(start))));
 
 /** Usernames on GitHub of people on the teams of the repo now (holders.ts). `more`: someone else has it, too. */
 export type Holders = { names: string[]; more: boolean };

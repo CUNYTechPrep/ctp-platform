@@ -5,7 +5,7 @@
 import { sortPlan } from "../../lib/team-plan/rules.ts";
 import { LAST_WEEK, nextClass, previousBrief, slot } from "./calendar.mjs";
 import { teamPullRequests } from "./pull-requests.mjs";
-import { FEATURE_LABEL } from "./teams.mjs";
+import { FEATURE_LABEL, LIVE_LABEL } from "./teams.mjs";
 
 /**
  * @typedef {{ number: number, title: string, url: string, open: boolean, closedAt: string | null, week: number | null, labels: string[] }} Feature
@@ -20,7 +20,7 @@ export function weekOf(title) {
 
 /**
  * GitHub issues as planned features. Pull requests, other kinds of issues, and
- * issues closed as not planned or as a duplicate are left out.
+ * issues closed as not planned or as a duplicate are left out, and so is live coding.
  * @returns {Feature[]}
  */
 export function toFeatures(issues) {
@@ -35,7 +35,7 @@ export function toFeatures(issues) {
       week: weekOf(issue.milestone?.title),
       labels: issue.labels.map((label) => (typeof label === "string" ? label : label.name).toLowerCase()),
     }))
-    .filter((feature) => feature.labels.includes(FEATURE_LABEL));
+    .filter((feature) => feature.labels.includes(FEATURE_LABEL) && !feature.labels.includes(LIVE_LABEL));
 }
 
 /** @returns {Move[]} */

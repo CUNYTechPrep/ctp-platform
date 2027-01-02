@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { addTokens, noTokens, type AskRouter, type RouterMessage, type Tokens } from "../ai/classroom-router";
 import { theirWords } from "../homework/work-text";
+import { INSTRUCTOR } from "../team-plan/live";
 import { pointsOf, SIZES, type Size } from "../team-plan/sizes";
 import { BACKLOG_WEEK, cut, MAX_DONE, MAX_TITLE, spotOf, type Card, type CardLink, type NewSuggestion } from "./board";
 
@@ -56,14 +57,14 @@ const lines = (text: string) => cut(text.split("\n").map(oneLine).filter(Boolean
 
 const namesOf = ({ cards, others }: Pick<Question, "cards" | "others">) => new Map<string, string>([...cards.map(({ key }, at) => [key, `C${at + 1}`] as const), ...others.slice(0, MOST_OTHERS).map(({ key }, at) => [key, `I${at + 1}`] as const)]);
 
-export const plannedOn = (cards: readonly Pick<Card, "place" | "size" | "closes">[]) => cards.reduce((sum, { place, size, closes }) => sum + (spotOf(place) && !closes ? pointsOf(size) : 0), 0);
+export const plannedOn = (cards: readonly Pick<Card, "place" | "size" | "closes">[]) => cards.reduce((sum, { place, size, closes }) => sum + (spotOf(place) && spotOf(place)!.member !== INSTRUCTOR && !closes ? pointsOf(size) : 0), 0);
 
 export function boardMessages(question: Question): RouterMessage[] {
   const { project, northStar, idea, cards, others, weeks, waiting, people, planned } = question;
   const names = namesOf(question);
   const by = (links: readonly CardLink[]) => links.flatMap(({ key }) => names.get(key) ?? []);
   const card = ({ key, title, text, size, place, blockedBy, carried, closes }: Card) => {
-    const about = [size ?? "no size", place === "backlog" ? "in the Backlog" : place ? `Week ${place.week}` : "no week", carried !== null && "left from an earlier sprint", closes && "will be closed", by(blockedBy).length > 0 && `waits for ${by(blockedBy).join(", ")}`].filter(Boolean);
+    const about = [size ?? "no size", place === "backlog" ? "in the Backlog" : place ? `Week ${place.week}` : "no week", spotOf(place)?.member === INSTRUCTOR && "the instructor codes it in class, so it's no points", carried !== null && "left from an earlier sprint", closes && "will be closed", by(blockedBy).length > 0 && `waits for ${by(blockedBy).join(", ")}`].filter(Boolean);
     return `${names.get(key)} (${about.join("; ")}): ${oneLine(title)}${text ? `. ${oneLine(text)}` : ""}`;
   };
   const parts = [
