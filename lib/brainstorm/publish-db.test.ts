@@ -1254,6 +1254,23 @@ describe("live coding", () => {
     await db.gitHubRepo.update({ where: { id: repo.id }, data: { private: true } });
     expect((await lists())[0]!.issues).toEqual([]);
   });
+  it("isn't there for a team with an EPL partner, also when the issue had the label before", async () => {
+    await give(2);
+    await go();
+    await give(1);
+    const waits = await made();
+    await db.partnerCohort.create({ data: { userId: ids.pat!, cohortId } });
+    await db.teamPartner.create({ data: { teamId: ids.owls!, userId: ids.pat!, cohortId } });
+    const where = { teamId: ids.owls!, sprint: 2 };
+    const gives: PickStep["step"] = { is: "move", card: keyOf(1), place: { member: INSTRUCTOR, week: 5 } };
+    // Neither the board nor the list to pick from is there, so nothing offers it, and the server takes none.
+    expect((await loadBrainstorm(db, ids.ana!, { team: null, sprint: 2 }, false, now)).page).toBeNull();
+    expect(await loadPick(db, ids.ana!, where, now)).toBeNull();
+    expect([await stepOnBoard(db, ids.ana!, { ...where, step: gives }, false, now), await stepOnPick(db, ids.ana!, { ...where, step: gives }, now)]).toEqual([null, null]);
+    expect(await press(waits.id)).toBeNull();
+    expect(repo.issues[0]!.labels).not.toContain(LIVE);
+    expect((await lists())[0]!.issues).toEqual([]);
+  });
   it("isn't there for a team without a class", async () => {
     await db.team.update({ where: { id: ids.owls! }, data: { sectionId: null } });
     await expect(give(2)).rejects.toThrow("Live coding isn't there for your team");
