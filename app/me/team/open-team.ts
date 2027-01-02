@@ -16,9 +16,9 @@ export async function openTeam<T>(searchParams: TeamSearch, load: (db: Db, about
   const asked = await planSearch(searchParams);
   const { team: wanted } = await searchParams;
   const { data, frame } = await openPage("/me/team", async (db, { seenBy, userId, reader, now }) => {
-    const [teams, brainstorm] = await Promise.all([loadOwnTeams(db, seenBy, now), canBrainstorm(db, { userId, roles: reader.roles }, now)]);
+    const teams = await loadOwnTeams(db, seenBy, now);
     const team = teams.find(({ id }) => id === wanted) ?? teams[0];
-    return team && { page: { teams: teams.map(({ id, name }) => ({ id, name })), team, brainstorm }, more: await load(db, { userId, roles: reader.roles, now, team, asked }) };
+    return team && { page: { teams: teams.map(({ id, name }) => ({ id, name })), team, planning: await canBrainstorm(db, { userId, roles: reader.roles, teamId: team.id }, now) }, more: await load(db, { userId, roles: reader.roles, now, team, asked }) };
   });
   // They were taken off their last team a moment ago.
   if (!data) redirect("/me");

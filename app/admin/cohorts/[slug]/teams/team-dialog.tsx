@@ -88,7 +88,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
   /** A partner has its own ways, so the first one turns planning here off. Whoever saves sees it, and can turn it on again. */
   const pick = (partner: string, on: boolean) => set({ partners: on ? [...values.partners, partner] : values.partners.filter((one) => one !== partner), ...(on && values.partners.length === 0 && { plansHere: false }) });
 
-  /** Why it can't have Brainstorm, or null. */
+  /** Why it can't have the Planning board, or null. */
   const noBrainstorm = values.noProject ? "Only a team with a project can have it." : values.partners.length > 0 ? "A team with an EPL partner can't have it." : !values.plansHere ? "Only a team that plans on the platform can have it." : null;
 
   async function save(event: FormEvent) {
@@ -235,9 +235,9 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
               <div className="grid gap-2">
                 <div className="flex items-center gap-2">
                   <Checkbox id={`${id}-brainstorm`} aria-describedby={`${id}-brainstorm-hint`} checked={values.brainstorms && noBrainstorm === null} onCheckedChange={(on) => set({ brainstorms: on === true })} disabled={busy || noBrainstorm !== null} />
-                  <Label htmlFor={`${id}-brainstorm`} className="font-normal">It has Brainstorm</Label>
+                  <Label htmlFor={`${id}-brainstorm`} className="font-normal">It has the Planning board</Label>
                 </div>
-                <p id={`${id}-brainstorm-hint`} className="text-sm text-muted-foreground">{noBrainstorm ?? "Its fellows can work out new features with the AI, up to 100 answers a day for the team. The AI also reads what they write on cards, up to 100 times a day, to see whether someone may be in danger. CTP pays for both."}</p>
+                <p id={`${id}-brainstorm-hint`} className="text-sm text-muted-foreground">{noBrainstorm ?? "Its fellows have a Planning tab on their team's page, with a board to work out new features with the AI, up to 100 answers a day for the team. The AI also reads what they write on cards, up to 100 times a day, to see whether someone may be in danger. CTP pays for both."}</p>
               </div>
             </>
           )}

@@ -18,10 +18,10 @@ function answer(request: Request, act: (db: Db, userId: string) => Promise<Board
     const session = await loadSession(auth, db, request.headers);
     if (!session) return errorResponse(401, "unauthenticated", "You're signed out. Sign in again in another tab, and what you typed here stays.");
     const { id, roles } = session.user;
-    if (!(await isFlagEnabled(db, "brainstorm", { personId: id, roles }))) return errorResponse(404, "not_found", "Brainstorm is switched off.");
+    if (!(await isFlagEnabled(db, "brainstorm", { personId: id, roles }))) return errorResponse(404, "not_found", "Planning is switched off.");
     const result = await act(db, id);
     if (result instanceof Response) return result;
-    if (!result) return errorResponse(404, "not_found", "This board is closed: the sprint is over, Brainstorm isn't on for your team, or you aren't on it now.");
+    if (!result) return errorResponse(404, "not_found", "This board is closed: the sprint is over, Planning isn't on for your team, or you aren't on it now.");
     return "ok" in result ? errorResponse(409, "conflict", result.message) : jsonResponse(result);
   });
 }

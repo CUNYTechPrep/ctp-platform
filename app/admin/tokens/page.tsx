@@ -75,7 +75,7 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
         <section aria-labelledby="platform-ai" className="grid min-w-0 gap-4">
           <div>
             <h2 id="platform-ai" className="scroll-mt-20 font-heading text-xl font-semibold">Platform AI</h2>
-            <p className="max-w-prose text-muted-foreground">What the platform&apos;s own AI used, in the homework and in Brainstorm.</p>
+            <p className="max-w-prose text-muted-foreground">What the platform&apos;s own AI used, in the homework and on the teams&apos; Planning boards.</p>
           </div>
           <HomeworkUseView tokens={tokens} voice={voice} period={period} all={can(user, "use.everyone")} />
         </section>
