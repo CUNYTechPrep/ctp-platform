@@ -27,7 +27,7 @@ describe("the pattern that a page gets", () => {
 
   it("isn't there where nothing is counted, so a browser measures nothing", () => {
     const { USAGE, PAGE_SPEED_LIMIT } = bindings();
-    for (const env of [undefined, {}, { USAGE }, { PAGE_SPEED_LIMIT }]) expect(told("/me", html(), env)).toBeNull();
+    for (const env of [null, {}, { USAGE }, { PAGE_SPEED_LIMIT }]) expect(told("/me", html(), env)).toBeNull();
   });
 });
 

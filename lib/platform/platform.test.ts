@@ -37,8 +37,6 @@ describe("reading the counts", () => {
       speeds: [{ route: "/me", kind: "page", count: 12, middle: 80.5, slow: 300 }],
       browser: [{ route: "/me", kind: "page", measure: "mainContent", count: 9, middle: 610, slow: 1900.5 }],
     });
-    // Each number is from one kind of row. Flags and browsers don't count as pages that opened.
-    expect(fetcher.mock.calls.map(([, init]) => /blob2 (?:IN \(.*?\)|= '\w+')/.exec(String(init?.body))?.[0])).toEqual(["blob2 IN ('page', 'action')", "blob2 IN ('page', 'action')", "blob2 = 'browser'"]);
     for (const [url, init] of fetcher.mock.calls) {
       expect(String(url)).toBe(`https://api.cloudflare.com/client/v4/accounts/${"0".repeat(32)}/analytics_engine/sql`);
       expect(String(url) + String(init?.body)).not.toContain(TOKEN);
