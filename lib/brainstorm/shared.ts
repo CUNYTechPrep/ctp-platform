@@ -49,7 +49,7 @@ export function takenFrom(issue: LookedAtTeams, sharing: Sharing, teamId: string
 }
 /** Labels that say that someone else has it, or that it's under way. `fine` has the ones that don't matter here. */
 export const othersOn = (labels: readonly string[], fine: readonly string[], { taken }: Sharing) =>
-  lower(labels).filter((label) => !fine.includes(label) && (taken.includes(label) || ["module:", "status:", "carried over:", LIVE].some((start) => label.startsWith(start))));
+  lower(labels).filter((label) => !fine.includes(label) && (taken.includes(label) || label === LIVE || ["module:", "status:", "carried over:"].some((start) => label.startsWith(start))));
 
 /** Usernames on GitHub of people on the teams of the repo now (holders.ts). `more`: someone else has it, too. */
 export type Holders = { names: string[]; more: boolean };

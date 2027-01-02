@@ -182,11 +182,11 @@ export function burndownWords({ left, total, features, behind }: Burndown): stri
 export const largeIn = (work: SprintWork): SprintFeature[] => featuresOf(work).filter(({ size, done }) => size === "large" && !done);
 
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long" });
-/** One question for the next standup, about what's planned. Never about the Backlog: `from` and `upTo` are the first and the last week that's planned now. Null once the classes are over. */
+/** One question for the next standup, about what the team has planned for itself, so without live coding. Never about the Backlog: `from` and `upTo` are the first and the last week that's planned now. Null once the classes are over. */
 export function askAtStandup({ features, pulls }: RepoWork, classes: Classes, now: Date, { from, upTo } = { from: 0, upTo: Infinity }): string | null {
   const next = classes.find(({ startsAt }) => startsAt > now);
   if (!next) return null;
-  const sorted = sortPlan(features.filter(({ week }) => week !== null && week >= from && week <= upTo).map((feature) => ({ ...feature, open: !feature.done })), next.week);
+  const sorted = sortPlan(features.filter(({ week, live }) => !live && week !== null && week >= from && week <= upTo).map((feature) => ({ ...feature, open: !feature.done })), next.week);
   const pullRequests = pulls.filter(({ closed }) => closed === null).sort((a, b) => a.number - b.number);
   return standupWords({ ...sorted, pullRequests }, { isToday: NEW_YORK_DAY.format(next.startsAt) === NEW_YORK_DAY.format(now), weekday: WEEKDAY.format(next.startsAt) }).question;
 }
