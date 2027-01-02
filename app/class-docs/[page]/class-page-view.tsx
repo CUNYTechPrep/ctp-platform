@@ -23,6 +23,8 @@ export function ClassPageView({ frame, page, description, text, ownLevel }: Prop
           </p>
         )}
         {text?.draft && <DraftNotice />}
+        {/* A heading in the text is an h3. */}
+        {text?.body && /^#+ /m.test(text.body) && <h2 className="sr-only">What&apos;s on this page</h2>}
         {text?.body ? <ClassWords>{text.body}</ClassWords> : <p className="text-muted-foreground">{page.about} Nothing is written here yet.</p>}
       </div>
     </DocsFrame>
