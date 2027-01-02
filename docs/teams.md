@@ -149,7 +149,7 @@ All of them were under `/me/team` before. `app/me/team/[...old]` and `app/me/tea
 - **Several people** can write about the same week. Everyone changes only their own, and two different numbers both show. Nothing is averaged
 - **To follow up** comes back on top of the team's next notes until anyone presses **Done**
 - **Next to it:** the milestone, roles and standup notes the platform has, and who was away once the class is confirmed. A TA of another section doesn't see who was away. What a team doesn't have is left out
-- **On the page about a fellow's level,** "Their team lately" has the notes since they last moved up. The number is about the team, so nothing counts or filters by it
+- **On the page about a fellow's level,** "Their team lately" has the notes since they last moved up. The number is about the team, so nothing counts or filters by it. [The fellows' help](../content/docs/advancement.mdx#who-sees-what) says that these notes exist and who reads them
 - **How long:** 90 days after the cohort's last day. The next saved note deletes them, because the platform has no job that runs by itself
 - **Not saved yet?** The browser keeps it for a week. Signing out asks, and then clears it. An older one never shows, and the next form that opens deletes it
 

@@ -1,6 +1,6 @@
 # Help pages
 
-`/docs` is how people learn to use the platform, and every platform has it. For building it there's [development help](#development-help), only on your own computer, and what a class needs is in the [class docs](class-docs.md). The pages are in `content/docs`,
+**Help**, at `/docs`, is how people learn to use the platform. How it's built and run is in [Docs](#docs), and what a class needs is in the [syllabus and the class docs](class-docs.md). The pages are in `content/docs`,
 one MDX file each. Why it's built this way:
 [Help pages live in the app, with Fumadocs for content and search](adr/2026-12-26-help-pages-fumadocs-in-app.md).
 
@@ -43,18 +43,20 @@ A page can use what `components/docs/docs-text.tsx` lists, by name: `<StatusList
 - **Never call an API from one**, ours or anyone else's. Pass made-up answers in, and
   give it a story in `demos.stories.tsx`, which fails on any request.
 
-## Development help
+## Docs
 
-`/dev-help` has what you need to build the platform: every file in `docs/`, the decision records and the
-[design system](design-system.md). It's for fellows, staff, TAs and instructors, and only when the platform runs
-on your own computer or in your Codespace.
+**Docs** in the top bar, at `/dev-help`, has how the platform is built and run: every file in `docs/`, the decision records and the
+[design system](design-system.md). Everyone who's signed in can read all of it, partners, mentors and alumni too, also on the live platform.
+
+- **Write for all of them.** Say why a rule is there. Never put in a real person, a secret, or something about fellows or partners that
+  their own help pages don't tell them
 
 - **A file in `docs/` is there by itself**, as it is on GitHub. Its title is the first heading. A new one is in the menu
   under **More** until you give it a place in `lib/dev-help/menu.ts`
 - **Links** are written for GitHub. `lib/dev-help/links.ts` turns them into addresses here, and a test checks that each one goes somewhere
 - **A Mermaid diagram** is shown as text, with a link to GitHub, which draws it
-- **A deployed platform doesn't have any of it.** A build with `CLOUDFLARE_ENV` set gets pages that aren't there instead, and
-  stops if a dev doc or a story is in it anyway (`scripts/dev-help/plugin.ts`). So don't import `lib/dev-help`,
-  `components/dev-help` or a story from anywhere else. The pages also check it at run time (`requireDevelopmentHelp()`)
+- **Only its own pages and its own search import `lib/dev-help/pages.ts`.** It has all the text, and a test checks it. The examples
+  are stories, and they never save, fetch or sign anyone out. A test checks that too (`lib/stories/shown.test.ts`)
+- **The code runner's own pages** are only there when the platform runs on your own computer (`requireRunnerPages()`)
 
-Why: [the record](adr/2026-12-27-development-help-only-on-your-own-computer.md).
+Why: [the record](adr/2027-01-02-docs-for-everyone-signed-in.md).

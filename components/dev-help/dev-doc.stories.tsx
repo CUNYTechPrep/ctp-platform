@@ -32,7 +32,7 @@ erDiagram
 <script>alert(1)</script>`;
 
 const meta = {
-  title: "Docs/Development help",
+  title: "Docs/Docs",
   component: DevDocText,
   args: { file: "docs/adr/example.md", title: "An example", children: DOC },
 } satisfies Meta<typeof DevDocText>;

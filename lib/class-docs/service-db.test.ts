@@ -6,9 +6,10 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
-import { loadHomeworkViewer } from "../homework/access";
+import { hasHomework, loadHomeworkViewer } from "../homework/access";
 import type { Who } from "../permissions";
-import { docsPlaces, docsTracks, inPlace, pickPlace, type DocsPlace } from "./access";
+import { docsPlaces, docsTracks, inPlace, linksToDocs, pickPlace, type DocsPlace } from "./access";
+import { loadOwnClasses } from "./own-classes";
 import { loadClassHomework, loadHomework, loadSyllabus, pageOf } from "./service";
 import { readSyllabus } from "./syllabus-file";
 
@@ -163,4 +164,30 @@ it("puts homework with a week, and only what everyone has on the page for class"
   const [teacher] = await placesOf("Teacher");
   expect(await loadClassHomework(db, teacher!, 3, now)).toEqual({ due: day(4), items: [{ slug: "first", title: "For everyone", kind: "WRITING", quiz: false }] });
   expect(await loadClassHomework(db, teacher!, 4, now)).toEqual({ due: day(5), items: [] });
+});
+
+it("links to the syllabus, and to the class docs only for a track whose file is here", async () => {
+  const links = async (name: string, who: Who) => {
+    const theirs = await viewer(name);
+    return linksToDocs(theirs, who, hasHomework(who.roles, theirs));
+  };
+  const as = (...roles: Who["roles"][number][]): Who => ({ ...NOBODY, roles });
+  for (const name of ["Ana", "Both"]) expect(await links(name, as("FELLOW")), name).toEqual({ syllabus: true, docs: true });
+  expect(await links("Ta", as("MENTOR", "TA"))).toEqual({ syllabus: true, docs: true });
+  expect(await links("Staff", WEB_STAFF)).toEqual({ syllabus: true, docs: true });
+  // Their track has no syllabus yet.
+  expect(await links("Dee", as("FELLOW"))).toEqual({ syllabus: false, docs: false });
+  // Without a section the syllabus says what's missing.
+  expect(await links("Alone", as("FELLOW"))).toEqual({ syllabus: true, docs: false });
+  expect(await links("Staff", { ...WEB_STAFF, staffRoles: ["ADMIN"] })).toEqual({ syllabus: false, docs: false });
+});
+
+it("tells a fellow's dashboard what class is about now", async () => {
+  const own = async (name: string, at = now) => loadOwnClasses(db, await viewer(name, at), NOBODY, at);
+  const docs = [{ href: "/class-docs/homework-guide", title: "Homework guide" }, { href: "/class-docs/ladder", title: "Fellow ladder" }, { href: "/class-docs/interview-prep", title: "Interview prep" }];
+  expect(await own("Ana")).toEqual([{ track: "WEB_DEV", syllabus: { href: "/syllabus", title: expect.stringMatching(/^Week 3: /), thisWeek: true, next: expect.stringMatching(/^The next class is Week 4, /) }, docs }]);
+  expect(await own("Ana", day(0))).toMatchObject([{ syllabus: { title: expect.stringMatching(/^Week 1: /), thisWeek: false, next: expect.stringMatching(/^The first class is Week 1, /) } }]);
+  // The other track of this one has no syllabus, and they aren't a fellow in it.
+  expect(await own("Both")).toMatchObject([{ track: "WEB_DEV", syllabus: { href: "/syllabus" }, docs }]);
+  for (const name of ["Dee", "Alone", "Dropped", "Ta", "Teacher", "Staff"]) expect(await own(name), name).toEqual([]);
 });

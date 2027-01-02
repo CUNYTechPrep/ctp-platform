@@ -16,7 +16,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const menu: SiteMenu = {
-  main: [{ url: "/me", title: "Dashboard" }, { url: "/homework", title: "Homework" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }, { url: "/class-docs", title: "Class docs" }],
+  main: [{ url: "/me", title: "Dashboard" }, { url: "/homework", title: "Homework" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }, { url: "/syllabus", title: "Syllabus" }, { url: "/class-docs/homework-guide", title: "Class docs", also: ["/class-docs"] }],
   more: [{ url: "/directory", title: "Directory" }],
   teams: [],
 };
@@ -30,7 +30,7 @@ export const SignedOut: Story = {
     await expect(canvas.getByRole("link", { name: "CUNY Tech Prep Platform" }).querySelector("img")).toHaveAttribute("alt", "");
     // The directory and the help pages are for people who are signed in.
     await expect(canvas.queryByRole("link", { name: "Directory" })).toBeNull();
-    await expect(canvas.queryByRole("link", { name: "Help" })).toBeNull();
+    for (const name of ["Help", "Docs"]) await expect(canvas.queryByRole("link", { name })).toBeNull();
     await expect(canvas.queryByRole("link", { name: "Design System" })).toBeNull();
     // Without a page to go to there's no menu.
     await expect(canvas.queryByRole("navigation")).toBeNull();
@@ -38,7 +38,7 @@ export const SignedOut: Story = {
   },
 };
 
-/** The pages themselves are in the menu on the left. The top bar only has the help. */
+/** The pages themselves are in the menu on the left. The top bar only has Help and Docs. */
 export const SignedIn: Story = {
   args: { menu, userMenu: maya },
   play: async ({ canvasElement }) => {
@@ -46,25 +46,24 @@ export const SignedIn: Story = {
     // There's no home page: the name goes to the dashboard.
     await expect(canvas.getByRole("link", { name: "CUNY Tech Prep Platform" })).toHaveAttribute("href", "/me");
     await expect(canvas.getByRole("link", { name: "Help" })).toHaveAttribute("href", "/docs");
-    // A deployed platform doesn't have the development help.
-    await expect(canvas.queryByRole("link", { name: "Development help" })).toBeNull();
+    await expect(canvas.getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/dev-help");
     for (const name of ["Homework", "Directory"]) await expect(canvas.queryByRole("link", { name })).toBeNull();
   },
 };
 
-/** On your own computer the development help has a link of its own, and only that one is current there. */
-export const InTheDevelopmentHelp: Story = {
-  args: { menu, showDevHelp: true },
+/** Docs has a link of its own, and only that one is current there. */
+export const InTheDocs: Story = {
+  args: { menu },
   parameters: { pathname: "/dev-help/design/ctp" },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "Development help" })).toHaveAttribute("aria-current", "page");
+    await expect(within(canvasElement).getByRole("link", { name: "Docs" })).toHaveAttribute("aria-current", "page");
     await expect(within(canvasElement).getByRole("link", { name: "Help" })).not.toHaveAttribute("aria-current");
   },
 };
 
 /** The whole name fits next to the buttons and the links, on the narrowest phone too. */
 export const OnAPhone: Story = {
-  args: { menu, showDevHelp: true, userMenu: maya },
+  args: { menu, userMenu: maya },
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const { innerWidth, innerHeight } = window;
@@ -84,9 +83,9 @@ export const OnAPhone: Story = {
   },
 };
 
-/** On a phone one button has the whole menu, and the help. */
+/** On a phone one button has the whole menu, with Help and Docs. */
 export const MenuOnAPhone: Story = {
-  args: { menu, showDevHelp: true, userMenu: maya },
+  args: { menu, userMenu: maya },
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const { innerWidth, innerHeight } = window;
@@ -96,7 +95,7 @@ export const MenuOnAPhone: Story = {
       await userEvent.click(await within(canvasElement).findByRole("button", { name: "Open the menu" }));
       const all = within(await screen.findByRole("navigation", { name: "All pages" }));
       await waitFor(() => expect(all.getByRole("link", { name: "Directory" })).toBeVisible());
-      await expect(all.getAllByRole("link").map(({ textContent }) => textContent)).toEqual(["Dashboard", "Homework", "Sprint", "Your team", "Class docs", "Directory", "Help", "Development help"]);
+      await expect(all.getAllByRole("link").map(({ textContent }) => textContent)).toEqual(["Dashboard", "Homework", "Sprint", "Your team", "Syllabus", "Class docs", "Directory", "Help", "Docs"]);
       await expect(all.getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
     } finally {
       await page.viewport(innerWidth, innerHeight);

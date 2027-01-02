@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { inPlace } from "@/lib/class-docs/access";
 import { fileOf } from "@/lib/class-docs/files";
-import { pageFrom, SYLLABUS } from "@/lib/class-docs/parts";
+import { CLASS_DOCS, pageFrom } from "@/lib/class-docs/parts";
 import { pageOf } from "@/lib/class-docs/service";
 import { loadDocSets } from "@/lib/docs/sets";
 import type { Search } from "@/lib/homework/page-access";
@@ -22,10 +22,10 @@ export const dynamic = "force-dynamic";
 
 export default async function ClassDocsPage({ params, searchParams }: Props) {
   const page = pageFrom((await params).page) ?? notFound();
-  const path = `${SYLLABUS}/${page.slug}`;
+  const path = `${CLASS_DOCS}/${page.slug}`;
   const sets = await loadDocSets();
   const { place, places, viewer, noneYet } = await withClassDocs(path, await searchParams, async (reader) => reader, ({ track }) => fileOf(track) !== null);
-  if (!place) return <NoPlace sets={sets} droppedOut={viewer.droppedOut} noneYet={noneYet} />;
+  if (!place) return <NoPlace title="Class docs" sets={sets} droppedOut={viewer.droppedOut} noneYet={noneYet} />;
   const inSection = inPlace(places, place);
   return (
     <ClassPageView

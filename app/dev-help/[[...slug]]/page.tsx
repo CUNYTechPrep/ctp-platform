@@ -9,11 +9,11 @@ import { RecordsList } from "@/components/dev-help/records-list";
 import { DocsNav } from "@/components/docs/docs-nav";
 import { DocsSearch } from "@/components/docs/docs-search";
 import { DocsSwitch } from "@/components/docs/docs-switch";
-import { requireDevelopmentHelp } from "@/lib/auth/program";
+import { requireUser } from "@/lib/auth/session";
 import { designSource } from "@/lib/dev-help/design";
 import { DEV_HELP } from "@/lib/dev-help/links";
 import { recordsOf } from "@/lib/dev-help/menu";
-import { DEV_MENU, DEV_PAGES, findPage, START, type DevHelpPage } from "@/lib/dev-help/pages";
+import { DEV_MENU, DEV_PAGES, findPage, type DevHelpPage } from "@/lib/dev-help/pages";
 import { loadDocSets } from "@/lib/docs/sets";
 
 export const dynamic = "force-dynamic";
@@ -22,14 +22,13 @@ type Props = { params: Promise<{ slug?: string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug = [] } = await params;
-  return { title: `${slug.length === 0 ? START.title : (findPage(slug)?.title ?? "Page not found")} | CTP Engineering Platform` };
+  return { title: `${slug.length === 0 ? "How the platform is built" : (findPage(slug)?.title ?? "Page not found")} | CTP Engineering Platform` };
 }
 
-// The development help: the dev docs in docs/, and the design system. Only when the platform runs on your own
-// computer, and a build for a deployed platform doesn't have it at all (scripts/dev-help/plugin.ts).
-export default async function DevelopmentHelpPage({ params }: Props) {
+// Docs: the files in docs/, the decision records and the design system, for everyone who's signed in. They're public in our repo too.
+export default async function DocsPage({ params }: Props) {
   const { slug = [] } = await params;
-  await requireDevelopmentHelp([DEV_HELP, ...slug].join("/"));
+  await requireUser([DEV_HELP, ...slug].join("/"));
   const page = findPage(slug);
   if (slug.length > 0 && !page) notFound();
   const design = slug[0] === "design";
@@ -37,7 +36,7 @@ export default async function DevelopmentHelpPage({ params }: Props) {
   const parts = page?.parts.filter(({ depth }) => depth === 2).map(({ id, title }) => ({ url: `#${id}`, title }));
   return (
     <>
-    <DocsSwitch sets={sets} current="development" />
+    <DocsSwitch sets={sets} current="docs" />
     <div data-folds-menu className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <div className="grid content-start gap-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:p-1">
         <DocsSearch development />
@@ -82,9 +81,9 @@ function DocPage({ page }: { page: DevHelpPage }) {
 function Start() {
   return (
     <>
-      <PageHeader title={START.title} className="pb-4" />
+      <PageHeader title="How the platform is built" className="pb-4" />
       <p className="rounded-lg bg-accent p-4 text-accent-foreground">
-        <strong>TL;DR</strong> For building the platform. You only see this on your own computer, because the live platform doesn&apos;t have it. How to use the platform is in <Link href="/docs" className="font-medium underline underline-offset-4">Help</Link>.
+        <strong>TL;DR</strong> How the platform is built and run, for everyone who wants to know. Anyone can read these in our public repo too. How to use the platform is in <Link href="/docs" className="font-medium underline underline-offset-4">Help</Link>.
       </p>
       {DEV_MENU.map(({ name, pages }) => {
         const others = pages.filter(({ url }) => url !== DEV_HELP);

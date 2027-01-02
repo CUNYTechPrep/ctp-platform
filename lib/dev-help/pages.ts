@@ -1,6 +1,6 @@
 /// <reference types="vite/types/importMeta.d.ts" />
-// Every page of the development help: the files in docs/ as they are, and the design system pages. Only the pages and
-// the search of the development help import this, and scripts/dev-help/plugin.ts keeps it out of a deployed platform.
+// Every page of Docs: the files in docs/ as they are, and the design system pages. It's a lot of text, so only those
+// pages and their search import this. A test checks.
 
 import { addressOf, DEV_HELP } from "./links";
 import { devMenu } from "./menu";
@@ -18,6 +18,6 @@ export const DEV_PAGES: DevHelpPage[] = [
   ...Object.entries(DESIGN).map(([path, text]) => pageOf(path, text, `${DEV_HELP}/design${path.replace(/^.*\/|\.mdx$/g, "").replace(/^(?!index$)/, "/").replace(/^index$/, "")}`)),
 ];
 
-export const START = { url: DEV_HELP, title: "Development help" };
+export const START = { url: DEV_HELP, title: "Docs" };
 export const DEV_MENU = devMenu([START, ...DEV_PAGES]);
 export const findPage = (slug: readonly string[]) => DEV_PAGES.find(({ url }) => url === [DEV_HELP, ...slug].join("/"));

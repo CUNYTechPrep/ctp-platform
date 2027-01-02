@@ -1,6 +1,6 @@
 # Help for building the platform is apart, and only on your own computer
 
-- **Status:** Accepted
+- **Status:** Superseded by [Docs are for everyone who's signed in](2027-01-02-docs-for-everyone-signed-in.md)
 - **Date:** 2026-12-27
 
 ## Context
