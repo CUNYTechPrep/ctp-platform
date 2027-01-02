@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { RoleBadgeView } from "@/app/me/team/roles/[role]/role-badge-view";
+import { RoleBadgeView } from "@/app/me/sprint/roles/[role]/role-badge-view";
 import { RoleHelp } from "@/components/team-plan/role-helper";
 import type { DashboardPages } from "@/lib/dashboard/pages";
 import type { RoleHelper } from "@/lib/team-badges/role-helpers";
@@ -12,8 +12,8 @@ const meta = { title: "Pages/TeamGoals", parameters: { layout: "padded" } } sati
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
-const team = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" as const };
+const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
+const team = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/sprint" as const };
 const repo = "https://github.com/example-night-owls/study-map";
 const owls: RolePage["teams"][number] = { id: "owls", name: "Night Owls", sprint: { sprint: 2, weeks: [5, 6], is: "now" }, holder: "Maya Okafor", yours: true, not: null, progress: null, helper: null, before: [] };
 const march = (day: number, hour = 15) => new Date(Date.UTC(2027, 2, day, hour));

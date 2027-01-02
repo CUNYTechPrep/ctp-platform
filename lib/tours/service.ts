@@ -99,8 +99,8 @@ const WRONG: Partial<Record<StepId, string>> = {
   syllabus: "That's another class. Open the syllabus and pick the week on the line at the top.",
   level: "That's another level. Your advancement page has your level, and what the next one asks for is right below it.",
   people: "That's not how many there are. They're under Who's on the team, and you're one of them.",
-  plan: "Those are another sprint's. Your team's page has the weeks at the top, for each sprint.",
-  standup: "Not quite. Look for the standup notes on your team's page, or in its help.",
+  plan: "Those are another sprint's. Your sprint's page has the weeks at the top.",
+  standup: "Not quite. Look for the standup notes under Sprint, or in the help.",
   brainstorm: "Not quite. Open the board and look at the names on the left.",
   recap: "Not quite. Open Sprint recap and look at the order of the teams.",
 };

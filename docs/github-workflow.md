@@ -48,7 +48,7 @@ about: [protected-code.md](protected-code.md).
 
 Each platform team has its own GitHub Project in the CUNYTechPrep organization. The team
 picks who has which role each sprint (TPM, DevOps, Security, Platform) on its own page of
-the platform, `/me/team`. That's where role badges will go by, so don't keep a second list.
+the platform, `/me/sprint`. That's where role badges will go by, so don't keep a second list.
 
 | Field | Values |
 | --- | --- |

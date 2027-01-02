@@ -6,7 +6,7 @@ import { loadTeamNotes } from "@/lib/team-notes/service";
 import { readerPlaces } from "@/lib/team-notes/week";
 import { loadSprintToRead } from "@/lib/team-plan/sprints";
 
-import { planSearch, type PlanSearch } from "../../../team/plan/search";
+import { planSearch, type PlanSearch } from "../../../sprint/search";
 import { openNotes } from "../open-notes";
 import { TeamView } from "./team-view";
 

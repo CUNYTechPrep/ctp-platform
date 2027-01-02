@@ -99,7 +99,7 @@ export function OwnTeams({ teams, past = false, hasPage = false }: { teams: OwnT
             {!past && <p className="break-words">{others.length === 0 ? "Nobody else is on it yet." : `With ${new Intl.ListFormat("en").format(others.map((person) => person.name))}`}</p>}
             {!past && !project && from && <p className="wrap-anywhere">You&apos;re building <span className="font-medium">{from.title}</span>{from.by && `, pitched by ${from.by}`}.</p>}
             {!past && next && <p>{NEXT[next]}</p>}
-            {hasPage && !past && plans && <p className="flex flex-wrap gap-x-4 gap-y-1"><Link href={at("/me/team", id)} className="text-link underline underline-offset-4">This sprint<span className="sr-only"> of {name}</span></Link><Link href={at("/me/team/standup", id)} className="text-link underline underline-offset-4">Standup notes<span className="sr-only"> of {name}</span></Link></p>}
+            {hasPage && !past && plans && <p className="flex flex-wrap gap-x-4 gap-y-1"><Link href={at("/me/sprint", id)} className="text-link underline underline-offset-4">This sprint<span className="sr-only"> of {name}</span></Link><Link href={at("/me/sprint/standup", id)} className="text-link underline underline-offset-4">Standup notes<span className="sr-only"> of {name}</span></Link></p>}
             {!past && <KeysToWatch keys={keys} />}
             <More text={`Project${keys.length > 0 ? ", people and keys" : " and people"}`} of={name}>
               <div className="grid gap-2">

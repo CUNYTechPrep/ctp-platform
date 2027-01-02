@@ -58,6 +58,7 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, sy
     marks && { url: "/teaching/attendance", title: "Attendance" },
     publishes && { url: "/admin/homework", title: "Publish homework" },
     can(who, "people.view") && { url: "/admin/people", title: "People", also: ["/admin/invitations", "/admin/tracks"] },
+    hasPage(own, "/me/sprint") && { url: "/me/sprint", title: "Sprint" },
     hasPage(own, "/me/team") && { url: "/me/team", title: "Your team" },
     hasPage(own, "/me/advancement") && { url: "/me/advancement", title: "Advancement" },
     (staffFellows || teaches) && { url: "/fellows", title: "Fellows" },

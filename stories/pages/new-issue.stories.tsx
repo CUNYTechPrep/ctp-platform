@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { NewIssueView } from "../../app/me/team/backlog/new/new-issue-view";
+import { NewIssueView } from "../../app/me/sprint/planning/new/new-issue-view";
 import { Toaster } from "../../components/ui/sonner";
 import type { NewIssuePage } from "../../lib/brainstorm/new-issue";
 import type { PublishList, Row } from "../../lib/brainstorm/outgoing";
@@ -11,7 +11,7 @@ import type { DashboardPages } from "../../lib/dashboard/pages";
 import { BRAINSTORM_HELP_NOTE } from "../../lib/homework/help-note";
 import { URL } from "../sprint-data";
 
-const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
+const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const other = (number: number, title: string, team: string | null = null) => ({ key: `1#${number}`, title, url: `${URL}/issues/${number}`, team, here: false });
 const page: NewIssuePage = { teamId: "owls", team: "Night Owls", form: `${URL}/issues/new`, others: [other(4, "Search by name"), other(7, "Search by campus"), other(12, "Noise data", "Day Larks")] };
 
@@ -28,8 +28,8 @@ const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).m
 const meta = {
   title: "Pages/New issue",
   component: NewIssueView,
-  args: { frame: { pages, current: "/me/team" }, page, back: { href: "/me/team/backlog", text: "Backlog", called: "the Backlog" } },
-  parameters: { pathname: "/me/team/backlog/new" },
+  args: { frame: { pages, current: "/me/sprint" }, page, back: { href: "/me/sprint/planning", text: "Planning", called: "Planning" } },
+  parameters: { pathname: "/me/sprint/planning/new" },
   beforeEach: () => { const undo = post.install(); answers(() => jsonResponse(listOf(row))); return undo; },
   decorators: [(Story) => <><Story /><Toaster /></>],
 } satisfies Meta<typeof NewIssueView>;
@@ -64,7 +64,7 @@ export const AddsAnIssue: Story = {
     // The list is of these words, so they can't change under it.
     await expect(canvas.getByRole("textbox", { name: "Title" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("button", { name: "Put it on GitHub" }));
-    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team/backlog"));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/sprint/planning"));
     await expect(sent()).toEqual([
       ["/api/me/team-issues", "POST", { teamId: "owls", title: "Filter by open outlets", done: "The map shows only rooms with a free outlet.", size: "small", type: "type: feature", waitsFor: ["1#12"] }],
       ["/api/me/team-issues", "PUT", { list: "list" }],
@@ -116,7 +116,7 @@ export const MaybeThere: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Put it on GitHub" }));
     await expect(await canvas.findByText(/^Not sure\. GitHub didn't say/)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Add to the Backlog" })).toBeNull();
-    await expect(canvas.getByRole("link", { name: "Go to the Backlog" })).toHaveAttribute("href", "/me/team/backlog");
+    await expect(canvas.getByRole("link", { name: "Go to Planning" })).toHaveAttribute("href", "/me/sprint/planning");
     await expect(routerMock.push).not.toHaveBeenCalled();
   },
 };
@@ -131,7 +131,7 @@ export const LostTheConnection: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add to the Backlog" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Put it on GitHub" }));
     await expect(await canvas.findByText(/^We lost the connection, so it may be on GitHub already/)).toHaveFocus();
-    await expect(canvas.getByRole("link", { name: /^Look in the Backlog/ })).toHaveAttribute("href", "/me/team/backlog?team=owls");
+    await expect(canvas.getByRole("link", { name: /^Look in the Backlog/ })).toHaveAttribute("href", "/me/sprint/planning?team=owls");
   },
 };
 

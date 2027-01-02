@@ -174,16 +174,16 @@ component with fixture data:
 | `app/me/authenticator` | `authenticator-view.tsx` | `pages/own-authenticator` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly), `signing-in.tsx` | `pages/profile-editor`, `pages/avatar-uploader`, `pages/signing-in` |
 | `app/syllabus`, `app/class-docs` and their pages | `syllabus-view.tsx`, `show/show-view.tsx`, `[page]/class-page-view.tsx` | `pages/class-docs` |
-| `app/me/team`, `/backlog`, `/standup`, `/people`, `/others`, `app/me/teams` | `team-view.tsx` has all the pages of a team, `linked-teams-card.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
+| `app/me/team`, `/others`, `app/me/teams` | `team/team-view.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/me/teams/work`, `app/me/teams/work/[team]` | `work-view.tsx`, `team-view.tsx` | `pages/team-notes`, `pages/team-plan` |
-| `app/me/team/backlog?show=all` | `SharedBacklogPage` in `team-view.tsx`, `components/team-plan/shared-backlog.tsx` | `pages/shared-backlog` |
-| `app/me/team/backlog/new` | `new-issue-view.tsx`, `components/team-plan/new-issue.tsx` | `pages/new-issue` |
-| `app/me/team/finish` | `team/finish/finish-view.tsx` | `pages/team-plan` |
-| `app/me/team/planning`, `/work`, `/roles`, `/start` | `planning-steps.tsx`, `components/team-plan/pick-work.tsx` | `pages/plan-sprint`, `components/team-plan/pick-role` |
-| The sprint on `app/me/team` and `app/me/teams/work/[team]` | `team/plan/plan-view.tsx`, `sprint-of-team.tsx`, `components/team-plan/issues-card.tsx` | `pages/team-plan`, `pages/standup` |
-| `app/me/team/planning/work`, with the board | `planning-steps.tsx`, `board.tsx`, `card-on-board.tsx`, `card-form.tsx`, `suggestions.tsx` | `pages/planning-board` |
+| `app/me/sprint`, `/standup`, and the sprint on `app/me/teams/work/[team]` | `sprint-view.tsx`, `plan-view.tsx`, `sprint-of-team.tsx`, `components/team-plan/issues-card.tsx` | `pages/team-plan`, `pages/standup` |
+| `app/me/sprint/finish` | `finish/finish-view.tsx` | `pages/team-plan` |
+| `app/me/sprint/planning`, `/roles`, `/start` | `planning-steps.tsx`, `components/team-plan/pick-work.tsx` | `pages/plan-sprint`, `components/team-plan/pick-role` |
+| `app/me/sprint/planning`, with the board | `planning-steps.tsx`, `board.tsx`, `card-on-board.tsx`, `card-form.tsx`, `suggestions.tsx` | `pages/planning-board` |
+| `app/me/sprint/planning/all-teams` | `AllTeamsPage` in `planning-steps.tsx`, `components/team-plan/shared-backlog.tsx` | `pages/shared-backlog` |
+| `app/me/sprint/planning/new` | `new-issue-view.tsx`, `components/team-plan/new-issue.tsx` | `pages/new-issue` |
 | `components/team-plan` | `timeline.tsx`, which is on Your team and on Teams, This week | `pages/timeline` |
-| `app/me/team/roles/[role]` | `role-badge-view.tsx` | `pages/team-goals` |
+| `app/me/sprint/roles/[role]` | `role-badge-view.tsx` | `pages/team-goals` |
 | `app/teaching/projects`, `app/homework/week/[week]/[slug]` for a pitch | `projects-view.tsx`, `picks/[id]/picks-view.tsx`, `components/pitches/pitch-and-vote.tsx` | `pages/project-pitches` |
 | `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |

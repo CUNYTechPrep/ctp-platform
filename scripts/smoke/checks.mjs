@@ -28,7 +28,7 @@ export const CHECKS = [
 
   { who: "fellow", route: "/me", path: "/me", expect: page(), sees: [heading("Your dashboard"), seen("heading", "This week")] },
   { who: "fellow", route: "/homework", path: "/homework", expect: page(), sees: [heading("Homework"), seen("link", /Coat check/)] },
-  { who: "fellow", route: "/me/team", path: "/me/team", expect: page(), sees: [heading("Night Owls")] },
+  { who: "fellow", route: "/me/sprint", path: "/me/sprint", expect: page(), sees: [heading("Sprint"), seen("link", "Planning")] },
   { who: "fellow", route: "/syllabus", path: "/syllabus", expect: page(), sees: [heading("Syllabus")] },
   { who: "fellow", route: "/admin/people", path: "/admin/people", expect: status(403), sees: [] },
 
