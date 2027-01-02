@@ -31,7 +31,8 @@ export default async function FeaturePage({ params, searchParams }: { params: Pr
     <PlatformFrame views={views} slug={slug} title={feature.name} days={days}>
       {result.state === "ok" ? (
         <>
-          {result.sample && <p><SampleBadge /> Some of the numbers here are made up.</p>}
+          {/* Not a paragraph: a badge is a block, and a browser would take it out of one. */}
+          {result.sample && <div className="flex flex-wrap items-center gap-2"><SampleBadge /> Some of the numbers here are made up.</div>}
           {result.value}
         </>
       ) : (

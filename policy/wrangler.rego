@@ -14,13 +14,14 @@ deny contains msg if {
 	msg := sprintf("%s: set \"preview_urls\" to false. Otherwise each version of the Worker gets an address of its own.", [place])
 }
 
-# Two environments with the same storage mix made-up people with real ones.
+# Two environments with the same storage mix made-up people with real ones, and with the same rate limit they count together.
 # For each kind of storage, this is the field that says which one it is.
 storage := {
 	"kv_namespaces": "id",
 	"r2_buckets": "bucket_name",
 	"vectorize": "index_name",
 	"analytics_engine_datasets": "dataset",
+	"ratelimits": "namespace_id",
 }
 
 deny contains msg if {

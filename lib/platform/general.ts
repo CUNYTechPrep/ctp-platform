@@ -2,10 +2,7 @@
 // made the same way as a feature's.
 
 import { EVENT_CATALOG, isCatalogued } from "@/lib/events/catalog";
-import { ABOUT_SPEEDS, byDay, count, list, most, number, routes, speeds, sum, type Card } from "./feature";
-
-/** A page that few people opened has a slowest time that says little. */
-const ENOUGH = 10;
+import { ABOUT_SPEEDS, byDay, count, list, most, number, routes, slowestFirst, speeds, sum, type Card } from "./feature";
 
 const failing: Card[] = [
   {
@@ -23,15 +20,10 @@ const failing: Card[] = [
 ];
 
 const slowest = (kind: "page" | "action"): Card["load"] => async (read) =>
-  speeds(
-    (await read.speeds())
-      .filter((speed) => speed.kind === kind && speed.count >= ENOUGH)
-      .sort((a, b) => b.slow - a.slow)
-      .slice(0, 10),
-    "Not enough requests yet.",
-  );
+  speeds(slowestFirst((await read.speeds()).filter((speed) => speed.kind === kind)).slice(0, 10), "Not enough requests yet.");
 const slow: Card[] = [
-  { title: "Slowest pages (P95)", about: ABOUT_SPEEDS, load: slowest("page") },
+  { title: "Slowest pages on the server (P95)", about: `Until the answer began. ${ABOUT_SPEEDS}`, load: slowest("page") },
+  { title: "Slowest pages in the browser (P95)", about: "Until the main content showed. Page speed, in the row above the title, has the rest.", load: async (read) => speeds(slowestFirst(await read.browserSpeeds("mainContent")).slice(0, 10), "Not enough pages measured yet.") },
   { title: "Slowest changes (P95)", about: ABOUT_SPEEDS, load: slowest("action") },
 ];
 

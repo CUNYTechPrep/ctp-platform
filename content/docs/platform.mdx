@@ -11,10 +11,12 @@ It only has counts. It never shows a name, an email, or what one person did.
 ## What's on it
 
 - **What's failing:** how many requests got an error, on which pages, and which problems were logged.
-- **What's slow:** the pages and changes that take the longest, with two times. Half of them were faster than **P50**, the usual time. 19 of 20 were faster than **P95**.
+- **What's slow:** the pages and changes that take the longest, with two times. Half of them were faster than **P50**, the usual time. 19 of 20 were faster than **P95**. For pages there are two lists: **on the server** is until our answer began, and **in the browser** is until the main part of the page showed.
 - **What's being used:** the pages that get opened most, and what people did, like saving a profile.
 
 Below that are the cards of each feature. When a feature has a page of its own, it's in the row above the title too.
+
+[Page speed](/platform/page-speed) has more of what browsers measured: when the first text or picture showed, when the biggest one did, and how long the screen took to change after a click. It doesn't count a page that someone opened with a link from another page here.
 
 Pick 7 or 30 days at the top. **Problems in the log** is always about the last seven days.
 
@@ -50,7 +52,7 @@ An A/B test gives people different versions of a feature, and counts what they d
 ## When a card has no numbers
 
 - **Nothing failed** and **No problems** are good news.
-- **Not enough requests yet** means that no page was opened ten times or more. With fewer, one slow visit would look like a slow page.
+- **Not enough requests yet** and **Not enough pages measured yet** mean that no page was opened ten times or more. With fewer, one slow visit would look like a slow page.
 - **Cloudflare didn't answer** or **This took too long to load:** try again later. The other cards still work.
 - **Not connected to Cloudflare here:** this site doesn't have its settings for it yet. Tell CTP staff.
 - **Sample data** is made up. You only see that on your own computer, where nothing is counted.

@@ -37,8 +37,8 @@ function Body({ shown, title, worker }: { shown: Shown; title: string; worker: s
         <TableHeader>
           <TableRow>
             <TableHead scope="col" className="h-8 pl-0">{shown.of}</TableHead>
-            <TableHead scope="col" className="h-8 text-right">P95</TableHead>
-            <TableHead scope="col" className="h-8 pr-0 text-right">P50</TableHead>
+            <TableHead scope="col" className="h-8 text-right">Slow (P95)</TableHead>
+            <TableHead scope="col" className="h-8 pr-0 text-right">Usual (P50)</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

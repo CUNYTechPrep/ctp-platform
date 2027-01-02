@@ -9,6 +9,7 @@ All of it is in Cloudflare's dashboard, under **Workers & Pages**. `ctp-platform
 | Something broke. What, and since when? | The Worker → **Observability → Issues**. The same error is one issue, with a count, the version and the line in our code |
 | What else went wrong around then? | The Worker → **Observability → Logs**. Filter on a field, like `problem` or `status`. Kept for seven days |
 | Is it slow, or are there more errors than usual? | The Worker → **Metrics** |
+| Is it slow for the people who use it? | `/platform/page-speed` ([how it's measured](#how-long-pages-take-in-the-browser)) |
 | Which step of a request is slow? | The Worker → **Observability → Traces**, on staging |
 | Which pages and features get used? | [The counts](#which-pages-and-features-get-used) |
 | Is the database up? | `/api/health?check=db` |
@@ -69,7 +70,7 @@ What it can't see: a private number that goes in as a number, like a score under
 | `double1` | Milliseconds until the answer began |
 
 A check of a [feature flag](experiments.md#feature-flags) is counted there too, with the name of the flag in `blob1`, `flag` in `blob2`, and `on` or `off` in `blob4`.
-So a query about pages names their kind.
+So are the times that browsers send, [below](#how-long-pages-take-in-the-browser). So a query about pages names their kind.
 
 It has no person, address, network, browser or place in it, so it can't say how many people did something. For that, and for what a team wants to know about its own feature, use [the events table](events.md).
 
@@ -84,6 +85,32 @@ curl "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/analytics_engine
 ```
 
 Staging's are in `ctp_usage_staging`.
+
+## How long pages take in the browser
+
+`components/ctp/page-speed.tsx` measures a page that a browser loads, and sends the times once, when someone leaves it. They're next to the other counts, with these columns:
+
+| Column | Holds |
+| --- | --- |
+| `blob1` | The pattern: `/people/[id]` |
+| `blob2` | `browser` |
+| `blob3` | What was measured, see below |
+| `double1` | Milliseconds |
+
+| `blob3` | Is how long it took until | In other tools |
+| --- | --- | --- |
+| `firstContent` | the first text or picture showed | First Contentful Paint, FCP |
+| `mainContent` | the biggest text or picture showed | Largest Contentful Paint, LCP |
+| `response` | the screen changed after a click, a tap or a key, for about the slowest one of the visit | Interaction to Next Paint, INP |
+
+- **Nothing in it is about a person.** The Worker tells a page its own pattern in a `Server-Timing` header, and the browser sends that back, so no address is sent. The request has no cookie, and `worker/index.ts` answers it before the app.
+  Someone who isn't signed in is measured the same way. What we promise about it is in [privacy.md](privacy.md#what-developers-and-the-data-teams-see)
+- **Only what fits is counted:** a pattern of ours with whole milliseconds, up to a minute. Each kind of page has a limit for a minute, `PAGE_SPEED_LIMIT` in `wrangler.jsonc`
+- **Only a page that loads from the start.** When someone opens the next page with a link here, the browser doesn't measure that one, and the first one ends. A page that opened in a tab nobody looked at isn't measured either
+- **Not on your own computer.** Without the header nothing is measured, and only a deployed Worker sends it
+- **An older browser leaves out what it can't measure.** Safari has the last two since 26.2
+
+Why it's like this: [the record](adr/2027-01-02-page-speed-from-the-browser.md).
 
 ## What Cloudflare doesn't keep
 

@@ -1,5 +1,5 @@
 // What Cloudflare runs: vinext's handler, with two headers on every answer, a count of
-// which page or feature it was, and nothing thrown to Cloudflare, which would keep its whole text
+// which page or feature it was, how long pages took in the browser, and nothing thrown to Cloudflare, which would keep its whole text
 // (docs/observability.md).
 
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import handler from "vinext/server/fetch-handler";
 
 import { guardConsole, logError, methodName, routeName } from "@/lib/observability/log";
+import { countPageSpeed, PAGE_SPEED_PATH, tellPattern } from "@/lib/observability/page-speed";
 import { countUse, patternOf, type AppRoutes } from "@/lib/observability/usage";
 import { keepAddressPrivate, keepOutOfSearch } from "@/lib/robots";
 import { asSample, fromSample, KEPT_AS } from "@/lib/staging/samples";
@@ -58,6 +59,7 @@ const worker: typeof handler = {
   ...handler,
   fetch: async (...args: Parameters<typeof handler.fetch>) => {
     const [request, env, context] = args;
+    if (request.method === "POST" && new URL(request.url).pathname === PAGE_SPEED_PATH) return keepAddressPrivate(keepOutOfSearch(await countPageSpeed(request, env, __APP_ROUTES__)));
     const sample = asSample(request, (env ?? {}) as Record<string, unknown>);
     if (sample) args[0] = sample;
     const { USAGE, VINEXT_QUIET } = (env ?? {}) as { USAGE?: unknown; VINEXT_QUIET?: unknown };
@@ -82,7 +84,7 @@ const worker: typeof handler = {
       response = new Response("Something went wrong. Try again in a moment.", { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
     }
     countUse(USAGE, request, response.status, Date.now() - start, __APP_ROUTES__);
-    return keepAddressPrivate(keepOutOfSearch(response));
+    return tellPattern(keepAddressPrivate(keepOutOfSearch(response)), request, env, __APP_ROUTES__);
   },
 };
 

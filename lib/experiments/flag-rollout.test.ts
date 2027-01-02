@@ -46,7 +46,7 @@ it("reads those counts apart from the pages and changes", async () => {
   const cloudflare = (data: object[]) => (async (_url: string, init: RequestInit) => { asked.push(String(init.body)); return Response.json({ data }); }) as unknown as typeof fetch;
   expect(await readFlagCounts(env, 7, cloudflare([{ day: "2027-03-15", key: "a_flag", result: "on", total: "12" }]))).toEqual({ state: "ok", uses: [{ day: "2027-03-15", key: "a_flag", on: true, count: 12 }] });
   await readCounts(env, 7, cloudflare([]));
-  expect(asked.map((query) => /blob2 !?= 'flag'/.exec(query)?.[0])).toEqual(["blob2 = 'flag'", "blob2 != 'flag'", "blob2 != 'flag'"]);
+  expect(asked.map((query) => /blob2 (?:= '\w+'|IN \(.*?\))/.exec(query)?.[0])).toEqual(["blob2 = 'flag'", "blob2 IN ('page', 'action')", "blob2 IN ('page', 'action')", "blob2 = 'browser'"]);
   expect(await readFlagCounts({}, 7)).toEqual({ state: "off" });
   expect(await readFlagCounts(env, 7, (async () => new Response("no", { status: 500 })) as unknown as typeof fetch)).toEqual({ state: "unavailable" });
 });

@@ -2,7 +2,8 @@
 // They're the same for the same day.
 
 import { PROBLEMS, type Problem } from "../problems";
-import type { Counts, FlagUse, Speed, Use } from "./read-counts";
+import { MEASURES } from "./page-speed";
+import type { BrowserSpeed, Counts, FlagUse, Speed, Use } from "./read-counts";
 import type { ProblemCounts } from "./read-problems";
 
 /** How many a day, how many of a thousand fail, and how long they take. */
@@ -27,6 +28,9 @@ function wobble(words: string): number {
   return 0.6 + (hash % 1000) / 1250;
 }
 
+/** What the browser adds to the server's time. A click doesn't wait for the page, so that one is on its own. */
+const IN_BROWSER = { firstContent: (ms: number) => ms + 210, mainContent: (ms: number) => ms * 1.3 + 380, response: (ms: number) => 24 + ms / 8 };
+
 export function sampleCounts(days: readonly string[]): Counts {
   const uses = days.flatMap((day) =>
     ROUTES.flatMap(({ route, kind, daily, fails }): Use[] => {
@@ -36,7 +40,9 @@ export function sampleCounts(days: readonly string[]): Counts {
     }),
   );
   const speeds = ROUTES.map(({ route, kind, middle, slow }): Speed => ({ route, kind, middle, slow, count: uses.filter((use) => use.route === route).reduce((all, use) => all + use.count, 0) }));
-  return { state: "sample", uses, speeds };
+  // Most pages are opened with a link from another one, and those aren't measured in the browser.
+  const browser = speeds.filter(({ kind }) => kind === "page").flatMap((speed) => MEASURES.map((measure): BrowserSpeed => ({ ...speed, measure, middle: IN_BROWSER[measure](speed.middle), slow: IN_BROWSER[measure](speed.slow), count: Math.round(speed.count / 3) })));
+  return { state: "sample", uses, speeds, browser };
 }
 
 const SAMPLE_PROBLEMS: [Problem, number][] = [
