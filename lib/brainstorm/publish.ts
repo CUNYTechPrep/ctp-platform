@@ -26,11 +26,13 @@ import { boardOf, type NewIssue } from "./new-issue";
 import { OWN_REPO } from "./shared";
 import { listTake, lookToTake, tookEnough, type TakeItem } from "./shared-service";
 import { isHalfway, lockTake, moveIssue, settleTakes, unlockTake, type From } from "./take";
-import { isGoing, KEEP_DAYS, mineFor, movingNow, openBoard, takeBacklog, type About, type Team, type Way } from "./service";
+import { backlogElsewhere, isGoing, KEEP_DAYS, mineFor, movingNow, openBoard, takeBacklog, type About, type Team, type Way } from "./service";
 
 /** For a whole team, from midnight to midnight in New York. */
 export const CHANGES_A_DAY = 120;
 export const LISTS_A_DAY = 60;
+/** A page only looks by itself while there are more left than this, so a press always gets its list. */
+export const KEPT_FOR_PRESSES = 20;
 /** After this, a list is too old to press. */
 export const GOOD_FOR = 15 * 60 * 1000;
 /** For this long, the same title is the same issue. */
@@ -46,6 +48,7 @@ export type Presser = { userId: string; sessionId: string; roles: readonly Role[
 const no = (message: string): Refused => ({ ok: false, gone: false, message });
 const NOT_FINE = { private: "Your repo is private. Publish only works with a public one, because what's on the board would be easy to mix up with what the team keeps to itself. Open each card on GitHub instead.", moved: "GitHub doesn't have this repo under the name that's on your team. Ask your staff to change its address.", closed: "Your repo is archived, or its issues are turned off." } as const;
 const ASKED_FOR_BREAK = "GitHub asked us to slow down. Wait a few minutes, then look at the list again.";
+const ELSEWHERE = "Part of your Backlog is still with another sprint. Press Look again, and it comes along.";
 const SAID_NOTHING = "GitHub didn't answer, or it said no. Nothing was changed. Try again in a moment.";
 
 type Where = { repo: RepoRef; own: readonly string[]; others: readonly string[] };
@@ -96,17 +99,25 @@ async function findLost(db: Db, repo: OpenRepo, teamId: string, repoId: string):
   }
 }
 
+/** A list of a board is good for one version of it. The others are of one issue, and the last one that someone looked at counts. */
+const OF_BOARD: Way[] = ["BOARD", "PICK"];
+const ofBoard = (way: Way) => OF_BOARD.includes(way);
+
 /** Saves a list for the press, and says what's in it. */
-async function keepList(db: Db, { team, sprint, way, endsAt }: About, repo: RepoRef, items: Item[], { version, left, bodies }: { version: number; left: PublishList["left"]; /** What the issues say on GitHub now. */ bodies: ReadonlyMap<number, string> }, now: Date): Promise<PublishList> {
-  // The words of a list that nobody pressed are gone with the next look. It still counts for the day.
-  await db.boardPublish.updateMany({ where: { teamId: team.id, startedAt: null }, data: { items: [] } });
-  if (items.length === 0) return { is: "list", id: "", repo: repo.name, rows: [], left, people: [] };
+async function keepList(db: Db, { team, sprint, way, endsAt }: About, repo: RepoRef, items: Item[], { version, left, bodies, byItself = false }: { version: number; left: PublishList["left"]; /** What the issues say on GitHub now. */ bodies: ReadonlyMap<number, string>; byItself?: boolean }, now: Date): Promise<PublishList> {
+  // The words of a list that nobody can press anymore are gone with the next look. It still counts for the day. Two teammates can look at the same board, and the first press empties the others.
+  const unpressed = { teamId: team.id, startedAt: null };
+  const stale = ofBoard(way) ? { way: { in: OF_BOARD }, OR: [{ sprint: { not: sprint } }, { version: { not: version } }] } : { way };
+  await db.boardPublish.updateMany({ where: { ...unpressed, OR: [{ createdAt: { lt: new Date(now.getTime() - GOOD_FOR) } }, stale] }, data: { items: [] } });
+  const nothing = items.length === 0;
+  // One that the page made by itself counts for the day, also without anything in it.
+  if (nothing && !byItself) return { is: "list", id: "", repo: repo.name, rows: [], left, people: [] };
   const { id } = await db.$transaction(async (tx) => {
     await tx.boardPublish.deleteMany({ where: { OR: [{ teamId: team.id, startedAt: null, createdAt: { lt: new Date(now.getTime() - DAY_MS) } }, { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } }] } });
     return tx.boardPublish.create({ data: { teamId: team.id, sprint, way, repoId: repo.id, version, items: json(items), createdAt: now, endsAt }, select: { id: true } });
   });
   const people = [...new Set(items.flatMap((item) => { const who = item.is === "new" || item.is === "take" ? item.who : item.is === "change" ? item.set.who : null; return who?.accountId ? [who.name] : []; }))];
-  return { is: "list", id, repo: repo.name, rows: rowsOf(items, sprint, `https://github.com/${repo.name}`, bodies), left, people };
+  return { is: "list", id: nothing ? "" : id, repo: repo.name, rows: rowsOf(items, sprint, `https://github.com/${repo.name}`, bodies), left, people };
 }
 
 /** The team made an open issue with this title a moment ago. */
@@ -116,7 +127,7 @@ async function sameIssue(db: Db | Tx, { repo, own }: Where, title: string, now: 
 }
 
 /** Makes the list that someone looks at before they press: of the whole board, only of the work that's picked on the plan, or of one issue that's new or that they take. Nothing changes on GitHub. Null for someone who can't do that. */
-export async function makePublish(db: Db, publisher: Publisher, userId: string, asked: { teamId: string; sprint: number }, now: Date, way: Way = "BOARD", /** What ISSUE and TAKE are about. */ { issue, take }: { issue?: NewIssue; take?: { number: number; /** Also one that another team has. */ fromTeams: boolean } } = {}): Promise<PublishList | Refused | null> {
+export async function makePublish(db: Db, publisher: Publisher, userId: string, asked: { teamId: string; sprint: number }, now: Date, way: Way = "BOARD", /** What ISSUE and TAKE are about. */ { issue, take, byItself = false }: { /** The page looks, and nobody pressed anything for it. */ byItself?: boolean; issue?: NewIssue; take?: { number: number; /** Also one that another team has. */ fromTeams: boolean } } = {}): Promise<PublishList | Refused | null> {
   let about = await openBoard(db, userId, asked, now, way);
   if (!about) return null;
   const { team, sprint } = about;
@@ -134,6 +145,10 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
   if (wait > 0) return no(ASKED_FOR_BREAK);
   if (lists >= LISTS_A_DAY || (_sum.sent ?? 0) >= CHANGES_A_DAY) return no("That's all your team can publish today. It works again tomorrow, and each card still opens on GitHub.");
 
+  if (byItself && lists >= LISTS_A_DAY - KEPT_FOR_PRESSES) return no("Your team looked at this a lot today, so the page doesn't do it by itself anymore. Press Look again.");
+  // A page that looks by itself changes no board. Two sprints can be open, and then their pages would take the Backlog from each other.
+  if (byItself && (await backlogElsewhere(db, about))) return no(ELSEWHERE);
+
   let repo: OpenRepo | null = null;
   try {
     repo = await publisher.open(where.repo, false);
@@ -141,6 +156,8 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     if (state !== "fine") return no(NOT_FINE[state]);
     await findLost(db, repo, team.id, where.repo.id);
     if (await isHalfway(db, team.id, where.repo.id, now)) {
+      // That changes something on GitHub, so someone has to ask for it.
+      if (byItself) return no("An issue is still on its way from one team to another. Press Look again, and that gets finished first.");
       const writes = await publisher.open(where.repo, true);
       try {
         await settleTakes(db, writes, team.id, where.repo.id, now);
@@ -162,6 +179,7 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     }
     if (issue?.waitsFor.some((by) => !facts.issues.some(({ key, open }) => key === by && open))) return no("One that it waits for isn't open anymore. Pick another one, or none.");
     // The list is of one saved board, so the Backlog has to be on it.
+    if (byItself && (await backlogElsewhere(db, about))) return no(ELSEWHERE);
     const saved = issue ? { board: boardOf(issue), version: 0 } : await takeBacklog(db, about, now);
     if (!saved) return no(way === "PICK" ? "There's nothing to change on GitHub." : "There's nothing on this board to publish.");
     const all = issue ? saved.board : settle(saved.board, facts);
@@ -176,7 +194,7 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     const items = troubled.length === 0 ? made.items : made.items.filter((item) => !troubled.includes(item) && !(item.is === "link" && troubled.some((one) => "card" in one && one.card === item.card)));
     const left = [...made.left, ...troubled.map((item) => ({ title: "title" in item ? item.title : "", why: "Please look at its words again before others read them." }))];
     if (issue && left.length > 0) return no(left.map(({ why }) => why).join(" "));
-    return await keepList(db, about, where.repo, items, { version: saved.version, left, bodies: new Map([...issues].flatMap(([number, one]) => (one ? [[number, one.body] as const] : []))) }, now);
+    return await keepList(db, about, where.repo, items, { version: saved.version, left, bodies: new Map([...issues].flatMap(([number, one]) => (one ? [[number, one.body] as const] : []))), byItself }, now);
   } catch (error) {
     if (error instanceof SlowDown) return no(ASKED_FOR_BREAK);
     if (error instanceof NotDone || error instanceof Unclear) return no(SAID_NOTHING);
@@ -233,8 +251,10 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     if (!list || list.startedAt || list.repoId !== where.repo.id) return no("That list was used already, or someone made a new one. Look at the list again.");
     if ((await tx.boardPublish.count({ where: { teamId: team.id, OR: [isGoing(now), { waitUntil: { gt: now } }] } })) > 0) return no("Your team can't publish right now. Wait a few minutes, then look at the list again.");
     // A list of one issue is of no board, so it only gets too old.
-    const alone = about.way === "ISSUE" || about.way === "TAKE";
+    const alone = !ofBoard(about.way);
     if ((!alone && board?.version !== list.version) || now.getTime() - list.createdAt.getTime() > GOOD_FOR) return no(alone ? "You looked at this a while ago, so nothing was sent. Look at it again." : `${about.way === "PICK" ? "Someone picked something else" : "The board changed"} since you looked at the list, so nothing was sent. Look at it again.`);
+    // Someone pressed another one since this look began. What became of that one isn't in here, also when GitHub's answer got lost and the board is still the same.
+    if (!alone && (await tx.boardPublish.count({ where: { teamId: team.id, way: { in: OF_BOARD }, startedAt: { gte: list.createdAt } } })) > 0) return no("Your team published since you looked at the list, so nothing was sent. Look at it again.");
     const items = readItems(list.items);
     // Two people can look at the same words, and one of them presses first.
     const made = about.way === "ISSUE" ? items.find((item) => item.is === "new") : undefined;
@@ -252,6 +272,7 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     // One that said nothing for too long sends nothing anymore, also when it wakes up later.
     await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: { not: null }, endedAt: null }, data: { endedAt: now } });
     await tx.boardPublish.update({ where: { id }, data: { startedAt: now, beatAt: now } });
+    if (!alone) await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: null, way: { in: OF_BOARD } }, data: { items: [] } });
     // Before the first change, so there's no change without it. What's in the issues isn't in it.
     const from = take?.from && (await tx.team.findUnique({ where: { id: take.from.id }, select: { name: true, track: true } }));
     const count = (is: Item["is"]) => items.filter((item) => item.is === is).length;

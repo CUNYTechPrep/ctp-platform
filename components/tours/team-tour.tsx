@@ -4,7 +4,7 @@ import type { StepId, TeamPage } from "@/lib/tours/steps";
 
 import { Done, Pick, PlainLink, Stop, type StopsProps } from "./parts";
 
-/** The team's page, its sprint, standup notes, Brainstorm and the recap. A team only has the ones it has pages for. */
+/** The team's page, its sprint, standup notes, Planning and the recap. A team only has the ones it has pages for. */
 export function TeamStops({ page, looking, busy, over, wrongAt, did }: StopsProps<TeamPage>) {
   const { steps, team, people, sprint, writers, lanes, recap, turnedIn } = page;
   // Another team can have more stops than the one they did the tour on. Nothing is asked anymore then.
@@ -34,9 +34,9 @@ export function TeamStops({ page, looking, busy, over, wrongAt, did }: StopsProp
         </Stop>
       )}
       {steps.includes("brainstorm") && (
-        <Stop title="Brainstorm" done={over("brainstorm")}>
-          <p>It&apos;s a board for planning a sprint together. Ideas go in at the top and become cards, and each card gets a place.</p>
-          <PlainLink href="/me/team/brainstorm">Open the board</PlainLink>
+        <Stop title="Planning" done={over("brainstorm")}>
+          <p>Your team&apos;s page has a Planning tab, with a board for working out a sprint together. Ideas go in at the top and become cards, and each card gets a place.</p>
+          <PlainLink href="/me/team/planning">Open the board</PlainLink>
           {ask("brainstorm", "The columns are weeks. What's a lane?", lanes)}
         </Stop>
       )}

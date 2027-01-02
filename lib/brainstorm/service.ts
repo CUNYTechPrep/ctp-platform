@@ -47,8 +47,8 @@ export const SILENT = 90 * 1000;
 export const isGoing = (now: Date) => ({ startedAt: { not: null }, endedAt: null, beatAt: { gt: new Date(now.getTime() - SILENT) } });
 const asksToday = (db: Db | Tx, teamId: string, now: Date, forHelp = false) => db.brainstormAsk.count({ where: { teamId, forHelp, createdAt: { gte: startOfDayInNewYork(now) } } });
 
-/** Whether someone can open it, for the buttons that lead there. */
-export const canBrainstorm = async (db: Db, { userId, roles }: { userId: string; roles: readonly Role[] }, now: Date) => (await db.team.count({ where: brainstormsOnTeam(userId, now) })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
+/** Whether someone can open the board of this team, or of any of theirs, for what leads there. */
+export const canBrainstorm = async (db: Db, { userId, roles, teamId }: { userId: string; roles: readonly Role[]; teamId?: string }, now: Date) => (await db.team.count({ where: { AND: [brainstormsOnTeam(userId, now), { id: teamId }] } })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
 
 /** Who's on a team, and the other teams of its app. Those are looked up each time, so it stops when the sharing does. */
 async function around(db: Db, team: Team) {
@@ -224,9 +224,11 @@ async function changeBoard<T extends { board: Board }>(db: Db, { team, way, user
   });
 }
 
+/** Whether part of the team's Backlog is still kept with the board of another sprint. */
+export const backlogElsewhere = async (db: Db, about: About): Promise<boolean> => (await showBoard(db, about)).gave.length > 0;
 /** Keeps the team's whole Backlog with this board. Null when there's no board yet, and nothing to put on one. */
 export async function takeBacklog(db: Db, about: About, now: Date): Promise<{ board: Board; version: number } | null> {
-  if ((await showBoard(db, about)).gave.length > 0) await changeBoard(db, about, now, (board) => ({ board }));
+  if (await backlogElsewhere(db, about)) await changeBoard(db, about, now, (board) => ({ board }));
   const row = await rowOf(db, about.team.id, about.sprint);
   return row && { board: readBoard(row.board), version: row.version };
 }

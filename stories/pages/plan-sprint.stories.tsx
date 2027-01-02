@@ -262,7 +262,7 @@ export const WorkGoesToGitHub: Story = {
   beforeEach: () => { answers(() => jsonResponse({ is: "pick", page: picked })); },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/^2 cards on your board in Brainstorm have more/)).toBeVisible();
+    await expect(canvas.getByText(/^2 cards on your Planning board have more/)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Save and go on to Roles" }));
     await expect(await canvas.findByRole("list", { name: "What goes to GitHub" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Go on without it" })).toBeVisible();

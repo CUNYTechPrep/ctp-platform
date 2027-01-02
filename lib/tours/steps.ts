@@ -39,7 +39,7 @@ export type TeamPage = Base & {
   sprint: { sprint: number; weeks: Choice[] } | null;
   /** Who writes the standup notes. */
   writers: Choice[];
-  /** What a lane on the Brainstorm board is. */
+  /** What a lane on the Planning board is. */
   lanes: Choice[];
   /** What comes first on Sprint recap. */
   recap: Choice[];

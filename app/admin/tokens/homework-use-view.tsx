@@ -27,7 +27,7 @@ export function HomeworkUseView({ tokens: { all, days, features, items, brainsto
             <Tile label="Read from cache" value={cachedShare(all) ?? "Not reported"} more={all.tokensCached === null ? undefined : `${number(all.tokensCached)} of the ${number(all.cachedOf)} tokens in that came with a count`} />
             <Tile label="Requests" value={number(all.requests)} />
             <Tile label="Tokens a request" value={number(total(all) / all.requests)} />
-            <Tile label="People" value={all.people === 0 ? "Not counted" : number(all.people)} more={all.people > 0 ? `${number(byPeople({ all, features }) / all.people)} tokens each${features.some(({ feature }) => feature === "BRAINSTORM") ? ", without Brainstorm" : ""}` : undefined} />
+            <Tile label="People" value={all.people === 0 ? "Not counted" : number(all.people)} more={all.people > 0 ? `${number(byPeople({ all, features }) / all.people)} tokens each${features.some(({ feature }) => feature === "BRAINSTORM") ? ", without Planning boards" : ""}` : undefined} />
           </dl>
           <Section under title="Each day" body="Tokens in and out together, by the day in New York.">
             <StackedDays parts={KINDS} days={days.map(({ day, features }) => ({ day, values: features }))} table={<DaysTable days={days} />} />
@@ -40,8 +40,8 @@ export function HomeworkUseView({ tokens: { all, days, features, items, brainsto
             <UsedTable label="Tokens for each piece of homework" first="Homework" rows={items.map(({ itemId, title, week, used, features }) => ({ key: itemId, name: title, more: `Week ${week}`, used, features }))} />
           </Section>}
           {brainstorms.length > 0 && (
-            <Section under title="Brainstorm" body="By week and team. It isn't saved who asked, or what anyone said.">
-              <UsedTable label="Tokens for each team's Brainstorm" first="Team" bars={false} people={false} rows={brainstorms.map(({ from, teamId, team, used }) => ({ key: `${from} ${teamId}`, name: team, more: `Week of ${dayInWords(from)}`, used }))} />
+            <Section under title="Planning boards" body="By week and team. It isn't saved who asked, or what anyone said.">
+              <UsedTable label="Tokens for each team's Planning board" first="Team" bars={false} people={false} rows={brainstorms.map(({ from, teamId, team, used }) => ({ key: `${from} ${teamId}`, name: team, more: `Week of ${dayInWords(from)}`, used }))} />
             </Section>
           )}
           <Section under title="Who used the most" body={`Up to ten ${everyone ? "people" : "of the fellows you manage"}. Using a lot isn't wrong, and the daily limits still hold.`}>

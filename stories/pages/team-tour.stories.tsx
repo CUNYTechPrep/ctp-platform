@@ -48,7 +48,7 @@ export const ToTheEnd: Story = {
       await userEvent.click(part.getByRole("button", { name: "Check" }));
       return part;
     };
-    for (const [stop, choice] of [["Who's on it", "5"], ["The sprint", "Weeks 3 and 4"], ["Standup notes", "The TPM of the sprint, for all of us"], ["Brainstorm", "Someone on the team"]] as const) {
+    for (const [stop, choice] of [["Who's on it", "5"], ["The sprint", "Weeks 3 and 4"], ["Standup notes", "The TPM of the sprint, for all of us"], ["Planning", "Someone on the team"]] as const) {
       await answer(stop, choice);
       await waitFor(() => expect(canvas.getByRole("region", { name: `${stop} , done` })).toBeVisible());
     }
@@ -86,7 +86,7 @@ export const NotTurnedIn: Story = {
 export const MoreStopsLater: Story = {
   args: { first: { ...page, done: ["people", "recap"], turnedIn: "Friday, February 12 at 1:00 PM" } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("region", { name: "Brainstorm" })).toBeVisible();
+    await expect(canvas.getByRole("region", { name: "Planning" })).toBeVisible();
     await expect(canvas.queryByRole("radio")).toBeNull();
   },
 };
