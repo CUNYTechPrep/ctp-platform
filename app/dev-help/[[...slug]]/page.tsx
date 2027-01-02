@@ -13,7 +13,7 @@ import { requireUser } from "@/lib/auth/session";
 import { designSource } from "@/lib/dev-help/design";
 import { DEV_HELP } from "@/lib/dev-help/links";
 import { recordsOf } from "@/lib/dev-help/menu";
-import { DEV_MENU, DEV_PAGES, findPage, START, type DevHelpPage } from "@/lib/dev-help/pages";
+import { DEV_MENU, DEV_PAGES, findPage, type DevHelpPage } from "@/lib/dev-help/pages";
 import { loadDocSets } from "@/lib/docs/sets";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ type Props = { params: Promise<{ slug?: string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug = [] } = await params;
-  return { title: `${slug.length === 0 ? START.title : (findPage(slug)?.title ?? "Page not found")} | CTP Engineering Platform` };
+  return { title: `${slug.length === 0 ? "How the platform is built" : (findPage(slug)?.title ?? "Page not found")} | CTP Engineering Platform` };
 }
 
 // Docs: the files in docs/, the decision records and the design system, for everyone who's signed in. They're public in our repo too.
@@ -81,7 +81,7 @@ function DocPage({ page }: { page: DevHelpPage }) {
 function Start() {
   return (
     <>
-      <PageHeader title={START.title} className="pb-4" />
+      <PageHeader title="How the platform is built" className="pb-4" />
       <p className="rounded-lg bg-accent p-4 text-accent-foreground">
         <strong>TL;DR</strong> How the platform is built and run, for everyone who wants to know. Anyone can read these in our public repo too. How to use the platform is in <Link href="/docs" className="font-medium underline underline-offset-4">Help</Link>.
       </p>

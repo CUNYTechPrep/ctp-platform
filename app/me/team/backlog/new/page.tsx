@@ -20,6 +20,6 @@ export default async function NewIssuePage({ searchParams }: { searchParams: Tea
   if (!more) redirect(`/me/team/backlog?${team}`);
   const [{ from }, { sprint }] = await Promise.all([searchParams, planSearch(searchParams)]);
   const kept: Record<string, string> = page.teams.length > 1 ? { team: page.team.id } : {};
-  const back = from === "plan" ? { href: `/me/team/plan?${new URLSearchParams({ ...(sprint !== null && { sprint: String(sprint) }), ...kept })}`, text: "The plan", called: "the plan" } : { href: `/me/team/backlog?${new URLSearchParams(kept)}`.replace(/\?$/, ""), text: "Backlog", called: "the Backlog" };
+  const back = from === "plan" ? { href: `/me/team/planning/work?${new URLSearchParams({ ...(sprint !== null && { sprint: String(sprint) }), ...kept })}`, text: "Planning", called: "Planning" } : { href: `/me/team/backlog?${new URLSearchParams(kept)}`.replace(/\?$/, ""), text: "Backlog", called: "the Backlog" };
   return <NewIssueView frame={page.frame} page={more} back={back} />;
 }

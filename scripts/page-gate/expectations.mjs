@@ -122,21 +122,29 @@ export const PAGES = {
   "/me/team/finish": { variants: [{ name: "finishing the sprint of my team", path: "/me/team/finish", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/people": { variants: [{ name: "who's on my team", path: "/me/team/people", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/others": { variants: [{ name: "the teams that mine is connected with", path: "/me/team/others?show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/planning": { variants: [{ name: "the planning board of my team", path: "/me/team/planning", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/brainstorm": { variants: [{ name: "the planning board, where it was", path: "/me/team/brainstorm", expect: { ...everyone(redirect("/me/team/planning")), "signed-out": redirect("/sign-in") } }] },
+  "/me/team/planning": {
+    variants: [
+      { name: "planning the sprint: the goal", path: "/me/team/planning", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "planning a later sprint", path: "/me/team/planning?sprint=4", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+    ],
+  },
+  "/me/team/planning/work": { variants: [{ name: "planning the sprint: the work", path: "/me/team/planning/work", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/planning/roles": { variants: [{ name: "planning the sprint: the roles", path: "/me/team/planning/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/planning/start": { variants: [{ name: "planning the sprint: the start", path: "/me/team/planning/start", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/brainstorm": { variants: [{ name: "the planning board, where it was", path: "/me/team/brainstorm", expect: { ...everyone(redirect("/me/team/planning/work")), "signed-out": redirect("/sign-in") } }] },
   "/me/team/timeline": { variants: [{ name: "the timeline of my app, where it was", path: "/me/team/timeline?show=all", expect: { ...everyone(redirect("/me/team/others")), "signed-out": redirect("/sign-in") } }] },
   "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
   "/me/team/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/team/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
+  // A sprint was planned on pages of its own before.
   "/me/team/plan": {
     variants: [
-      { name: "the plan of the sprint: goal and work", path: "/me/team/plan", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
-      { name: "the plan of a later sprint", path: "/me/team/plan?sprint=4", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+      { name: "the plan of the sprint, where it was", path: "/me/team/plan?sprint=4", expect: { ...everyone(redirect("/me/team/planning")), "signed-out": redirect("/sign-in") } },
       { name: "a week's notes, where they were", path: "/me/team/plan?week=1", expect: { ...everyone(redirect("/me/team/standup")), "signed-out": redirect("/sign-in") } },
     ],
   },
-  "/me/team/plan/roles": { variants: [{ name: "the plan of the sprint: roles", path: "/me/team/plan/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/plan/start": { variants: [{ name: "the plan of the sprint: start", path: "/me/team/plan/start", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/plan/roles": { variants: [{ name: "the roles of the plan, where they were", path: "/me/team/plan/roles", expect: { ...everyone(redirect("/me/team/planning/roles")), "signed-out": redirect("/sign-in") } }] },
+  "/me/team/plan/start": { variants: [{ name: "the start of the sprint, where it was", path: "/me/team/plan/start", expect: { ...everyone(redirect("/me/team/planning/start")), "signed-out": redirect("/sign-in") } }] },
   "/me/teams/work/[team]": {
     variants: [
       { name: "the plan of a team I look after", path: "/me/teams/work/seed-night-owls", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },

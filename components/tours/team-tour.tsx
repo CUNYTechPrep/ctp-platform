@@ -35,8 +35,8 @@ export function TeamStops({ page, looking, busy, over, wrongAt, did }: StopsProp
       )}
       {steps.includes("brainstorm") && (
         <Stop title="Planning" done={over("brainstorm")}>
-          <p>Your team&apos;s page has a Planning tab, with a board for working out a sprint together. Ideas go in at the top and become cards, and each card gets a place.</p>
-          <PlainLink href="/me/team/planning">Open the board</PlainLink>
+          <p>Your team plans each sprint on the Planning tab of its page. Under Work there&apos;s a board to do that together. Ideas go in at the top and become cards, and each card gets a place.</p>
+          <PlainLink href="/me/team/planning/work">Open the board</PlainLink>
           {ask("brainstorm", "The columns are weeks. What's a lane?", lanes)}
         </Stop>
       )}

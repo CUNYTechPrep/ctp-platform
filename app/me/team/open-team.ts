@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 
 import type { Db } from "@/lib/auth/store";
-import { canBrainstorm } from "@/lib/brainstorm/service";
 import type { Role } from "@/lib/roles";
 import { loadOwnTeams, type TeamProgress } from "@/lib/team-badges/service";
 import { loadOwnSprints, type Asked } from "@/lib/team-plan/sprints";
@@ -18,7 +17,7 @@ export async function openTeam<T>(searchParams: TeamSearch, load: (db: Db, about
   const { data, frame } = await openPage("/me/team", async (db, { seenBy, userId, reader, now }) => {
     const teams = await loadOwnTeams(db, seenBy, now);
     const team = teams.find(({ id }) => id === wanted) ?? teams[0];
-    return team && { page: { teams: teams.map(({ id, name }) => ({ id, name })), team, planning: await canBrainstorm(db, { userId, roles: reader.roles, teamId: team.id }, now) }, more: await load(db, { userId, roles: reader.roles, now, team, asked }) };
+    return team && { page: { teams: teams.map(({ id, name }) => ({ id, name })), team }, more: await load(db, { userId, roles: reader.roles, now, team, asked }) };
   });
   // They were taken off their last team a moment ago.
   if (!data) redirect("/me");
