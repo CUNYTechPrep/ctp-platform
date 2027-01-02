@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { pageFrom, SYLLABUS } from "../class-docs/parts";
 import { readDoc } from "../dev-help/text";
 import { AUDIENCES, type Audience } from "./audience";
 import { mayOpen, menuFor, onlyOpen, type DocsPageInfo } from "./menu";
@@ -38,8 +39,8 @@ describe("the help pages", () => {
   const files = readdirSync(folder).filter((file) => file.endsWith(".mdx"));
   const text = new Map(files.map((file) => [file.replace(/\.mdx$/, ""), readFileSync(`${folder}/${file}`, "utf8")]));
   const forOf = (name: string) => (/^for: \[?([\w, ]+)\]?$/m.exec(text.get(name) ?? "")?.[1]?.split(", ") ?? []) as Audience[];
-  /** Everyone the first is for, the second is for too. Staff without a section don't have the homework pages in their menu, but a link to one opens for them. A fellow who was dropped keeps those, and the program's pages don't open for them anymore. */
-  const covers: Record<Audience, Audience[]> = { members: ["members"], program: ["members", "program", "homework"], homework: ["members", "program", "homework"], reviewers: ["members", "program", "homework", "reviewers"], instructors: [...AUDIENCES].filter((one) => one !== "staff" && one !== "partners"), partners: ["members", "partners"], staff: ["members", "program", "staff"] };
+  /** Everyone the first is for, the second is for too. Staff without a section don't have the homework pages in their menu, but a link to one opens for them. A fellow who was dropped keeps those, and the program's pages don't open for them anymore, so no homework page links to one. */
+  const covers: Record<Audience, Audience[]> = { members: ["members"], program: ["members", "program", "homework"], homework: ["members", "homework"], reviewers: ["members", "program", "homework", "reviewers"], instructors: [...AUDIENCES].filter((one) => one !== "staff" && one !== "partners"), partners: ["members", "partners"], staff: ["members", "program", "staff"] };
 
   it("are all in the menu", () => {
     const { pages: listed } = JSON.parse(readFileSync(`${folder}/meta.json`, "utf8")) as { pages: string[] };
@@ -54,16 +55,22 @@ describe("the help pages", () => {
     }
   });
 
+  /** The headings of the page at this address, and "" for its top. Undefined when there's no page. */
+  function partsAt(path: string): string[] | undefined {
+    const [, kind, name = ""] = /^\/(docs|dev-help|class-docs)\/([\w-]+)$/.exec(path) ?? [];
+    const file = kind === "docs" ? text.get(name) : kind === "dev-help" && existsSync(`docs/${name}.md`) ? readFileSync(`docs/${name}.md`, "utf8") : undefined;
+    if (file !== undefined) return readDoc(file).parts.map(({ id }) => id);
+    // The syllabus and the class docs have no parts to link to.
+    return path === SYLLABUS || (kind === "class-docs" && pageFrom(name)) ? [""] : undefined;
+  }
+
   // A rule lives on the page that explains it, so the policies never say one that's nowhere else.
   it.each(["policies", "class-policies", "ai-policies"])("%s has a link on each line, to a part that's there", (name) => {
     const rules = text.get(name)!.split("\n").filter((line) => line.startsWith("- "));
     expect(rules.length).toBeGreaterThan(4);
     for (const rule of rules) {
       const [, path = "", part = ""] = /\]\((\/[^)#?]*)[^)#]*#?([^)]*)\)$/.exec(rule) ?? [];
-      expect(path, rule).not.toBe("");
-      const [, kind, page] = /^\/(docs|dev-help)\/([\w-]+)$/.exec(path) ?? [];
-      if (kind === "docs") expect(readDoc(text.get(page!) ?? "").parts.map(({ id }) => id), rule).toContain(part);
-      if (kind === "dev-help") expect(existsSync(`docs/${page}.md`), rule).toBe(true);
+      expect(partsAt(path) ?? [], rule).toContain(part);
     }
   });
 });
