@@ -45,7 +45,7 @@ export const Syllabus: Story = {
     await expect(canvas.getByText("Monday, February 22, your idea is due")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Slides" })).toHaveAttribute("target", "_blank");
     await expect(canvas.getByRole("link", { name: /Counting cups/ })).toHaveAttribute("href", "/homework/week/3/cups");
-    await expect(canvas.queryByRole("link", { name: /Show in class/ })).toBeNull();
+    await expect(canvas.queryByRole("link", { name: "Show full screen" })).toBeNull();
   },
 };
 
@@ -55,7 +55,7 @@ export const DraftOfAnInstructor: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Only the instructors of your track see this/)).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Show in class" })).toHaveAttribute("href", "/syllabus/show");
+    await expect(canvas.getByRole("link", { name: "Show full screen" })).toHaveAttribute("href", "/syllabus/show");
     await expect(canvas.getByRole("alert")).toHaveTextContent("Line 12: There's nothing after \"Speaker:\".");
     await expect(canvas.queryByText("Turned in")).toBeNull();
   },

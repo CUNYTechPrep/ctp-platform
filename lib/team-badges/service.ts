@@ -179,7 +179,7 @@ async function loadMovedUp(db: Db, teams: readonly TeamHere[], { sprints }: Team
   const onATeam = teams.flatMap(({ members }) => members.filter(({ leftAt }) => leftAt === null).map(({ userId }) => userId));
   const until = start(sprint + 1);
   const rows = await db.badge.findMany({ where: { kind: "LEVEL", shown: true, level: { gt: 1 }, levelAt: { gte: from, ...(until && { lt: until }) }, userId: { in: onATeam }, user: { status: "ACTIVE", ...notDroppedFrom(cohortId) } }, orderBy: { user: { name: "asc" } }, select: { userId: true, level: true, user: { select: { name: true } } } });
-  // What any member may see, also when it's staff who looks: the page can be on a projector.
+  // What any member may see, also when it's staff who looks: the page can be on the screen in class.
   const open = await profilesToShow(db, { userId: "", roles: ["FELLOW"], dropped: false }, rows.map(({ userId }) => userId), now);
   return rows.flatMap(({ userId, level, user }) => {
     const [profile, is] = [open.get(userId), LEVELS.find((one) => one === level)];

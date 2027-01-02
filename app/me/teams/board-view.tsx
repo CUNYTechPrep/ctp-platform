@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AdvancementCard } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
 import { EmptyState } from "@/components/ctp/empty-state";
+import { FullScreenLink } from "@/components/ctp/full-screen";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { AllBadges } from "@/components/team-badges/team-badges";
 import { Badge } from "@/components/ui/badge";
@@ -28,7 +29,7 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
       actions={
         <>
           {work && <Button asChild variant="outline"><Link href={`${TEAMS}/work?board=${encodeURIComponent(place.id)}`}>Who&apos;s doing what</Link></Button>}
-          {sprint > 0 && any && <Button asChild variant="outline"><Link href={address(`${TEAMS}/recap`, place, sprint)}>Show on a projector</Link></Button>}
+          {sprint > 0 && any && <FullScreenLink href={address(`${TEAMS}/recap`, place, sprint)} />}
         </>
       }
       who={<>Fellows, TAs, instructors and CTP staff can open this page. It doesn&apos;t say who has or hasn&apos;t turned in homework. <Link href="/docs/your-team#sprint-recap" className="text-link underline underline-offset-4">How it works</Link></>}
