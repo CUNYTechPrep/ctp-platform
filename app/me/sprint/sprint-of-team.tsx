@@ -107,7 +107,7 @@ const Notes = ({ of: { week, people } }: { of: WeekNotes }) => (
 );
 
 /** The team writes in the notes of one class at a time, on a page of their own. Everyone else reads the newest, and the ones before it are folded. */
-export function Standups({ team: { id, stage, notes, ask, starts, sprint }, own }: { team: TeamSprintPage; own?: Pick<OwnSprint, "standup"> & { several: boolean } }) {
+export function Standups({ team: { id, stage, notes, ask, starts, sprint, opens }, own }: { team: TeamSprintPage; own?: Pick<OwnSprint, "standup"> & { several: boolean } }) {
   const [newest, ...older] = notes;
   const week = own ? own.standup?.week : newest?.week;
   const at = (query: Record<string, string>) => `/me/sprint/standup?${new URLSearchParams({ ...query, ...(own?.several && { team: id }) })}`;
@@ -116,7 +116,7 @@ export function Standups({ team: { id, stage, notes, ask, starts, sprint }, own 
       {ask && <p className="rounded-lg bg-muted p-4"><span className="font-medium">Ask at standup:</span> {ask}</p>}
       {own && notes.length > 1 && <Choice label="Weeks" of={notes.map((one) => ({ href: at({ sprint: String(sprint), week: String(one.week) }), text: `Week ${one.week}`, here: one.week === week }))} />}
       {stage !== "finished" && own?.standup?.opens && <OpensNext key={own.standup.opens.week} opens={own.standup.opens} shown={week ?? null} stay={at({ week: String(week) })} next={at({ week: String(own.standup.opens.week) })} />}
-      {!newest ? <p className="text-muted-foreground">{own ? "You can write them" : "The team can write them"} from an hour before class{starts && `, on ${shortClassTime(starts)}`}.</p> : own?.standup ? <TeamNotes key={own.standup.week} team={own.standup} week={own.standup.week!} /> : <Notes of={newest} />}
+      {!newest ? <p className="text-muted-foreground">{own ? "You can write them" : "The team can write them"} from an hour before class{starts && `, on ${shortClassTime(starts)}`}.{own && opens.now !== null && opens.now !== sprint && <> <Link href={at({ sprint: String(opens.now) })} className={LINK}>Go to the notes of Sprint {opens.now}</Link></>}</p> : own?.standup ? <TeamNotes key={own.standup.week} team={own.standup} week={own.standup.week!} /> : <Notes of={newest} />}
       {!own && older.map((one) => <More key={one.week} text={`Week ${one.week}`}><Notes of={one} /></More>)}
       {own && <p className="text-sm text-muted-foreground">The notes about you are on your advancement page too. <Link href="/docs/your-team#standup-notes" className={LINK}>About standup notes</Link></p>}
     </AdvancementCard>

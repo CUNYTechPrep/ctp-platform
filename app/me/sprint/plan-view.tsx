@@ -9,14 +9,13 @@ import { KeepSprint } from "@/components/team-plan/sprint-writer";
 import { Choice } from "../teams/choice";
 import { SprintOfTeam } from "./sprint-of-team";
 
-/** The sprints to pick from. */
-export const Sprints = ({ base, team: { sprints, sprint }, kept = {} }: { base: string; team: Pick<TeamSprintPage, "sprints" | "sprint">; /** What else stays in the address. */ kept?: Record<string, string> }) => <Choice label="Sprints" of={sprints.map((one) => ({ href: `${base}?${new URLSearchParams({ sprint: String(one), ...kept })}`, text: `Sprint ${one}`, here: one === sprint }))} />;
+/** The sprints to pick from. The one that's on says so, so it's easy to come back to. */
+export const Sprints = ({ base, team: { sprints, sprint, opens }, kept = {} }: { base: string; team: Pick<TeamSprintPage, "sprints" | "sprint" | "opens">; /** What else stays in the address. */ kept?: Record<string, string> }) => <Choice label="Sprints" of={sprints.map((one) => ({ href: `${base}?${new URLSearchParams({ sprint: String(one), ...kept })}`, text: one === opens.now ? `Sprint ${one} (now)` : `Sprint ${one}`, here: one === sprint }))} />;
 
 /** One sprint at a time, for everyone on the team: what they build next to where the sprint is, and then its issues. */
 export const OwnSprintPart = ({ team, projectUrl, repoUrl, repoLabels, several }: { team: OwnSprint; projectUrl: string | null; repoUrl: string | null; repoLabels?: string[]; /** They plan with more than one team. */ several: boolean }) => (
   <>
     <KeepSprint sprint={team.sprint} />
-    <Sprints base="/me/sprint" team={team} kept={several ? { team: team.id } : {}} />
     {/* By sprint too, so what's typed about one never lands in the boxes of another. */}
     <SprintOfTeam
       key={`${team.id} ${team.sprint}`}
@@ -32,11 +31,11 @@ export const OwnSprintPart = ({ team, projectUrl, repoUrl, repoLabels, several }
 );
 
 /** The same page of one team, for a TA, an instructor or staff. Nothing on it can be changed, except that the staff of the track open a finished sprint again. */
-export const PlanToRead = ({ team, kept, base = `/me/teams/work/${team.id}` }: { team: SprintToRead; /** Of the page they came from, so the way back is the same from every sprint. */ kept?: Record<string, string>; /** The page it's on. */ base?: string }) => (
+export const PlanToRead = ({ team, kept, base = `/me/teams/work/${team.id}`, picks = true }: { team: SprintToRead; /** Of the page they came from, so the way back is the same from every sprint. */ kept?: Record<string, string>; /** The page it's on. */ base?: string; /** The sprints to pick from are here, and not above it. */ picks?: boolean }) => (
   <>
     {/* A project that nobody named yet goes by the team. */}
     <NorthStar teamId={team.id} title={team.project || team.name} star={team.northStar} />
-    <Sprints base={base} team={team} kept={kept} />
+    {picks && <Sprints base={base} team={team} kept={kept} />}
     {team.later.some(({ written }) => written) && (
       <p className="text-sm text-muted-foreground">
         The team wrote something for later:{" "}

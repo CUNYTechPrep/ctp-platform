@@ -23,6 +23,7 @@ import { rolesIn, sprintsNow, startedByItself, staysOn, type RoleHolder, type Ro
 import { TEAM_BADGES } from "../team-badges/sets";
 import { clashesOf, nudgeOf, type Nudge, type PlanClashes } from "./clashes";
 import { loadTeamWaits } from "./load-timeline";
+import type { Opens } from "./pages";
 import { keptSizes, sizesToKeep } from "./sizes";
 import { allOf, askAtStandup, beforeClosing, featuresOf, NO_RETRO, SPRINT_CLOSED, SPRINT_PARTS, sprintDates, sprintWork, stageOf, type Doer, type NorthStarChange, type SprintFeature, type SprintText, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
 
@@ -86,6 +87,7 @@ export type TeamSprintPage = {
   /** What can still be written now, by someone on the team. `retro` is for finishing it too, also without one. */
   open: { plan: boolean; retro: boolean };
   before: string[];
+  opens: Opens;
 };
 /** `linked`: we know their GitHub account, so we can tell which issues they have. */
 export type Teammate = RoleMember & { linked: boolean };
@@ -128,7 +130,12 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
   const rowOf = (sprint: number) => team.sprints.find((one) => one.sprint === sprint);
   const isClosed = (sprint: number) => Boolean(rowOf(sprint)?.closedAt);
   const wanted = asked.sprint ?? (asked.week === null ? null : sprintOfWeek(asked.week));
-  const one = all.find(({ sprint }) => sprint === wanted) ?? sprintToOpen(all, isClosed, now);
+  const first = sprintToOpen(all, isClosed, now);
+  const one = all.find(({ sprint }) => sprint === wanted) ?? first;
+  // After its last class a sprint is on for the rest of that day.
+  const isOn = first.is === "now" || (first.is === "over" && now.getTime() - first.lastClass!.getTime() < DAY);
+  // In the last class of a sprint they plan the next one, and that's what the pages to plan are for.
+  const toPlan = [first, ...all].find((each) => openNow(each, isClosed(each.sprint), now).plan);
   const row = rowOf(one.sprint);
   /** Nobody plans it yet. It has who has which role, and what someone wrote before a team planned one sprint at a time. */
   const coming = one.is === "ahead" && !one.plans;
@@ -194,6 +201,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     notes,
     closed: row?.closedAt ? { at: row.closedAt, by: nameOf(row.closedBy), features: row.featuresAll === null ? null : { all: row.featuresAll, done: row.featuresDone ?? 0, left: row.featuresLeft } } : null,
     open: openNow(one, isClosed(one.sprint), now),
+    opens: { now: isOn ? first.sprint : null, plan: toPlan?.sprint ?? null },
     before: beforeClosing({ left: work ? allOf(work).filter(({ done }) => !done).length : 0, retro: Boolean(row?.retroAt) || !hasRetro(sprints, one.sprint), unwritten: notes.filter(({ week, people }) => one.weeks.includes(week) && people.some(({ standup }) => !isFilledIn(standup))).map(({ week }) => week).reverse(), next: after ? { sprint: after.sprint, goal: Boolean(rowOf(after.sprint)?.goal), tpm: Boolean(holder(after.sprint, standupBy)?.member) } : null }),
   };
 }
@@ -221,7 +229,7 @@ export async function loadSprintToRead(db: Db, places: readonly Place[], who: Wh
 }
 
 /** What anyone on a team sees of another team's sprint. Each part is here by name, so something new about a sprint stays with its team until someone adds it. */
-export type SprintBoard = Pick<TeamSprintPage, "id" | "name" | "project" | "cohort" | "sprints" | "sprint" | "weeks" | "stage"> & {
+export type SprintBoard = Pick<TeamSprintPage, "id" | "name" | "project" | "cohort" | "sprints" | "sprint" | "opens" | "weeks" | "stage"> & {
   /** Nobody plans it yet. */
   coming: boolean;
   goal: string;
@@ -240,9 +248,9 @@ const issuesIn = ({ coming, work }: Pick<TeamSprintPage, "coming" | "work">): Bo
   (coming ? [] : (work?.weeks ?? []).flatMap(({ due, features, others }) => [...features, ...others].map((one): BoardIssue => ({ number: one.number, title: one.title, url: one.url, kind: one.kind ?? null, week: one.week, due, done: one.done, who: one.who.map((who) => who.name) })))).sort((a, b) => Number(a.done) - Number(b.done) || a.week - b.week || a.number - b.number);
 
 function toBoard(page: TeamSprintPage, isPublic: boolean): SprintBoard {
-  const { id, name, project, cohort, sprints, sprint, weeks, stage, coming, plan, roles, work } = page;
+  const { id, name, project, cohort, sprints, sprint, opens, weeks, stage, coming, plan, roles, work } = page;
   return {
-    id, name, project, cohort, sprints, sprint, weeks, stage,
+    id, name, project, cohort, sprints, sprint, opens, weeks, stage,
     coming: coming !== null,
     goal: coming ? "" : (plan?.text.goal ?? ""),
     roles: coming ? [] : roles.map((role) => ({ id: role.id, name: role.name, holder: role.holder?.member ? role.holder.name : null })),

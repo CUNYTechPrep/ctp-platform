@@ -1,4 +1,4 @@
-// The database side of "All teams" on the Backlog (shared.ts), and what a team can take from it. The repo is always worked out from a team that someone
+// The database side of "Shared issues" (shared.ts), and what a team can take from it. The repo is always worked out from a team that someone
 // is on now, and never comes from the browser. Server only.
 
 import type { Db, Tx } from "../auth/store";

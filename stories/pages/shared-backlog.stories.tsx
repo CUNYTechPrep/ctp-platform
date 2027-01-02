@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { AllTeamsPage } from "../../app/me/sprint/planning/planning-steps";
+import { SharedIssuesPage } from "../../app/me/sprint/planning/planning-steps";
 import { Toaster } from "../../components/ui/sonner";
 import type { PublishList, Row } from "../../lib/brainstorm/outgoing";
 import type { SharedIssue, SharedPage } from "../../lib/brainstorm/shared";
@@ -34,12 +34,12 @@ const dialog = async () => {
 
 const meta = {
   title: "Pages/Shared backlog",
-  component: AllTeamsPage,
+  component: SharedIssuesPage,
   args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }], current: "/me/sprint" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), sprint: planning, shares: true, shared, takes: true },
   parameters: { pathname: "/me/sprint/planning/all-teams" },
   beforeEach: () => { const undo = post.install(); answers(became({ is: "done", number: 40 })); return undo; },
   decorators: [(Story) => <><Story /><Toaster /></>],
-} satisfies Meta<typeof AllTeamsPage>;
+} satisfies Meta<typeof SharedIssuesPage>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -51,6 +51,7 @@ export const AllTeams: Story = {
     await expect(rowsOf(canvas, "Nobody has it")).toEqual(["Saved rooms #40No team yetMediumTake it: Saved rooms", "Broken link on the help page #45No team yetSmallTake it: Broken link on the help page", "Hours of every campus #35Day LarksSmallHours of every campus #35: Ask them first", "Rooms from the city's open data #36Early BirdsMediumRooms from the city's open data #36: Ask them first", "Offline map #24Night OwlsLargeOffline map #24: Yours"]);
     await expect(rowsOf(canvas, "Someone has it")).toEqual(["Noise data #20Day Larkskofi-aduLarge", "Sign in with a school email #37Early Birdsnoor-haddad and someone elseLarge", "Quiet hours filter #3Night Owlsbencole-builds-maps-for-every-campusMedium", "Save a place #26Night OwlsSomeone elseNo size"]);
     await expect(canvas.getByText("4 issues. To help with one, ask the person who has it.")).toBeVisible();
+    await expect(within(canvas.getByRole("navigation", { name: "Pages of the sprint" })).getByRole("link", { name: "Shared issues" })).toHaveAttribute("aria-current", "page");
     await expect(canvas.getByText(/They see which issues you have, too\./)).toBeVisible();
     await expect(canvas.getByText(/2 more have no team that we know/)).toBeVisible();
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Team" }), "Day Larks");

@@ -10,7 +10,7 @@ const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/s
 const day = (date: string) => new Date(`2027-${date}T20:00:00Z`);
 const issue = (number: number, title: string, more: Partial<BoardIssue> = {}): BoardIssue => ({ number, title, url: `https://github.com/example-day-larks/noise-meter/issues/${number}`, kind: null, week: 5, due: day("03-05"), done: false, who: ["Theo Park"], ...more });
 const larks: SprintBoard = {
-  id: "larks", name: "Day Larks", project: "Phones that measure how loud a room is", cohort: "C12, Spring", sprints: [1, 2], sprint: 2, weeks: [5, 6], stage: "progress", coming: false,
+  id: "larks", name: "Day Larks", project: "Phones that measure how loud a room is", cohort: "C12, Spring", sprints: [1, 2], sprint: 2, opens: { now: 2, plan: 2 }, weeks: [5, 6], stage: "progress", coming: false,
   goal: "Anyone can see how loud a room is, without opening the app.",
   roles: [{ id: "TPM", name: "TPM", holder: "Theo Park" }, { id: "DEVOPS", name: "DevOps", holder: "Iris Stone" }, { id: "SECURITY", name: "Security", holder: "Omar Reyes" }, { id: "PLATFORM", name: "Platform", holder: null }],
   issues: [issue(11, "Show the level as a number, and what it's like in words"), issue(14, "The meter stops when the screen locks", { kind: "bug", who: [] }), issue(12, "A widget for the home screen", { week: 6, due: day("03-12"), who: ["Iris Stone", "Omar Reyes"] }), issue(9, "Measure in the background", { done: true, who: ["Omar Reyes"] })],
@@ -21,7 +21,7 @@ const teams = [{ id: "owls", name: "Night Owls", yours: true }, { id: "larks", n
 const meta = {
   title: "Pages/Any sprint",
   component: AnySprintPage,
-  args: { frame: { pages, current: "/me/sprint/teams" }, teams, open: { board: larks } },
+  args: { frame: { pages, current: "/me/sprint/teams" }, teams, open: { board: larks }, own: { team: null, shares: false } },
   parameters: { pathname: "/me/sprint/teams" },
 } satisfies Meta<typeof AnySprintPage>;
 export default meta;
@@ -31,7 +31,11 @@ type Story = StoryObj<typeof meta>;
 export const OfAnotherTeam: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(within(canvas.getByRole("navigation", { name: "Pages of the sprint" })).getByRole("link", { name: "Every team" })).toHaveAttribute("aria-current", "page");
+    const tabs = within(canvas.getByRole("navigation", { name: "Pages of the sprint" }));
+    await expect(tabs.getByRole("link", { name: "Every team" })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/me/sprint?sprint=2");
+    // The sprint is for every page in the row, and the team only for this one.
+    await expect(canvas.getAllByRole("navigation").map((nav) => nav.getAttribute("aria-label"))).toEqual(["Sprints", "Pages of the sprint", "Teams"]);
     await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Night Owls (yours)", "Day Larks", "Rooftop Signals"]);
     await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getByRole("link", { name: "Sprint 1" })).toHaveAttribute("href", "/me/sprint/teams?sprint=1&team=larks");
     await expect(canvas.getByText("Anyone can see how loud a room is, without opening the app.")).toBeVisible();
@@ -67,10 +71,11 @@ export const OfATeamWithAPrivateRepo: Story = {
 
 /** For a TA or an instructor: everything about the sprint, and nothing to press. They have no pages of their own team. */
 export const ForWhoeverTeaches: Story = {
-  args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint/teams", title: "Every team" }], current: "/me/sprint/teams" }, teams: teams.map((team) => ({ ...team, yours: false })), open: { whole: toRead(progress), issues: null } },
+  args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint/teams", title: "Every team" }], current: "/me/sprint/teams" }, own: null, teams: teams.map((team) => ({ ...team, yours: false })), open: { whole: toRead(progress), issues: null } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("navigation", { name: "Pages of the sprint" })).toBeNull();
+    await expect(canvas.getAllByRole("navigation").map((nav) => nav.getAttribute("aria-label"))).toEqual(["Teams", "Sprints"]);
     await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getByRole("link", { name: "Night Owls" })).toHaveAttribute("aria-current", "page");
     await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getByRole("link", { name: "Sprint 1" })).toHaveAttribute("href", "/me/sprint/teams?sprint=1&team=owls");
     await expect(canvas.getByRole("heading", { name: /^Standup notes/ })).toBeVisible();
@@ -93,10 +98,10 @@ export const PlanForWhoeverTeaches: Story = {
 
 /** The link had a team that has no sprint here. It doesn't say why. */
 export const OfATeamThatIsNotHere: Story = {
-  args: { missing: true, picked: true },
+  args: { missing: true },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("There's no sprint here for the team in that link, so this is the one of Day Larks.")).toBeVisible();
-    // Another team opens on the sprint that they picked.
+    // Another team opens on the same sprint.
     await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getByRole("link", { name: "Rooftop Signals" }).getAttribute("href")).toMatch(/[?&]sprint=2/);
   },
 };

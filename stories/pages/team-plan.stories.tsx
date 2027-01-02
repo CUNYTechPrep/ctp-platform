@@ -36,8 +36,8 @@ type Story = StoryObj<typeof meta>;
 export const Planning: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Sprint 1", "Sprint 2"]);
-    await expect(within(canvas.getByRole("navigation", { name: "Pages of the sprint" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Standup", "Every team"]);
+    await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Sprint 1", "Sprint 2 (now)"]);
+    await expect(within(canvas.getByRole("navigation", { name: "Pages of the sprint" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Overview", "Planning", "Roles", "Start sprint", "Standup", "Every team"]);
     await expect(canvas.getByText(/Is it still true\?/)).toBeVisible();
     await expect(canvas.getByText("Search works for every campus.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Plan the sprint" })).toHaveAttribute("href", "/me/sprint/planning?sprint=2");
@@ -216,8 +216,8 @@ export const OnTwoTeams: Story = {
   args: { teams: [progress, { ...planning, id: "boats", name: "Paper Boats" }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/me/sprint?team=owls", "/me/sprint?team=boats"]);
-    await expect(canvas.getByRole("link", { name: "Standup" })).toHaveAttribute("href", "/me/sprint/standup?team=owls");
+    await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/me/sprint?sprint=2&team=owls", "/me/sprint?sprint=2&team=boats"]);
+    await expect(canvas.getByRole("link", { name: "Standup" })).toHaveAttribute("href", "/me/sprint/standup?sprint=2&team=owls");
     await expect(canvas.getByRole("link", { name: "Sprint 1" })).toHaveAttribute("href", "/me/sprint?sprint=1&team=owls");
     await expect(canvas.getByRole("link", { name: "Change the plan or the roles" })).toHaveAttribute("href", "/me/sprint/planning?sprint=2&team=owls");
   },

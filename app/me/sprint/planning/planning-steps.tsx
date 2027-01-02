@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 
 import { AdvancementCard, READING } from "@/components/advancement/card";
 import { HelpIcon } from "@/components/ctp/help-icon";
-import { PageTabs } from "@/components/ctp/page-tabs";
 import { BacklogTable } from "@/components/team-plan/issues-card";
 import { PickRole, SITS, type Has } from "@/components/team-plan/pick-role";
 import { WorkToPick } from "@/components/team-plan/pick-work";
@@ -17,13 +16,13 @@ import { formUrl } from "@/lib/brainstorm/draft";
 import type { SharedPage } from "@/lib/brainstorm/shared";
 import { shortClassTime } from "@/lib/homework/weeks";
 import { weeksInWords } from "@/lib/team-badges/board";
+import { sprintAddress, sprintPage, type SprintPageId } from "@/lib/team-plan/pages";
 import { readyToStart, type Ready } from "@/lib/team-plan/ready";
 import { largeIn } from "@/lib/team-plan/sprint";
 import type { OwnSprint } from "@/lib/team-plan/sprints";
 
 import type { DashboardFrameProps } from "../../dashboard-frame";
 import { othersSee, TRACK_SEES } from "../../team/team-view";
-import { Sprints } from "../plan-view";
 import { Milestones, NoApp, RolesInWords } from "../sprint-of-team";
 import { SprintFrame, type SprintPageProps } from "../sprint-view";
 import { Board } from "./board";
@@ -32,49 +31,32 @@ import type { Work } from "./load-work";
 const LINK = "text-link underline underline-offset-4";
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
 
-const PAGES = [
-  { id: "work", text: "Goal and work", path: "/me/sprint/planning" },
-  { id: "roles", text: "Roles", path: "/me/sprint/planning/roles" },
-  { id: "start", text: "Start", path: "/me/sprint/planning/start" },
-  { id: "all", text: "All teams", path: "/me/sprint/planning/all-teams" },
-] as const;
-type PageId = (typeof PAGES)[number]["id"];
-type PlanStepId = Exclude<PageId, "all">;
-/** Nothing of a partner's repo is here, so that team has no work to pick. */
-const textOf = (id: PageId, { partner }: OwnSprint) => (id === "work" && partner ? "Goal" : PAGES.find((one) => one.id === id)!.text);
+/** The pages to plan a sprint, in the order that a team goes through them. */
+type PlanStepId = Extract<SprintPageId, "work" | "roles" | "start">;
+export type PlanPageProps = SprintPageProps;
 
-export type PlanPageProps = SprintPageProps & { /** Another team has the same repo, so there's a page with the issues of all of them. */ shares?: boolean };
-
-/** Where a step is. The team is only in it for someone who has more than one. */
-const addressIn = ({ sprint: { sprint }, team, teams }: Pick<PlanPageProps, "sprint" | "team" | "teams">) => (page: PageId) =>
-  `${PAGES.find((one) => one.id === page)!.path}?${new URLSearchParams({ sprint: String(sprint), ...(teams.length > 1 && { team: team.id }) })}`;
+/** Where a step is, for the same sprint. */
+const addressIn = ({ sprint: { sprint }, team, teams }: Pick<PlanPageProps, "sprint" | "team" | "teams">) => (step: PlanStepId) => sprintAddress(step, { sprint, team: teams.length > 1 ? team.id : null });
 /** Another step, to go to from this one. */
-const stepOf = (props: PlanPageProps, step: PlanStepId) => ({ href: addressIn(props)(step), text: textOf(step, props.sprint) });
-const Tabs = ({ of, current }: { of: PlanPageProps; current: PageId }) => (
-  <PageTabs label="Pages of Planning" pages={PAGES.filter(({ id }) => id !== "all" || of.shares).map(({ id }) => ({ url: addressIn(of)(id), title: textOf(id, of.sprint) }))} current={addressIn(of)(current)} />
-);
+const stepOf = (props: PlanPageProps, step: PlanStepId) => ({ href: addressIn(props)(step), text: sprintPage(step).title });
 
 /** For a team that shares its repo. */
-const OTHERS_SEE = "Under All teams, the teams that share your repo see which issues you have.";
+const OTHERS_SEE = "Under Shared issues, the teams that share your repo see which issues you have.";
 
-/** The steps of planning a sprint have the same frame: which sprint, its classes, and the other steps. */
+/** The steps of planning a sprint have the same frame: which sprint, and its classes. */
 function PlanFrame({ step, who, wide, backlog, children, ...page }: PlanPageProps & Pick<DashboardFrameProps, "wide"> & { step: PlanStepId; /** When it isn't who sees the rest of the plan. */ who?: ReactNode; /** What's for later, for a sprint that they can't plan yet. */ backlog?: ReactNode; children: ReactNode }) {
   const { sprint: team, teams } = page;
-  const { id, sprint, weeks, stage, starts, ends, tpm, plan, retro, open, coming } = team;
-  const { path } = PAGES.find((one) => one.id === step)!;
+  const { id, sprint, weeks, stage, starts, ends, tpm, plan, retro, open, coming, opens } = team;
   const classes = starts && ends && (starts.getTime() === ends.getTime() ? ` The class is on ${DAY.format(starts)}.` : weeks.length === 2 ? ` The classes are on ${DAY.format(starts)} and ${DAY.format(ends)}.` : ` The first class is on ${DAY.format(starts)}, and the last on ${DAY.format(ends)}.`);
   const steps = <div data-wide="" className={`grid min-w-0 gap-8 ${wide ? "" : READING}`}>{children}</div>;
   return (
-    <SprintFrame {...page} page="planning" at={path} wide={wide} who={who ?? `${TRACK_SEES}${step === "start" ? "" : othersSee(team)}${step === "roles" ? " CTP staff can see in the audit log who changed a role." : step === "work" && page.shares ? ` ${OTHERS_SEE}` : ""}`}>
+    <SprintFrame {...page} page={step} wide={wide} who={who ?? `${TRACK_SEES}${step === "start" ? "" : othersSee(team)}${step === "roles" ? " CTP staff can see in the audit log who changed a role." : step === "work" && page.shares ? ` ${OTHERS_SEE}` : ""}`}>
       <KeepSprint sprint={sprint} />
-      <Sprints base={path} team={team} kept={teams.length > 1 ? { team: id } : {}} />
-      <div className="grid gap-4">
-        <div className="grid gap-1">
-          <h2 className="font-heading text-xl font-semibold">{stage === "plan" && !coming ? `Plan Sprint ${sprint}` : `The plan of Sprint ${sprint}`}</h2>
-          <p className="text-muted-foreground">{weeksInWords(weeks)}.{classes}</p>
-        </div>
-        <Tabs of={page} current={step} />
+      <div className="grid gap-1">
+        <h2 className="font-heading text-xl font-semibold">{stage === "plan" && !coming ? `Plan Sprint ${sprint}` : `The plan of Sprint ${sprint}`}</h2>
+        <p className="text-muted-foreground">{weeksInWords(weeks)}.{classes}</p>
       </div>
+      {!open.plan && opens.plan !== null && opens.plan !== sprint && <p>You can plan Sprint {opens.plan} now. <Link href={sprintAddress(step, { sprint: opens.plan, team: teams.length > 1 ? id : null })} className={LINK}>Go to Sprint {opens.plan}</Link></p>}
       {coming ? (
         <>
           <p>You plan this sprint in class{coming.opens && ` on ${DAY.format(coming.opens)}`}.{!team.partner && " Until then, ideas go in the Backlog."}</p>
@@ -175,9 +157,8 @@ export function WorkPage({ work, adds = false, ...props }: PlanPageProps & { wor
 }
 
 /** Every open issue of the repo, by team. */
-export const AllTeamsPage = ({ shared, takes, ...page }: PlanPageProps & { shared: SharedPage; takes: boolean }) => (
-  <SprintFrame {...page} page="planning" at="/me/sprint/planning/all-teams" who="The people on the teams that share this repo. They see which issues you have, too. The repo is public, so anyone can read that on GitHub.">
-    <Tabs of={page} current="all" />
+export const SharedIssuesPage = ({ shared, takes, ...page }: PlanPageProps & { shared: SharedPage; takes: boolean }) => (
+  <SprintFrame {...page} page="shared" who="The people on the teams that share this repo. They see which issues you have, too. The repo is public, so anyone can read that on GitHub.">
     <SharedBacklog key={shared.teamId} page={shared} takes={takes} />
   </SprintFrame>
 );

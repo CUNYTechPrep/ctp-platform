@@ -181,7 +181,7 @@ component with fixture data:
 | `app/me/sprint/finish` | `finish/finish-view.tsx` | `pages/team-plan` |
 | `app/me/sprint/planning`, `/roles`, `/start` | `planning-steps.tsx`, `components/team-plan/pick-work.tsx` | `pages/plan-sprint`, `components/team-plan/pick-role` |
 | `app/me/sprint/planning`, with the board | `planning-steps.tsx`, `board.tsx`, `card-on-board.tsx`, `card-form.tsx`, `suggestions.tsx` | `pages/planning-board` |
-| `app/me/sprint/planning/all-teams` | `AllTeamsPage` in `planning-steps.tsx`, `components/team-plan/shared-backlog.tsx` | `pages/shared-backlog` |
+| `app/me/sprint/planning/all-teams` | `SharedIssuesPage` in `planning-steps.tsx`, `components/team-plan/shared-backlog.tsx` | `pages/shared-backlog` |
 | `app/me/sprint/planning/new` | `new-issue-view.tsx`, `components/team-plan/new-issue.tsx` | `pages/new-issue` |
 | `components/team-plan` | `timeline.tsx`, which is on Your team and on Teams, This week | `pages/timeline` |
 | `app/me/sprint/roles/[role]` | `role-badge-view.tsx` | `pages/team-goals` |

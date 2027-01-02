@@ -1,4 +1,4 @@
-// "All teams" on the Backlog: every open issue of a repo that teams share, for the people on those teams (docs/brainstorm.md). What someone may take is
+// "Shared issues": every open issue of a repo that teams share, for the people on those teams (docs/brainstorm.md). What someone may take is
 // decided here and nowhere else, for the page, for the list and right before the change. Pure.
 
 import { z } from "zod";

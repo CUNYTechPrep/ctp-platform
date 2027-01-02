@@ -42,15 +42,15 @@ export const planning: OwnSprint = {
   roles: [held("TPM", "TPM", "ana"), held("DEVOPS", "DevOps", "ben"), held("SECURITY", "Security", "ana"), held("PLATFORM", "Platform", null)],
   out: [],
   plan: { text: { goal: "Search works for every campus.", away: "Ben on Tuesday", waitsOn: "" }, at: AT, by: "Ana Lima" }, retro: null, hasRetro: true, tryNow: "Smaller pull requests, a review within a day.",
-  work: sprintWork(repo, [5, 6], classes, BEFORE, { leftFrom }), taken: [], waits: { clashes: [], waits: [] }, nudge: null, partner: false, ask: null, notes: [], standup: null, closed: null, open: { plan: true, retro: false }, before: [],
+  work: sprintWork(repo, [5, 6], classes, BEFORE, { leftFrom }), taken: [], waits: { clashes: [], waits: [] }, nudge: null, partner: false, ask: null, notes: [], standup: null, closed: null, open: { plan: true, retro: false }, before: [], opens: { now: 2, plan: 2 },
 };
 export const progress: OwnSprint = {
   ...planning, stage: "progress", needs: null, work: sprintWork(repo, [5, 6], classes, NOW, { leftFrom }), ask: askAtStandup(repo, classes, NOW), notes,
   standup: { id: "owls", name: "Night Owls", cohort: "C12, Spring", weeks: [5], week: 5, sprint: 2, opens: { week: 6, at: "2027-03-12T19:00:00.000Z", wait: 2 * 86_400_000 }, locked: false, tpm: planning.tpm, people: people.map((person, at) => ({ ...person, note: at === 0 ? note : null, own: null })) },
 };
 /** The last class, where the team plans the next one too. */
-export const ending: OwnSprint = { ...progress, sprints: [1, 2, 3], later: planning.later.slice(1), open: { plan: false, retro: true }, over: true, ask: null, work: sprintWork(repo, [5, 6], classes, day(29), { leftFrom }), before: beforeClosing({ left: 3, unwritten: [5], retro: false, next: { sprint: 3, goal: false, tpm: false } }) };
+export const ending: OwnSprint = { ...progress, opens: { now: 2, plan: 3 }, sprints: [1, 2, 3], later: planning.later.slice(1), open: { plan: false, retro: true }, over: true, ask: null, work: sprintWork(repo, [5, 6], classes, day(29), { leftFrom }), before: beforeClosing({ left: 3, unwritten: [5], retro: false, next: { sprint: 3, goal: false, tpm: false } }) };
 /** The last class of the last sprint. Its retro is homework. */
-export const last: OwnSprint = { ...ending, sprint: 5, sprints: [1, 2, 3, 4, 5], later: [], weeks: [11, 12], starts: classes[10]!.startsAt, ends: classes[11]!.startsAt, hasRetro: false, before: beforeClosing({ left: 3, unwritten: [], retro: true, next: null }) };
-export const finished: OwnSprint = { ...ending, stage: "finished", standup: null, open: { plan: false, retro: false }, retro: { text: { wentWell: "Pairing on search.", change: "Reviews waited too long.", tryNext: "Ask for a review in standup." }, at: AT, by: "Ana Lima" }, closed: { at: day(28), by: "Ana Lima", features: { all: 5, done: 2, left: [5, 7, 9] } } };
+export const last: OwnSprint = { ...ending, opens: { now: 5, plan: null }, sprint: 5, sprints: [1, 2, 3, 4, 5], later: [], weeks: [11, 12], starts: classes[10]!.startsAt, ends: classes[11]!.startsAt, hasRetro: false, before: beforeClosing({ left: 3, unwritten: [], retro: true, next: null }) };
+export const finished: OwnSprint = { ...ending, opens: { now: 3, plan: 3 }, stage: "finished", standup: null, open: { plan: false, retro: false }, retro: { text: { wentWell: "Pairing on search.", change: "Reviews waited too long.", tryNext: "Ask for a review in standup." }, at: AT, by: "Ana Lima" }, closed: { at: day(28), by: "Ana Lima", features: { all: 5, done: 2, left: [5, 7, 9] } } };
 export const toRead = ({ people: _people, standup: _standup, ...team }: OwnSprint, reopens = false): SprintToRead => ({ ...team, reopens, notesHere: true });

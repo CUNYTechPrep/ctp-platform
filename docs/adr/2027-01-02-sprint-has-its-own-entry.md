@@ -1,6 +1,6 @@
 # Sprint has its own entry in the menu
 
-- **Status:** Proposed. [Every team sees every sprint](2027-01-02-every-team-sees-every-sprint.md) changes who has the entry
+- **Status:** Proposed. [Every team sees every sprint](2027-01-02-every-team-sees-every-sprint.md) changes who has the entry, and [the sprint above one row of pages](2027-01-02-one-row-for-sprint.md) where the pages of Planning are
 - **Date:** 2027-01-02
 
 ## Context

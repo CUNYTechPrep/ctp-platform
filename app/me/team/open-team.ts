@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import type { Db } from "@/lib/auth/store";
 import type { Role } from "@/lib/roles";
+import { sharesRepo } from "@/lib/brainstorm/shared-service";
 import { loadOwnTeams, type TeamProgress } from "@/lib/team-badges/service";
 import { loadOwnSprints, type Asked, type OwnSprint } from "@/lib/team-plan/sprints";
 
@@ -39,9 +40,11 @@ export const openTeam = <T>(searchParams: TeamSearch, load: (db: Db, about: Abou
 export async function openSprint<T>(searchParams: TeamSearch, load: (db: Db, about: About & { sprint: OwnSprint }) => Promise<T>) {
   const { page, more } = await open(searchParams, true, async (db, about) => {
     const sprint = (await loadOwnSprints(db, about.userId, about.asked, about.now)).find(({ id }) => id === about.team.id);
-    return sprint && { sprint, loaded: await load(db, { ...about, sprint }) };
+    if (!sprint) return null;
+    const [loaded, shares] = await Promise.all([load(db, { ...about, sprint }), sharesRepo(db, about.team.repoUrl, about.now)]);
+    return { sprint, shares, loaded };
   });
   // Staff turned planning off a moment ago.
   if (!more) redirect(`/me/team?${new URLSearchParams({ team: page.team.id })}`);
-  return { page: { ...page, sprint: more.sprint }, loaded: more.loaded };
+  return { page: { ...page, sprint: more.sprint, shares: more.shares }, loaded: more.loaded };
 }

@@ -49,7 +49,7 @@ function Work({ team: { sprint, work, waits } }: { team: OwnSprint }) {
 
 /** Why there's nothing to finish. Null when there is. */
 const notNow = ({ sprint, stage, open, ends }: OwnSprint) =>
-  stage === "finished" ? `Sprint ${sprint} is finished. What you did in it is under This sprint.`
+  stage === "finished" ? `Sprint ${sprint} is finished. What you did in it is on Overview.`
   : stage === "plan" ? `Sprint ${sprint} hasn't started, so there's nothing to finish yet.`
   : open.retro ? null
   : `You can finish Sprint ${sprint} from an hour before class${ends ? ` on ${DAY.format(ends)}` : ", the last one of the sprint"}.`;

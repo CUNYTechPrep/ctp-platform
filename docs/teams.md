@@ -128,16 +128,18 @@ A team has two entries in the menu ([why](adr/2027-01-02-sprint-has-its-own-entr
 | Page | What's on it |
 | --- | --- |
 | `/me/sprint` | One sprint: what they build, the roles and its issues |
-| `/me/sprint/planning` | The goal, the work and the Backlog, for a repo with the [GitHub app](github-app.md). In the class where a sprint ends, it opens the next one |
+| `/me/sprint/planning` | The goal, the work and the Backlog, for a repo with the [GitHub app](github-app.md). In the class where a sprint ends, it opens the next one, when the address doesn't have one |
 | `/me/sprint/planning/roles`, `/start` | The rest of planning |
 | `/me/sprint/planning/new` | The form for [a new issue](brainstorm.md#a-new-issue-for-the-backlog) |
-| `/me/sprint/planning/all-teams` | [Every issue of a repo that teams share](brainstorm.md#every-issue-of-a-shared-repo) |
+| `/me/sprint/planning/all-teams` | Shared issues, only for a team that shares its repo: [every issue of a repo that teams share](brainstorm.md#every-issue-of-a-shared-repo) |
 | `/me/sprint/standup` | The notes of each class |
 | `/me/sprint/teams` | [Any team's sprint](#any-teams-sprint), to look at |
 | `/me/sprint/finish` | What's done in the sprint and what isn't, the retro if it has one, and the button that finishes it. The way there is on `/me/sprint`, from an hour before the last class |
 | `/me/sprint/roles/<role>` | What helps with a role |
 | `/me/team` | What they build, who's on it, who does what, and the team's badges. A team without sprints here has its milestone on it too |
 | `/me/team/others` | The [teams it's connected with](#connected-teams), and the timeline of their app |
+
+**Which sprint is above the pages** ([why](adr/2027-01-02-one-row-for-sprint.md)), and every page is in the one row under it. `lib/team-plan/pages.ts` has their names and order, and `sprintTabs()` the links, which all keep the sprint. `opens` of a sprint says which one is on and which one the team can plan now: a page where the picked sprint has nothing to do leads to that one. Shared issues aren't by sprint, so it says so in place of the sprints, and keeps the one that was picked. Someone without a team that plans here only has any team's sprint, and no row.
 
 All of them were under `/me/team` before. `app/me/team/[...old]` and `app/me/team/page.tsx` lead from the old addresses to the new ones, with the team, the sprint and the week.
 
