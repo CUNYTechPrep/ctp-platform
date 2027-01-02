@@ -110,11 +110,11 @@ async function publishingOf(db: Db, teamId: string, now: Date): Promise<BoardPag
   const items = row ? readItems(row.items) : [];
   return items.length > 0 ? { done: items.filter(({ result }) => !["waiting", "sending"].includes(result.is)).length, all: items.length } : null;
 }
-/** Something that changes with the board, with the sprints that are open to plan, with what GitHub said about the repos on it, with who's on the team, with the day, and with a press of Publish. */
+/** Something that changes with the board, with the sprints that are open to plan, with what GitHub said about the repos on it, with who's on the team, with the day, with whether it has live coding, and with a press of Publish. */
 async function stampOf(db: Db, { team, sprint, sprints, later, facts, members }: Pick<About, "team" | "sprint" | "sprints" | "later" | "facts" | "members">, { versions }: Shown, publishing: BoardPage["publishing"]): Promise<string> {
   const repoIds = [...new Set(facts.issues.map(({ key }) => key.slice(0, key.lastIndexOf("#"))))];
   // GitHub says who blocks what apart from the issue. The answers of a day start again at midnight.
-  const rest = digest([members.map(({ id, name }) => `${id} ${name}`).sort(), facts.issues.flatMap(({ key, blockedBy }) => blockedBy.map((by) => `${key} ${by}`)).sort(), startOfDayInNewYork(facts.now), sprints, later]);
+  const rest = digest([members.map(({ id, name }) => `${id} ${name}`).sort(), facts.issues.flatMap(({ key, blockedBy }) => blockedBy.map((by) => `${key} ${by}`)).sort(), startOfDayInNewYork(facts.now), sprints, later, facts.canLive === true]);
   return [team.id, sprint, versions, await latestOf(db, repoIds), rest, publishing ? `${publishing.done}-${publishing.all}` : ""].join(".");
 }
 async function latestOf(db: Db, repoIds: string[]): Promise<number> {

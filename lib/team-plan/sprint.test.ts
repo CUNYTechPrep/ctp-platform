@@ -117,6 +117,8 @@ describe("the question for standup", () => {
     // What's in the Backlog has no week, and nobody asks for one.
     expect(askAtStandup(repo([feature(2, 2), feature(5, null), feature(6, 4)]), classes, day(8), { from: 2, upTo: 3 })).toContain("#2");
     expect(askAtStandup(repo([feature(5, null), feature(6, 4), feature(1, 1)]), classes, day(8), { from: 2, upTo: 3 })).not.toMatch(/#\d/);
+    // Nor about what the instructor codes live, however late it is.
+    expect(askAtStandup(repo([{ ...feature(1, 1), live: true }, feature(2, 2)]), classes, day(10))).toBe(askAtStandup(repo([feature(2, 2)]), classes, day(10)));
   });
   it("sorts every open feature once by when it's due", () => {
     const at = (number: number, week: number | null, open = true) => ({ number, week, open });

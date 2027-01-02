@@ -88,6 +88,9 @@ export function UserMenu({
         <DropdownMenuItem asChild>
           <Link href="/me/profile">Your profile</Link>
         </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/docs/policies">Policies</Link>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         {signOutError ? (
           <p role="alert" className="px-2 py-1.5 text-sm text-destructive">
