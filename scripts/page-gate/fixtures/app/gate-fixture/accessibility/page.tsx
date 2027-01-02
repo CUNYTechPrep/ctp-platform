@@ -4,7 +4,7 @@ export default function Page() {
     <div>
       <h1>Gate fixture: accessibility</h1>
       <h3>Two levels down</h3>
-      <p className="text-black dark:bg-black">Black on black, only in the dark.</p>
+      <p style={{ color: "#222" }}>Nearly black, on a page that is dark in the dark.</p>
     </div>
   );
 }

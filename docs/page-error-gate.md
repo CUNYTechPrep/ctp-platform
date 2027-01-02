@@ -47,11 +47,12 @@ expectation.
 
 The gate runs axe on the whole page (`scripts/page-gate/axe.mjs`), with every rule that's on by default, as the
 [stories](storybook.md) do on each part of one. It finds what only shows on a whole page: a heading that skips a
-level, two landmarks with one name, or a colour on a background that no story has.
+level, two landmarks with one name, a wide table that the keyboard can't scroll on a phone, or a colour on a background that no story has.
 
 - **Once for each variant of a page,** as a fellow if a fellow may open it. Otherwise as the first of staff, partner and signed out who may (`markForAxe` in `discover.mjs`).
 - **In the light, and then the colours again in the dark,** on the same open page.
 - **Not inside a frame,** like the one that runs a fellow's code, and not what's closed, like a menu or a dialog. The stories open those.
+- **Only what axe is sure of.** It can't tell for words on a picture or a gradient, or in exactly the colour behind them.
 - **Fix the page rather than switching a rule off.** The reason in the report names the rule, the element and why.
 
 ### A whole class at once
