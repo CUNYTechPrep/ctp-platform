@@ -224,9 +224,11 @@ async function changeBoard<T extends { board: Board }>(db: Db, { team, way, user
   });
 }
 
+/** Whether part of the team's Backlog is still kept with the board of another sprint. */
+export const backlogElsewhere = async (db: Db, about: About): Promise<boolean> => (await showBoard(db, about)).gave.length > 0;
 /** Keeps the team's whole Backlog with this board. Null when there's no board yet, and nothing to put on one. */
 export async function takeBacklog(db: Db, about: About, now: Date): Promise<{ board: Board; version: number } | null> {
-  if ((await showBoard(db, about)).gave.length > 0) await changeBoard(db, about, now, (board) => ({ board }));
+  if (await backlogElsewhere(db, about)) await changeBoard(db, about, now, (board) => ({ board }));
   const row = await rowOf(db, about.team.id, about.sprint);
   return row && { board: readBoard(row.board), version: row.version };
 }

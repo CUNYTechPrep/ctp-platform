@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Outside } from "@/components/team-plan/lines";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Published, PublishList, Row } from "@/lib/brainstorm/outgoing";
 
@@ -13,6 +14,10 @@ const SAYS = { waiting: null, sending: null, done: { icon: Check, word: "Done" }
 
 /** So long nothing changes before the page looks again by itself. */
 const QUIET = 3_000;
+/** So long the button waits when the list isn't the one that they were reading. */
+const TO_READ = 4_000;
+/** A row as they read it. Each new issue gets another mark with each list, and that's no change. */
+const readAs = ({ title, url, does, text }: Row) => JSON.stringify([title, url, does, text?.replace(/\([0-9a-f]{16}\)$/, "") ?? null]);
 
 type Words = { label: string; nothing: string; /** Above what isn't sent. */ stays: string; send: (count: number) => string; sending: string; later: string };
 const BOARD: Words = { label: "Publish the board", nothing: "There's nothing to publish yet.", stays: "This stays on the board", send: (count) => `Publish ${changes(count)}`, sending: "Publishing…", later: "Not now" };
@@ -47,6 +52,17 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
   const [lookedAt, setLookedAt] = useState<string | null>(null);
   /** What's wrong is about the last look, so the next one that works takes it away. What went wrong with a press stays. */
   const aboutLook = useRef(false);
+  /** What the last list said, until it's published. Null before the first one. */
+  const read = useRef<readonly string[] | null>(null);
+  /** The rows that weren't on that one. Null when it says the same, or it's the first one. */
+  const [unread, setUnread] = useState<readonly string[] | null>(null);
+  const [reading, setReading] = useState(false);
+  const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setTimeout(() => setReading(false), TO_READ);
+    return () => clearTimeout(timer);
+  }, [reading, changed]);
   const old = of !== undefined && list !== null && lookedAt !== of;
   useAskBeforeLeaving(() => busy === "publish", "It's still publishing, and only this page says what became of each change. Leave anyway?");
   /** Where the keyboard goes next, because the button that was pressed is gone by then. */
@@ -61,6 +77,12 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
     (start.current ?? look.current ?? (document.activeElement === document.body ? said.current : null))?.focus();
   });
 
+  /** The next list is the first one again. */
+  function forget() {
+    read.current = null;
+    setUnread(null);
+    setReading(false);
+  }
   async function see(byItself = false) {
     if (busy) return;
     setBusy("list");
@@ -79,11 +101,20 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
       aboutLook.current = true;
     } else {
       if (aboutLook.current) setTrouble("");
+      const says = answer.rows.map(readAs);
+      const before = read.current;
+      // The same words again change nothing, also not for how long the button still waits.
+      if (before !== null && answer.rows.length > 0 && JSON.stringify(says) !== JSON.stringify(before)) {
+        setUnread(says.filter((one) => !before.includes(one) || (reading && unread?.includes(one))));
+        setReading(true);
+        setChanged((count) => count + 1);
+      }
+      read.current = says;
       setList(answer);
     }
   }
   async function press() {
-    if (busy || !list || old) return;
+    if (busy || !list || old || reading) return;
     next.current = true;
     setBusy("publish");
     onPress?.();
@@ -95,7 +126,10 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
     setLookedAt(null);
     aboutLook.current = false;
     if (typeof answer === "string") setTrouble(answer);
-    else setRows(answer.rows);
+    else {
+      setRows(answer.rows);
+      forget();
+    }
     onDone(typeof answer === "string" ? null : answer.rows);
   }
   const isOpen = list !== null;
@@ -120,22 +154,23 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
   useEffect(() => {
     if (seen.current === asked) return;
     seen.current = asked;
+    forget();
     void see();
   });
 
-  const status = busy === "list" || (looks && inView && !rows && !trouble && lookedAt !== of) ? list ? "Something changed. Looking again…" : "Asking GitHub how things are there…" : publishing ? `Publishing: ${publishing.done} of ${publishing.all}. It makes one change a second.` : busy === "publish" ? "Publishing. It makes one change a second, so leave this page open." : "";
+  const status = busy === "list" || (looks && inView && !rows && !trouble && lookedAt !== of) ? list ? "Something changed. Looking again…" : "Asking GitHub how things are there…" : publishing ? `Publishing: ${publishing.done} of ${publishing.all}. It makes one change a second.` : busy === "publish" ? "Publishing. It makes one change a second, so leave this page open." : list && unread ? "The list changed. Read it again." : "";
   if (!pending && !list && !rows && !trouble && !status) return null;
   return (
     <div ref={box} role="group" aria-label={words.label} className="grid min-w-0 gap-4 rounded-lg border border-border p-4">
       {!list && pending && (of === undefined || trouble || rows || publishing) && <Button ref={look} type="button" variant={quiet ? "outline" : "default"} className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>{of === undefined ? "See what goes to GitHub" : "Look again"}</Button>}
-      <p role="status" className="text-sm empty:sr-only">{status}</p>
+      <p role="status" className={list && unread ? "font-medium" : "text-sm empty:sr-only"}>{status}</p>
       {trouble && <p ref={said} tabIndex={-1} role="alert" className="scroll-mt-20 font-medium">{trouble}</p>}
       {list && (
         <>
           {list.rows.length === 0 ? <p ref={start} tabIndex={-1}>{words.nothing}</p> : (
             <>
               <p ref={start} tabIndex={-1} className="scroll-mt-20 font-medium wrap-anywhere">This goes to {list.repo}</p>
-              <Rows of={list.rows} label="What goes to GitHub" />
+              <Rows of={list.rows} label="What goes to GitHub" unread={unread ?? []} />
             </>
           )}
           {list.left.length > 0 && (
@@ -151,7 +186,7 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
             </div>
           )}
           <div className="flex flex-wrap gap-3">
-            {list.rows.length > 0 && <Button type="button" className="aria-disabled:opacity-50" aria-disabled={busy !== null || old || undefined} onClick={() => void press()}>{busy === "publish" ? words.sending : words.send(list.rows.length)}</Button>}
+            {list.rows.length > 0 && <Button type="button" className="aria-disabled:opacity-50" aria-disabled={busy !== null || old || reading || undefined} onClick={() => void press()}>{busy === "publish" ? words.sending : words.send(list.rows.length)}</Button>}
             {busy === null && of === undefined && <Button type="button" variant="outline" onClick={() => { next.current = true; setList(null); onLater?.(); }}>{words.later}</Button>}
           </div>
         </>
@@ -166,14 +201,18 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
   );
 }
 
-function Rows({ of, label }: { of: readonly Row[]; label: string }) {
+function Rows({ of, label, unread = [] }: { of: readonly Row[]; label: string; /** The ones that weren't there when they read it. */ unread?: readonly string[] }) {
   return (
     <ul aria-label={label} className="grid min-w-0 gap-4">
-      {of.map(({ title, url, does, text, before, result }, index) => {
+      {of.map((row, index) => {
+        const { title, url, does, text, before, result } = row;
         const said = SAYS[result.is];
         return (
           <li key={index} className="grid min-w-0 gap-1 border-t border-border pt-3 text-sm">
-            <p className="text-base font-medium wrap-anywhere">{url ? <Outside href={url}>{title}</Outside> : title}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="min-w-0 text-base font-medium wrap-anywhere">{url ? <Outside href={url}>{title}</Outside> : title}</p>
+              {unread.includes(readAs(row)) && <Badge variant="secondary">New here</Badge>}
+            </div>
             {said ? (
               <p className="flex items-start gap-2"><said.icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="min-w-0 wrap-anywhere">{said.word}{result.note && `. ${result.note}`}</span></p>
             ) : (

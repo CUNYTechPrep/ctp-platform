@@ -62,7 +62,7 @@ While one is off, there's no tab, the page sends them to **This sprint**, and th
 
 Puts the whole board on GitHub with one press. The record: [Publish a board to GitHub](adr/2026-12-30-publish-a-board-to-github.md). It's there where the [app](github-app.md#publish-writes-issues) has a key.
 
-1. Once someone scrolls to **Publish**, the page asks GitHub how things are, and saves a list of every change (`board_publishes`). It looks again three seconds after the board changed. A look reads and never writes: when an issue is still on its way from one team to another, it takes a press of **Look again** to finish that first
+1. Once someone scrolls to **Publish**, the page asks GitHub how things are, and saves a list of every change (`board_publishes`). It looks again three seconds after the board changed. A look by itself changes nothing, on GitHub or on a board. When an issue is still on its way from one team to another, or part of the Backlog is kept with another open sprint, it takes a press of **Look again**
 2. The list shows every word, who gets assigned, and what stays on the board with the reason
 3. **Publish** sends that list, and it can't be pressed while the list is of an older board. So everyone who presses it has the whole list on the page. It makes one change a second. It waits first and then looks at the issue, right before it changes it. A new card leaves the board as soon as its issue is made (`becomesIssue`), and what someone changed on it meanwhile stays as a change to that issue. The browser only says which list it is. When the board changed meanwhile, or after 15 minutes, nothing is sent
 4. Each change ends as done, not done with the reason, or not sure
@@ -87,7 +87,7 @@ It never finishes, reopens, deletes or moves an issue, and never comments. A tea
 
 **When an answer gets lost:** a new issue has a short code in its last line, which we saved before we asked for it. We look for that code and never send the issue again by ourselves. If it isn't there, the row says that we're not sure, and the next list looks once more.
 
-**Limits:** 30 changes for a press, 120 a day for a team, one press at a time. A team gets 60 lists a day, and the page looks by itself for the first 40 of them (`KEPT_FOR_PRESSES`), so a press always has some left. Teammates who look at the same board each have a list of their own, and the first press empties the others. When GitHub asks for a break, it stops.
+**Limits:** 30 changes for a press, 120 a day for a team, one press at a time. A team gets 60 lists a day, and the page looks by itself for the first 40 of them (`KEPT_FOR_PRESSES`), so a press always has some left. One that comes out empty counts too when the page looked by itself. Teammates who look at the same board each have a list of their own, and the first press empties the others. When GitHub asks for a break, it stops.
 
 **Badges:** a feature that wasn't done in its week, and that Publish moves on or closes, still counts as not done for that week (`github_issues.leftWeeks`). Its label `carried over: sprint 1` shows it on the board. The label alone decides nothing.
 

@@ -502,6 +502,33 @@ export const CannotPublish: Story = {
     await expect(box.getByRole("alert")).toBeVisible();
   },
 };
+/** Another list than the one they read says so, marks what's new, and waits a moment before it can be published. */
+export const ListChanged: Story = {
+  args: { canPublish: true },
+  beforeEach: () => {
+    let looks = 0;
+    publishes(
+      () => (calls("PUT").length === 1 ? jsonResponse({ message: "The board changed since you looked at the list, so nothing was sent. Look at it again." }, 409) : jsonResponse({ is: "published", rows: [] })),
+      () => jsonResponse(looks++ === 0 ? list : { ...list, id: "list-2", rows: [...outgoing.slice(0, 3), row({ is: "change", title: "Old work", url: "https://github.com/example/map/issues/1", does: ["Closes it"] })] }),
+      () => pageOf(planned, { stamp: "newer" }),
+    );
+  },
+  play: async ({ canvas }) => {
+    const box = toPublish(canvas);
+    await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
+    await waitFor(() => expect(box.getByRole("status")).toHaveTextContent("The list changed. Read it again."), { timeout: 5_000 });
+    const rows = within(box.getByRole("list", { name: "What goes to GitHub" })).getAllByRole("listitem");
+    await expect(rows.map((one) => within(one).queryByText("New here") !== null)).toEqual([false, false, false, true]);
+    const button = box.getByRole("button", { name: "Publish 4 changes" });
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    button.click();
+    await expect(calls("PUT")).toHaveLength(1);
+    await new Promise((done) => setTimeout(done, 4_500));
+    await expect(button).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(button);
+    await waitFor(() => expect(calls("PUT").at(-1)).toEqual({ list: "list-2" }));
+  },
+};
 /** Nobody can say what became of it, so the page doesn't say that it didn't work. */
 export const LostWhilePublishing: Story = {
   args: { canPublish: true },
