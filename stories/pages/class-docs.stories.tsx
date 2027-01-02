@@ -19,7 +19,7 @@ const line = (now: Date) => lineOf(CLASSES, [], now, 0);
 const open: SyllabusWeek = { week: 3, at: at("2027-02-19"), inPerson: true, sprint: "Sprint 1, week 1 of 2", text: { title: "Planning a lemonade stand", body: "The first sprint starts.\n\n- **Planning:** what sells first?\n- Read [how teams work](/docs/your-team)", speakers: ["Wren Sample", "Ollie Madeup"], dates: ["Monday, February 22, your idea is due"], links: [{ text: "Slides", href: "https://example.com/slides" }, { text: "How teams work", href: "/docs/your-team" }], notes: ["We're in the room with the round tables."], draft: false } };
 const item = (slug: string, title: string, progress: HomeworkWeek["items"][number]["progress"]): HomeworkWeek["items"][number] => ({ slug, title, kind: "CODE", quiz: false, progress, shared: false, interviewPrep: false, optional: false });
 const homework: HomeworkWeek = { week: 3, due: at("2027-03-12"), current: true, waiting: [], items: [item("menu", "A menu for the stand", "turned-in"), item("cups", "Counting cups", "not-started")] };
-const frame: FrameProps = { sets: ["platform", "development", "class"], inSection: "", picks: [] };
+const frame: FrameProps = { sets: ["help", "docs", "class"], inSection: "", picks: [] };
 const sections = { label: "Section", options: [{ href: "/class-docs?section=friday", text: "Friday 3:00 PM", current: true }, { href: "/class-docs?section=tuesday", text: "Tuesday 6:30 PM", current: false }] };
 
 const meta = {
@@ -83,11 +83,11 @@ export const Over: Story = {
 
 export const NoDatesYet: Story = { args: { syllabus: { line: lineOf([], [], NOW, 0), drafts: [], open: null } } };
 
-export const WithoutASection: Story = { render: () => <NoPlace sets={["platform", "class"]} /> };
+export const WithoutASection: Story = { render: () => <NoPlace sets={["help", "docs", "class"]} /> };
 
 /** Their track has no syllabus yet. There's no link to this page then, but someone can still have its address. */
 export const NoSyllabusYet: Story = {
-  render: () => <NoPlace sets={["platform"]} noneYet />,
+  render: () => <NoPlace sets={["help", "docs"]} noneYet />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("heading", { name: "There's no syllabus for your track yet" })).toBeVisible();
   },
@@ -95,7 +95,7 @@ export const NoSyllabusYet: Story = {
 
 /** A track whose syllabus is a document somewhere else. */
 export const InAnotherDocument: Story = {
-  render: () => <Elsewhere sets={["platform", "class"]} picks={[]} track="DATA_SCIENCE" link="https://example.com/syllabus" />,
+  render: () => <Elsewhere sets={["help", "docs", "class"]} picks={[]} track="DATA_SCIENCE" link="https://example.com/syllabus" />,
   play: async ({ canvasElement }) => {
     const link = within(canvasElement).getByRole("link", { name: "Open the syllabus" });
     await expect(link).toHaveAttribute("href", "https://example.com/syllabus");
