@@ -4,7 +4,7 @@
 // nothing private goes in a help page.
 //
 // Each page names one audience in its `for` line. The pages for people who build
-// the platform are apart, in the development help (docs/help-pages.md).
+// the platform are apart, in Docs (docs/help-pages.md).
 
 import type { SectionRole } from "../../generated/prisma/enums";
 import { newestPlaces, type HomeworkViewer } from "../homework/access";

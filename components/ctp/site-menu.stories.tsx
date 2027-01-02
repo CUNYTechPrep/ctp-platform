@@ -11,7 +11,7 @@ type Story = StoryObj<typeof meta>;
 export const Fellow: Story = {
   args: {
     menu: {
-      main: [{ url: "/me", title: "Dashboard" }, { url: "/homework", title: "Homework" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }, { url: "/me/advancement", title: "Advancement" }, { url: "/class-docs", title: "Class docs" }],
+      main: [{ url: "/me", title: "Dashboard" }, { url: "/homework", title: "Homework" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }, { url: "/me/advancement", title: "Advancement" }, { url: "/syllabus", title: "Syllabus" }, { url: "/class-docs/homework-guide", title: "Class docs", also: ["/class-docs"] }],
       more: [{ url: "/me/teams", title: "Sprint recap" }, { url: "/me/ai", title: "Your AI", also: ["/me/keys"] }, { url: "/directory", title: "Directory" }, { url: "/platform", title: "Platform" }],
     },
   },

@@ -19,7 +19,7 @@ import { startOfDayInNewYork } from "../homework/weeks";
 import type { Role } from "../roles";
 import { semesterNow } from "../semesters";
 import { becomesIssue, readBoard, settle, spotOf, type Refused } from "./board";
-import { carriedLabel, changedSince, isMade, makeList, newLabel, notTheirs, readItems, rowsOf, toLookAt, withoutWords, writeOf, type ChangeItem, type Item, type NewItem, type Published, type PublishList } from "./outgoing";
+import { carriedLabel, changedSince, isMade, makeList, newLabel, notTheirs, readItems, rowsOf, sameList, toLookAt, withoutWords, writeOf, type ChangeItem, type Item, type NewItem, type Published, type PublishList } from "./outgoing";
 import { INSTRUCTOR, isLive, LIVE } from "../team-plan/live";
 import { sizeOf } from "../team-plan/sizes";
 import { picksToSend } from "./pick";
@@ -27,7 +27,7 @@ import { boardOf, type NewIssue } from "./new-issue";
 import { OWN_REPO } from "./shared";
 import { listTake, lookToTake, tookEnough, type TakeItem } from "./shared-service";
 import { isHalfway, lockTake, moveIssue, settleTakes, unlockTake, type From } from "./take";
-import { backlogElsewhere, isGoing, KEEP_DAYS, mineFor, movingNow, openBoard, takeBacklog, type About, type Team, type Way } from "./service";
+import { backlogElsewhere, boardAsItIs, isGoing, KEEP_DAYS, mineFor, movingNow, openBoard, takeBacklog, type About, type Team, type Way } from "./service";
 
 /** For a whole team, from midnight to midnight in New York. */
 export const CHANGES_A_DAY = 120;
@@ -100,25 +100,32 @@ async function findLost(db: Db, repo: OpenRepo, teamId: string, repoId: string):
   }
 }
 
-/** A list of a board is good for one version of it. The others are of one issue, and the last one that someone looked at counts. */
+/** A list of a board is good for one version of it. The others are of one issue. */
 const OF_BOARD: Way[] = ["BOARD", "PICK"];
 const ofBoard = (way: Way) => OF_BOARD.includes(way);
 
-/** Saves a list for the press, and says what's in it. */
-async function keepList(db: Db, { team, sprint, way, endsAt }: About, repo: RepoRef, items: Item[], { version, left, bodies, byItself = false }: { version: number; left: PublishList["left"]; /** What the issues say on GitHub now. */ bodies: ReadonlyMap<number, string>; byItself?: boolean }, now: Date): Promise<PublishList> {
-  // The words of a list that nobody can press anymore are gone with the next look. It still counts for the day. Two teammates can look at the same board, and the first press empties the others.
-  const unpressed = { teamId: team.id, startedAt: null };
-  const stale = ofBoard(way) ? { way: { in: OF_BOARD }, OR: [{ sprint: { not: sprint } }, { version: { not: version } }] } : { way };
-  await db.boardPublish.updateMany({ where: { ...unpressed, OR: [{ createdAt: { lt: new Date(now.getTime() - GOOD_FOR) } }, stale] }, data: { items: [] } });
-  const nothing = items.length === 0;
-  // One that the page made by itself counts for the day, also without anything in it.
-  if (nothing && !byItself) return { is: "list", id: "", repo: repo.name, rows: [], left, people: [] };
-  const { id } = await db.$transaction(async (tx) => {
-    await tx.boardPublish.deleteMany({ where: { OR: [{ teamId: team.id, startedAt: null, createdAt: { lt: new Date(now.getTime() - DAY_MS) } }, { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } }] } });
-    return tx.boardPublish.create({ data: { teamId: team.id, sprint, way, repoId: repo.id, version, items: json(items), createdAt: now, endsAt }, select: { id: true } });
+/** Saves a list for the press, and says what's in it. A team has one at a time, the last one that someone looked at. */
+async function keepList(db: Db, { team, sprint, way, endsAt }: About, repo: RepoRef, found: Item[], { version, left, bodies, byItself = false }: { version: number; left: PublishList["left"]; /** What the issues say on GitHub now. */ bodies: ReadonlyMap<number, string>; byItself?: boolean }, now: Date): Promise<PublishList> {
+  const nothing = found.length === 0;
+  const { id, items } = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${team.id} FOR NO KEY UPDATE`;
+    const unpressed = { teamId: team.id, startedAt: null };
+    // Teammates who look at the same board see the same list, and it stays good for both of them.
+    const before = ofBoard(way) && !nothing ? await tx.boardPublish.findMany({ where: { ...unpressed, sprint, way, version, repoId: repo.id }, orderBy: { createdAt: "desc" }, select: { id: true, items: true, createdAt: true } }) : [];
+    const same = before.find((one) => sameList(readItems(one.items), found));
+    // The words of every other one that nobody sent are gone with this look, whatever it was about (docs/privacy.md). It still counts for the day.
+    await tx.boardPublish.updateMany({ where: { ...unpressed, ...(same && { id: { not: same.id } }) }, data: { items: [] } });
+    await tx.boardPublish.deleteMany({ where: { OR: [{ ...unpressed, createdAt: { lt: new Date(now.getTime() - DAY_MS) }, ...(same && { id: { not: same.id } }) }, { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } }] } });
+    // One that the page made by itself counts for the day, also without anything in it.
+    if (nothing && !byItself) return { id: "", items: found };
+    const { id: made } = await tx.boardPublish.create({ data: { teamId: team.id, sprint, way, repoId: repo.id, version, items: same ? [] : json(found), createdAt: now, endsAt }, select: { id: true } });
+    if (!same) return { id: nothing ? "" : made, items: found };
+    // It was just compared with GitHub, so it's as good as a new one.
+    if (same.createdAt < now) await tx.boardPublish.update({ where: { id: same.id }, data: { createdAt: now } });
+    return { id: same.id, items: readItems(same.items) };
   });
   const people = [...new Set(items.flatMap((item) => { const who = item.is === "new" || item.is === "take" ? item.who : item.is === "change" ? item.set.who : null; return who?.accountId ? [who.name] : []; }))];
-  return { is: "list", id: nothing ? "" : id, repo: repo.name, rows: rowsOf(items, sprint, `https://github.com/${repo.name}`, bodies), left, people };
+  return { is: "list", id, repo: repo.name, rows: rowsOf(items, sprint, `https://github.com/${repo.name}`, bodies), left, people };
 }
 
 /** The team made an open issue with this title a moment ago. */
@@ -179,9 +186,9 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
       if (same) return no(same);
     }
     if (issue?.waitsFor.some((by) => !facts.issues.some(({ key, open }) => key === by && open))) return no("One that it waits for isn't open anymore. Pick another one, or none.");
-    // The list is of one saved board, so the Backlog has to be on it.
-    if (byItself && (await backlogElsewhere(db, about))) return no(ELSEWHERE);
-    const saved = issue ? { board: boardOf(issue), version: 0 } : await takeBacklog(db, about, now);
+    // The list is of one saved board, so the Backlog has to be on it. A page that looks by itself doesn't put it there.
+    const saved = issue ? { board: boardOf(issue), version: 0 } : byItself ? await boardAsItIs(db, about) : await takeBacklog(db, about, now);
+    if (saved === "elsewhere") return no(ELSEWHERE);
     if (!saved) return no(way === "PICK" ? "There's nothing to change on GitHub." : "There's nothing on this board to publish.");
     const all = issue ? saved.board : settle(saved.board, facts);
     const board = way === "PICK" ? picksToSend(all, facts) : all;
@@ -261,6 +268,8 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     const made = about.way === "ISSUE" ? items.find((item) => item.is === "new") : undefined;
     const same = made && (await sameIssue(tx, where, made.title, now));
     if (same) return no(same);
+    // GitHub's answer to another press can have got lost, and then nobody knows yet whether this issue is there. The next list looks for it first.
+    if (made && (await tx.boardPublish.count({ where: { teamId: team.id, way: { not: "TAKE" }, beatAt: { gte: list.createdAt } } })) > 0) return no("Your team published since you looked at the list, so nothing was sent. Look at it again.");
     // It says who gets assigned, so nobody else presses it.
     const take = items.find((item) => item.is === "take");
     if (take && !about.members.some(({ id: member, userId }) => member === take.who.member && userId === who.userId)) return no("Someone else looked at that list. Look at the issue yourself first.");
@@ -273,7 +282,8 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     // One that said nothing for too long sends nothing anymore, also when it wakes up later.
     await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: { not: null }, endedAt: null }, data: { endedAt: now } });
     await tx.boardPublish.update({ where: { id }, data: { startedAt: now, beatAt: now } });
-    if (!alone) await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: null, way: { in: OF_BOARD } }, data: { items: [] } });
+    // Also one of a teammate who looked at the same moment.
+    if (about.way !== "TAKE") await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: null, way: { not: "TAKE" } }, data: { items: [] } });
     // Before the first change, so there's no change without it. What's in the issues isn't in it.
     const from = take?.from && (await tx.team.findUnique({ where: { id: take.from.id }, select: { name: true, track: true } }));
     const count = (is: Item["is"]) => items.filter((item) => item.is === is).length;

@@ -5,7 +5,7 @@
 
 ## Context
 
-A team could write a plan for every sprint of the semester, and give a feature any week of it. Ryan: "We should just do a backlog. We shouldn't be planning future sprints. It's too much for I think for fellows to consider."
+A team could write a plan for every sprint of the semester, and give a feature any week of it. That's a lot to think about at once, next to the sprint that's on. What comes later can wait in one list, so a team doesn't need plans for future sprints.
 
 ## Decision
 

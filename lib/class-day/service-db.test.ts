@@ -57,7 +57,7 @@ it("has the quiz for an instructor only, until it's closed", async () => {
   const [day] = await open("teacher", hours(0));
   expect(day!.links).toEqual([
     { href: `/teaching/attendance/${classId}`, text: "Mark attendance" },
-    { href: expect.stringMatching(/^\/class-docs\/show\?semester=.+&section=friday&week=3$/), text: "Show the syllabus" },
+    { href: expect.stringMatching(/^\/syllabus\/show\?semester=.+&section=friday&week=3$/), text: "Show the syllabus" },
     { href: `/admin/homework/${quiz.version}`, text: "Open the quiz" },
   ]);
   await db.quizClosing.create({ data: { itemId: quiz.item, sectionId: section, closedAt: starts } });

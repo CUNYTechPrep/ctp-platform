@@ -171,13 +171,37 @@ describe("a press", () => {
     expect(await press(old.id, "ana", new Date(now.getTime() + 16 * 60_000))).toMatchObject({ ok: false });
     expect(repo.issues.some(({ title }) => title === "Second")).toBe(false);
   });
-  it("leaves a teammate's list of the same board as it is, until one of them is pressed", async () => {
+  it("is for the same list when two teammates look at the same board, and it's good for both", async () => {
     await newCard();
-    const [hers, his] = [await made(), await made("ben")];
-    expect(await press(hers.id)).toMatchObject({ is: "published" });
-    expect(await press(his.id, "ben")).toMatchObject({ ok: false });
-    expect(await db.boardPublish.findUniqueOrThrow({ where: { id: his.id }, select: { items: true } })).toEqual({ items: [] });
+    const soon = new Date(now.getTime() + GOOD_FOR - 1_000);
+    const [hers, his] = [await made(), (await list("ben", soon)) as PublishList];
+    expect([his.id, his.rows]).toEqual([hers.id, hers.rows]);
+    // Both looks count for the day.
+    expect(await db.boardPublish.count({ where: { teamId: ids.owls! } })).toBe(2);
+    expect(await press(hers.id, "ana", new Date(soon.getTime() + GOOD_FOR))).toMatchObject({ is: "published" });
+    expect(await press(his.id, "ben", new Date(soon.getTime() + GOOD_FOR))).toMatchObject({ ok: false });
     expect(repo.issues.filter(({ title }) => title === "Photos")).toHaveLength(1);
+  });
+  it("isn't for a list from before a teammate's, when GitHub has something else by then", async () => {
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "New title", text: "", size: null });
+    const hers = await made();
+    repo.issues[1]!.labels = [FEATURE, OWN, "help wanted"];
+    const his = await made("ben");
+    expect(his.id).not.toBe(hers.id);
+    expect(await press(hers.id)).toMatchObject({ ok: false, message: expect.stringContaining("someone made a new one") });
+    expect(said((await press(his.id, "ben")) as Published)).toEqual([["Place details", "done"]]);
+  });
+  it("keeps the words of one list for a team, whatever the next one is about", async () => {
+    await newCard();
+    const kept = async () => (await db.boardPublish.findMany({ where: { teamId: ids.owls! }, select: { id: true, items: true } })).filter(({ items }) => JSON.stringify(items) !== "[]").map(({ id }) => id);
+    const boardList = await made();
+    expect(await kept()).toEqual([boardList.id]);
+    const ofOne = (await makeIssue(db, await publisher(), ids.ben!, { teamId: ids.owls!, title: "Free outlets", done: "", size: null, type: FEATURE, waitsFor: [] }, now)) as PublishList;
+    expect(await kept()).toEqual([ofOne.id]);
+    const again = await made();
+    expect(await kept()).toEqual([again.id]);
+    expect(await press(ofOne.id, "ben")).toMatchObject({ ok: false });
+    expect(hub.changes()).toEqual([]);
   });
   it("gets its list also when the pages looked too often by themselves", async () => {
     await newCard();
@@ -209,6 +233,19 @@ describe("a press", () => {
     expect(await look(3, false)).toMatchObject({ is: "list" });
     expect(await look(3)).toMatchObject({ is: "list" });
     expect(await look(2)).toMatchObject({ ok: false });
+    // A teammate takes the Backlog while this page's look is on its way.
+    let taken: unknown = null;
+    const real = hub.fetcher;
+    const busy = (async (path: string, init: RequestInit) => {
+      if (taken === null) {
+        taken = "on its way";
+        await stepOnBoard(db, ids.ben!, { teamId: ids.owls!, sprint: 2, step: { is: "add", title: "One more", done: "" } }, false, soon);
+        taken = await versions();
+      }
+      return real(path, init);
+    }) as typeof fetch;
+    expect(await makePublish(db, (await getPublisher(ENV, busy))!, ids.ana!, { teamId: ids.owls!, sprint: 3 }, soon, "BOARD", { byItself: true })).toMatchObject({ ok: false, message: expect.stringContaining("Look again") });
+    expect(await versions()).toEqual(taken);
   });
   it("counts a look that the page does by itself, also when there's nothing to publish", async () => {
     const card = await newCard();
@@ -221,8 +258,8 @@ describe("a press", () => {
   });
   it("isn't for a list from before someone else's press, also when GitHub didn't say what became of that one", async () => {
     await newCard();
-    const [hers, his] = [await made(), await made("ben")];
-    const { items } = await db.boardPublish.findUniqueOrThrow({ where: { id: his.id }, select: { items: true } });
+    const hers = await made();
+    const { teamId, sprint, way, repoId, version, items, createdAt: looked, endsAt } = await db.boardPublish.findUniqueOrThrow({ where: { id: hers.id } });
     hub.state.before = () => { hub.state.before = null; return { lose: true }; };
     const issues = repo.issues;
     // GitHub doesn't list it yet.
@@ -230,7 +267,7 @@ describe("a press", () => {
     expect(said((await press(hers.id)) as Published)).toEqual([["Photos", "unknown"]]);
     repo.issues = issues;
     // His page was still making its list during that press, so it was saved after it.
-    await db.boardPublish.update({ where: { id: his.id }, data: { items: items! } });
+    const his = await db.boardPublish.create({ data: { teamId, sprint, way, repoId, version, items: items!, createdAt: looked, endsAt } });
     expect(await press(his.id, "ben", new Date(now.getTime() + 60_000))).toMatchObject({ ok: false, message: expect.stringContaining("Your team published since you looked") });
     // Also when that press began before his look, and was still going.
     const { createdAt } = await db.boardPublish.findUniqueOrThrow({ where: { id: his.id }, select: { createdAt: true } });
@@ -701,11 +738,11 @@ describe("a new issue for the Backlog", () => {
     expect(await db.boardPublish.count({ where: { teamId: ids.owls! } })).toBe(0);
   });
   it("isn't made twice when two of them looked at the same words", async () => {
-    const [first, second] = [await listed(), await listed()];
-    // The second look clears the first list, so this one comes from someone who looked at the same moment.
-    const { items } = await db.boardPublish.findUniqueOrThrow({ where: { id: second.id } });
-    await db.boardPublish.update({ where: { id: first.id }, data: { items: items as object } });
+    const first = await listed();
+    const { teamId, sprint, way, repoId, version, items, createdAt, endsAt } = await db.boardPublish.findUniqueOrThrow({ where: { id: first.id } });
     expect(await press(first.id)).toMatchObject({ is: "published" });
+    // A look or a press empties the others, so this one comes from someone who looked at the same moment.
+    const second = await db.boardPublish.create({ data: { teamId, sprint, way, repoId, version, items: items!, createdAt, endsAt } });
     const made = await db.gitHubIssue.findFirstOrThrow({ where: { repoId: repo.id, title: "Free outlets" } });
     await db.gitHubIssue.update({ where: { repoId_number: { repoId: repo.id, number: made.number } }, data: { openedAt: now } });
     expect(await press(second.id)).toEqual({ ok: false, gone: false, message: `It's on GitHub already, as #${made.number}.` });
@@ -720,6 +757,22 @@ describe("a new issue for the Backlog", () => {
     expect(await ask({ title: "Free outlets here" })).toMatchObject({ is: "list" });
     await opened(61);
     expect(await ask()).toMatchObject({ is: "list" });
+    expect(repo.issues.filter(({ title }) => title === "Free outlets")).toHaveLength(1);
+  });
+  it("isn't made from an older list when a teammate's press of the same title got no answer", async () => {
+    await db.team.update({ where: { id: ids.owls! }, data: { brainstorms: true } });
+    await newCard("Free outlets");
+    const his = await listed();
+    const { teamId, sprint, way, repoId, version, items, createdAt, endsAt } = await db.boardPublish.findUniqueOrThrow({ where: { id: his.id } });
+    const hers = await made();
+    hub.state.before = () => { hub.state.before = null; return { lose: true }; };
+    const issues = repo.issues;
+    wait.mockImplementationOnce(async () => { repo.issues = issues.slice(0, 4); });
+    expect(said((await press(hers.id)) as Published)).toEqual([["Free outlets", "unknown"]]);
+    repo.issues = issues;
+    // His page was still making its list during that press.
+    const late = await db.boardPublish.create({ data: { teamId, sprint, way, repoId, version, items: items!, createdAt, endsAt } });
+    expect(await press(late.id, "ben", new Date(now.getTime() + 60_000))).toMatchObject({ ok: false, message: expect.stringContaining("Your team published since you looked") });
     expect(repo.issues.filter(({ title }) => title === "Free outlets")).toHaveLength(1);
   });
   it("is made once, also when GitHub's answer got lost", async () => {

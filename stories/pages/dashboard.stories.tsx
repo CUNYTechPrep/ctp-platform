@@ -16,6 +16,7 @@ import { Toaster } from "../../components/ui/sonner";
 import { NO_FEEDBACK } from "../../lib/badges/evidence";
 import type { OwnAdvancement } from "../../lib/badges/own";
 import type { Cell, CellState } from "../../lib/badges/weeks";
+import type { OwnClass } from "../../lib/class-docs/own-classes";
 import type { Claims } from "../../lib/homework/entry";
 import type { HomeworkWeek, WeekItem } from "../../lib/homework/fellow";
 import { oldParts, type DashboardPages, type DashboardPath } from "../../lib/dashboard/pages";
@@ -143,7 +144,36 @@ export const Fellow: Story = {
   },
 };
 
-const classNow = { id: "c3", week: 3, section: "Friday 3:00 PM", startsAt: new Date("2027-02-10T20:30:00Z"), over: false, confirmed: false, links: [{ href: "/teaching/attendance/c3", text: "Mark attendance" }, { href: "/class-docs/show?section=friday&week=3", text: "Show the syllabus" }, { href: "/admin/homework/quiz", text: "Open the quiz" }] };
+const classNow = { id: "c3", week: 3, section: "Friday 3:00 PM", startsAt: new Date("2027-02-10T20:30:00Z"), over: false, confirmed: false, links: [{ href: "/teaching/attendance/c3", text: "Mark attendance" }, { href: "/syllabus/show?section=friday&week=3", text: "Show the syllabus" }, { href: "/admin/homework/quiz", text: "Open the quiz" }] };
+const webDev: OwnClass = { track: "WEB_DEV", syllabus: { href: "/syllabus", title: "Week 2: Queues at a lemonade stand", thisWeek: true, next: "The next class is Week 3, Friday, February 12, 3:00 PM." }, docs: [{ href: "/class-docs/homework-guide", title: "Homework guide" }, { href: "/class-docs/ladder", title: "Fellow ladder" }, { href: "/class-docs/interview-prep", title: "Interview prep" }] };
+/** What class is about this week is under what's due, with the ways to the syllabus and the class docs. */
+export const WithTheSyllabus: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} ownClasses={[webDev]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["This week", "Class"]);
+    const about = within(canvas.getByRole("region", { name: "Class" }));
+    await expect(about.getByText("Syllabus, this week")).toBeVisible();
+    await expect(about.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Week 2: Queues at a lemonade stand", "/syllabus"], ["Homework guide", "/class-docs/homework-guide"], ["Fellow ladder", "/class-docs/ladder"], ["Interview prep", "/class-docs/interview-prep"]]);
+  },
+};
+/** A fellow in both tracks has both. A syllabus that's a document somewhere else opens there, and has no class docs here. */
+export const InTwoTracks: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} ownClasses={[webDev, { track: "DATA_SCIENCE", syllabus: { href: "https://example.com/syllabus", title: "Open the syllabus", thisWeek: false, next: null }, docs: [] }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const other = within(within(canvasElement).getByRole("region", { name: "Data science class" }));
+    await expect(other.getByRole("link", { name: "Open the syllabus" })).toHaveAttribute("target", "_blank");
+    await expect(other.queryByText("Class docs")).toBeNull();
+  },
+};
 /** A claim that got "not yet" waits on the dashboard until they send it again. */
 export const ClaimGotNotYet: Story = {
   render: () => (
@@ -166,7 +196,7 @@ export const ClassDay: Story = {
   ),
   play: async ({ canvasElement }) => {
     const card = within(within(canvasElement).getByRole("region", { name: "Week 3, Friday 3:00 PM" }));
-    await expect(card.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Mark attendance", "/teaching/attendance/c3"], ["Show the syllabus", "/class-docs/show?section=friday&week=3"], ["Open the quiz", "/admin/homework/quiz"]]);
+    await expect(card.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Mark attendance", "/teaching/attendance/c3"], ["Show the syllabus", "/syllabus/show?section=friday&week=3"], ["Open the quiz", "/admin/homework/quiz"]]);
     await expect(card.getByText(/^Class starts/)).toBeVisible();
   },
 };

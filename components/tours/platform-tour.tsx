@@ -85,7 +85,7 @@ export function PlatformStops({ page, looking, busy, over, wrongAt, did, makeRun
       {page.steps.includes("syllabus") && (
         <Stop title="The syllabus" done={over("syllabus")}>
           <p>Every class is on it: what we&apos;ll do, when it is and what&apos;s due. The homework of a week is due when your next class starts.</p>
-          <PlainLink href="/class-docs">Open the syllabus</PlainLink>
+          <PlainLink href="/syllabus">Open the syllabus</PlainLink>
           {over("syllabus") ? (
             <Done>You found it.</Done>
           ) : classOf ? (

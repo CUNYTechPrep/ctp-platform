@@ -53,7 +53,7 @@ type Story = StoryObj<typeof meta>;
 export const Start: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("0 of 6 done. It saves as you go, and the last one turns it in.")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Open the syllabus" })).toHaveAttribute("href", "/class-docs");
+    await expect(canvas.getByRole("link", { name: "Open the syllabus" })).toHaveAttribute("href", "/syllabus");
   },
 };
 

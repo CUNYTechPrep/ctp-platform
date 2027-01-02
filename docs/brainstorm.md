@@ -87,7 +87,9 @@ It never finishes, reopens, deletes or moves an issue, and never comments. A tea
 
 **When an answer gets lost:** a new issue has a short code in its last line, which we saved before we asked for it. We look for that code and never send the issue again by ourselves. If it isn't there, the row says that we're not sure, and the next list looks once more.
 
-**Limits:** 30 changes for a press, 120 a day for a team, one press at a time. A team gets 60 lists a day, and the page looks by itself for the first 40 of them (`KEPT_FOR_PRESSES`), so a press always has some left. One that comes out empty counts too when the page looked by itself. Teammates who look at the same board each have a list of their own, and the first press empties the others. When GitHub asks for a break, it stops.
+**Limits:** 30 changes for a press, 120 a day for a team, one press at a time. A team gets 60 lists a day, and the page looks by itself for the first 40 of them (`KEPT_FOR_PRESSES`), so a press always has some left. One that comes out empty counts too when the page looked by itself. When GitHub asks for a break, it stops.
+
+**A team has one list at a time** (`keepList`), the last one that someone looked at, whatever it's of. Each look empties the others, because [we promise that](privacy.md#what-people-type-to-claude). Teammates who look at the same board share one (`sameList`), so either of them can press it. Someone who still has an older one on their page is asked to look again. A page that looks by itself changes no board, also when a teammate changes the Backlog at that moment (`boardAsItIs`).
 
 **Badges:** a feature that wasn't done in its week, and that Publish moves on or closes, still counts as not done for that week (`github_issues.leftWeeks`). Its label `carried over: sprint 1` shows it on the board. The label alone decides nothing.
 

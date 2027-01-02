@@ -61,6 +61,13 @@ export type ChangeItem = Extract<Item, { is: "change" }>;
 export type Seen = z.infer<typeof seen>;
 export const readItems = (value: unknown): Item[] => z.array(itemSchema).safeParse(value).data ?? [];
 
+/** Whether two lists would do the same, by the same state of GitHub. Each new issue has another mark with each list, and that's no difference. */
+export function sameList(one: readonly Item[], other: readonly Item[]): boolean {
+  // Both come out of the same reader, because the database gives the parts of an item in another order.
+  const said = (items: readonly Item[]) => JSON.stringify(readItems(items).map((item) => (item.is === "new" ? { ...item, mark: "", body: item.body.replaceAll(item.mark, "") } : item)));
+  return one.length === other.length && said(one) === said(other);
+}
+
 const lower = (labels: readonly string[]) => labels.map((label) => label.toLowerCase()).sort();
 export const seenOf = (issue: IssueNow): Seen => ({ title: issue.title, labels: lower(issue.labels), milestone: issue.milestone, assignees: issue.assignees.map(({ id }) => id).sort(), body: createHash("sha256").update(issue.body).digest("hex") });
 /** What someone changed on GitHub since then, in words. Empty when it's the same. */

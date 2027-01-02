@@ -8,7 +8,7 @@ import { DocsSwitch } from "@/components/docs/docs-switch";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { Button } from "@/components/ui/button";
 import { inPlace, type DocsPlace } from "@/lib/class-docs/access";
-import { CLASS_PAGES, SYLLABUS } from "@/lib/class-docs/parts";
+import { CLASS_DOCS, CLASS_PAGES } from "@/lib/class-docs/parts";
 import type { DocSet } from "@/lib/docs/sets";
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
 
@@ -39,17 +39,16 @@ export function Picked({ picks }: { picks: Picks }) {
 export type FrameProps = { sets: readonly DocSet[]; /** What keeps the section in the links of the menu. */ inSection: string; picks: Picks };
 
 /** What the pages of the class docs have around them. `current` is the address of the page, without the section. */
-export function DocsFrame({ sets, inSection, picks, current, title, description, actions, children }: FrameProps & { current: string; title: string; description?: string; actions?: ReactNode; children: ReactNode }) {
+export function DocsFrame({ sets, inSection, picks, current, title, description, children }: FrameProps & { current: string; title: string; description?: string; children: ReactNode }) {
   return (
     <>
       <DocsSwitch sets={sets} current="class" />
       <PagesFrame
         label="Class docs"
-        pages={[{ url: `${SYLLABUS}${inSection}`, title: "Syllabus" }, ...CLASS_PAGES.map(({ slug, title: name }) => ({ url: `${SYLLABUS}/${slug}${inSection}`, title: name }))]}
+        pages={CLASS_PAGES.map(({ slug, title: name }) => ({ url: `${CLASS_DOCS}/${slug}${inSection}`, title: name }))}
         current={`${current}${inSection}`}
         title={title}
         description={description}
-        actions={actions}
       >
         <Picked picks={picks} />
         {children}
@@ -58,11 +57,10 @@ export function DocsFrame({ sets, inSection, picks, current, title, description,
   );
 }
 
-/** For a track whose syllabus is a document somewhere else. It has no other pages here. */
-export function Elsewhere({ sets, picks, track, link }: Pick<FrameProps, "sets" | "picks"> & { track: TrackName; link: string }) {
+/** For a track whose syllabus is a document somewhere else. It has no class docs here. */
+export function Elsewhere({ picks, track, link }: { picks: Picks; track: TrackName; link: string }) {
   return (
     <>
-      <DocsSwitch sets={sets} current="class" />
       <PageHeader title="Syllabus" />
       <Picked picks={picks} />
       <EmptyState
@@ -81,17 +79,17 @@ export function Elsewhere({ sets, picks, track, link }: Pick<FrameProps, "sets" 
   );
 }
 
-/** For a fellow or someone on staff without a section to read the docs of, or whose track has no syllabus yet. */
-export function NoPlace({ sets, droppedOut = false, noneYet = false }: { sets: readonly DocSet[]; droppedOut?: boolean; noneYet?: boolean }) {
+/** For a fellow or someone on staff without a section to read them for, or whose track has no syllabus yet. Only the class docs have the links to the other `sets`. */
+export function NoPlace({ title: page, sets, droppedOut = false, noneYet = false }: { title: "Syllabus" | "Class docs"; sets?: readonly DocSet[]; droppedOut?: boolean; noneYet?: boolean }) {
   const [title, body] = noneYet
     ? ["There's no syllabus for your track yet", "It shows up here once there is one."]
     : droppedOut
-      ? ["You're not in a cohort right now", "The class docs are for the people in a section."]
-      : ["You're not in a section yet", "The syllabus and the other class docs show up here once you're in a section."];
+      ? ["You're not in a cohort right now", "The syllabus and the class docs are for the people in a section."]
+      : ["You're not in a section yet", "The syllabus and the class docs show up once you're in a section."];
   return (
     <>
-      <DocsSwitch sets={sets} current="class" />
-      <PageHeader title="Class docs" />
+      {sets && <DocsSwitch sets={sets} current="class" />}
+      <PageHeader title={page} />
       <EmptyState icon={<BookOpen aria-hidden="true" />} title={title} body={body} />
     </>
   );

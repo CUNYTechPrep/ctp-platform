@@ -14,7 +14,7 @@ const own = (urls: readonly string[]) => urls.map((url) => ({ url, title: url })
 
 const facts = (roles: Role[], more: Partial<Omit<MenuFacts, "who">> & { staff?: StaffRole[]; dropped?: boolean; ownsBackend?: boolean } = {}): MenuFacts => {
   const { staff = [], dropped = false, ownsBackend = false, ...rest } = more;
-  return { who: { roles, staffRoles: staff, extraPermissions: [], dropped, ownsBackend }, viewer: viewer([]), own: own(OWN.plain), work: false, notes: false, teaches: false, looksAfter: false, docs: false, teams: false, ...rest };
+  return { who: { roles, staffRoles: staff, extraPermissions: [], dropped, ownsBackend }, viewer: viewer([]), own: own(OWN.plain), work: false, notes: false, teaches: false, looksAfter: false, syllabus: false, docs: false, teams: false, ...rest };
 };
 const titles = (links: NavLink[]) => links.map(({ title }) => title);
 const menu = (...input: Parameters<typeof facts>) => {
@@ -22,23 +22,24 @@ const menu = (...input: Parameters<typeof facts>) => {
   return [titles(main), titles(more)];
 };
 
-const TEACHER = { docs: true, own: own(OWN.teacher), work: true, notes: true, looksAfter: true };
+const TEACHER = { syllabus: true, docs: true, own: own(OWN.teacher), work: true, notes: true, looksAfter: true };
 
 describe("the menu of each role", () => {
   it("has a fellow's own pages, and what they look at less often apart", () => {
-    // Without a syllabus for them there's no link to one.
+    // Without a syllabus for them there's no link to one. A track can also have only the syllabus, as a document somewhere else.
+    expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow), syllabus: true })[0]!.slice(-2)).toEqual(["Advancement", "Syllabus"]);
     expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow) })[0]).not.toContain("Class docs");
-    expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow), teams: true, docs: true })).toEqual([["Dashboard", "Homework", "Sprint", "Your team", "Advancement", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
+    expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow), teams: true, syllabus: true, docs: true })).toEqual([["Dashboard", "Homework", "Sprint", "Your team", "Advancement", "Syllabus", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
   });
 
   it("has the teaching pages of a TA, and publishing and the fellows for an instructor", () => {
-    expect(menu(["ALUMNI", "TA"], { ...TEACHER, viewer: viewer([["TA"]]) })).toEqual([["Dashboard", "Homework", "Attendance", "Teams", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
-    expect(menu(["INSTRUCTOR"], { ...TEACHER, viewer: viewer([["INSTRUCTOR"]]), teaches: true })).toEqual([["Dashboard", "Homework", "Attendance", "Publish homework", "Fellows", "Teams", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
+    expect(menu(["ALUMNI", "TA"], { ...TEACHER, viewer: viewer([["TA"]]) })).toEqual([["Dashboard", "Homework", "Attendance", "Teams", "Syllabus", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
+    expect(menu(["INSTRUCTOR"], { ...TEACHER, viewer: viewer([["INSTRUCTOR"]]), teaches: true })).toEqual([["Dashboard", "Homework", "Attendance", "Publish homework", "Fellows", "Teams", "Syllabus", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
   });
 
   it("goes by what someone on staff may do", () => {
     const staff = (role: StaffRole, more = {}) => menu(["STAFF"], { staff: [role], own: own(["/me", "/me/ai"]), ...more });
-    expect(staff("WEB_DEV", { work: true, notes: true, docs: true })[0]).toEqual(["Dashboard", "People", "Fellows", "Teams", "Cohorts", "AI", "Audit log", "Class docs"]);
+    expect(staff("WEB_DEV", { work: true, notes: true, syllabus: true, docs: true })[0]).toEqual(["Dashboard", "People", "Fellows", "Teams", "Cohorts", "AI", "Audit log", "Syllabus", "Class docs"]);
     expect(staff("ADMIN")[0]).toEqual(["Dashboard", "People", "Cohorts", "AI", "Platform", "Audit log"]);
     expect(staff("COHORT_MANAGER")[0]).toEqual(["Dashboard", "People", "Cohorts", "Audit log"]);
     expect(staff("PROGRAM")[0]).toEqual(["Dashboard", "People"]);

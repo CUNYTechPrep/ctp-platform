@@ -102,7 +102,7 @@ function shownOf(rows: readonly Row[], { sprint, sprints, later }: Sprint): Show
   return { row, board, gave: gave.map((one) => ({ row: others.find((other) => other.sprint === one.sprint)!, board: one.board })), versions: rows.map((one) => `${one.sprint}-${one.version}`).join("_") };
 }
 const rowsOf = (db: Db | Tx, teamId: string): Promise<Row[]> => db.sprintBoard.findMany({ where: { teamId }, orderBy: { sprint: "asc" }, select: ROW });
-const showBoard = async (db: Db, { team, ...sprint }: About): Promise<Shown> => shownOf(await rowsOf(db, team.id), sprint);
+const showBoard = async (db: Db | Tx, { team, ...sprint }: About): Promise<Shown> => shownOf(await rowsOf(db, team.id), sprint);
 
 /** How far a teammate's press of Publish is. Null while nobody is at it. */
 async function publishingOf(db: Db, teamId: string, now: Date): Promise<BoardPage["publishing"]> {
@@ -226,7 +226,15 @@ async function changeBoard<T extends { board: Board }>(db: Db, { team, way, user
 }
 
 /** Whether part of the team's Backlog is still kept with the board of another sprint. */
-export const backlogElsewhere = async (db: Db, about: About): Promise<boolean> => (await showBoard(db, about)).gave.length > 0;
+export const backlogElsewhere = async (db: Db | Tx, about: About): Promise<boolean> => (await showBoard(db, about)).gave.length > 0;
+/** The board as it's saved, or that part of the Backlog is with another sprint now. It looks under the same lock as `changeBoard`, and changes nothing. */
+export const boardAsItIs = (db: Db, about: About): Promise<{ board: Board; version: number } | "elsewhere" | null> =>
+  db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${about.team.id} FOR NO KEY UPDATE`;
+    if (await backlogElsewhere(tx, about)) return "elsewhere";
+    const row = await rowOf(tx, about.team.id, about.sprint);
+    return row && { board: readBoard(row.board), version: row.version };
+  });
 /** Keeps the team's whole Backlog with this board. Null when there's no board yet, and nothing to put on one. */
 export async function takeBacklog(db: Db, about: About, now: Date): Promise<{ board: Board; version: number } | null> {
   if (await backlogElsewhere(db, about)) await changeBoard(db, about, now, (board) => ({ board }));

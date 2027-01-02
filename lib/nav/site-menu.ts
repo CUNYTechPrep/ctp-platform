@@ -24,7 +24,7 @@ export async function loadSiteMenu(db: Db, user: SessionUser, now: Date): Promis
     helps && teachesOrHelpsNow(db, user.id, now),
     db.teamMember.count({ where: { userId: user.id } }),
   ]);
-  return menuFor({ who: user, viewer, own: pages, work: boards.some((place) => mayOpenWork(viewer, user, place)), notes: takesNotes(reader), teaches: teaching.some(({ role }) => role === "INSTRUCTOR"), looksAfter, docs: linksToDocs(viewer, user, hasHomework(user.roles, viewer)), teams: teams > 0 });
+  return menuFor({ who: user, viewer, own: pages, work: boards.some((place) => mayOpenWork(viewer, user, place)), notes: takesNotes(reader), teaches: teaching.some(({ role }) => role === "INSTRUCTOR"), looksAfter, ...linksToDocs(viewer, user, hasHomework(user.roles, viewer)), teams: teams > 0 });
 }
 
 export const siteMenu = cache(async (): Promise<SiteMenu> => {

@@ -8,9 +8,9 @@ import { looksLike, ROW_ID } from "./observability/private";
 
 export const PAGES_TO_LINK = [
   "/", "/admin/audit", "/admin/cohorts", "/admin/cohorts/[slug]", "/admin/homework", "/admin/homework/[id]", "/admin/invitations", "/admin/invitations/sent", "/admin/people",
-  "/admin/tokens", "/admin/tokens/backends", "/admin/tokens/keys", "/admin/tokens/limits", "/admin/tracks/[track]", "/class-docs", "/class-docs/[page]", "/class-docs/show", "/directory", "/docs", "/docs/[slug]", "/fellows",
+  "/admin/tokens", "/admin/tokens/backends", "/admin/tokens/keys", "/admin/tokens/limits", "/admin/tracks/[track]", "/class-docs/[page]", "/directory", "/docs", "/docs/[slug]", "/fellows",
   "/homework", "/homework/review", "/homework/share", "/homework/week/[week]/[slug]", "/me", "/me/advancement", "/me/ai", "/me/authenticator", "/me/badges", "/me/homework", "/me/sprint", "/me/sprint/finish", "/me/sprint/planning", "/me/sprint/planning/all-teams", "/me/sprint/planning/new", "/me/sprint/planning/roles", "/me/sprint/planning/start", "/me/sprint/standup", "/me/team", "/me/team/others", "/me/teams", "/me/teams/timeline", "/me/profile",
-  "/partner", "/partner/changes", "/partner/fellows", "/partner/history", "/partner/models", "/partner/months", "/partner/teams", "/teaching/attendance", "/teaching/attendance/[id]", "/teaching/attendance/made-up", "/teaching/live-coding", "/teaching/projects", "/teaching/projects/picks/[id]", "/teaching/team-notes", "/teaching/team-notes/[team]", "/teaching/teams",
+  "/partner", "/partner/changes", "/partner/fellows", "/partner/history", "/partner/models", "/partner/months", "/partner/teams", "/syllabus", "/syllabus/show", "/teaching/attendance", "/teaching/attendance/[id]", "/teaching/attendance/made-up", "/teaching/live-coding", "/teaching/projects", "/teaching/projects/picks/[id]", "/teaching/team-notes", "/teaching/team-notes/[team]", "/teaching/teams",
 ] as const;
 
 /** What can be in the place of [id], [slug]… Never something that looks like a key or a token. */
