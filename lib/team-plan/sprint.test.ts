@@ -39,12 +39,13 @@ describe("the work of a sprint", () => {
   });
   it("has live coding without counting it", () => {
     const [mine, ours, old] = [feature(1, 2, { size: "small" }), { ...feature(2, 2, { size: "large" }), live: true }, { ...feature(3, 1), live: true }];
-    const work = sprintWork(repo([mine, ours, old]), [2, 3], classes, day(8));
+    const later = [4, 5].map((number) => ({ ...feature(number, null), live: true }));
+    const work = sprintWork(repo([mine, ours, old, ...later]), [2, 3], classes, day(8), { outside: new Set([4]) });
     expect(featuresOf(work).map(({ number }) => number)).toEqual([1]);
     expect(work.weeks[0]!.others).toMatchObject([{ number: 2, live: true, nobody: false, who: [{ member: null, name: "Live coding" }], late: true }]);
     expect(pointsIn([...work.weeks[0]!.features, ...work.weeks[0]!.others])).toBe(1);
     expect(work.burndown).toEqual(sprintWork(repo([mine]), [2, 3], classes, day(8)).burndown);
-    expect(work.backlog.map(({ number, note }) => [number, note])).toEqual([[3, "For live coding, and left from Week 1"]]);
+    expect(work.backlog.map(({ number, note }) => [number, note])).toEqual([[3, "Left from Week 1, for live coding"], [4, "From outside your team, for live coding"], [5, "For live coding"]]);
   });
   it("has the other kinds too, next to the features", () => {
     const other = (number: number, week: number | null, kind: "bug" | null = "bug") => ({ ...feature(number, week, { size: "small" }), assigneeIds: ["5"], kind });

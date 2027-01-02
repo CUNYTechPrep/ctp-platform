@@ -97,13 +97,18 @@ export function sprintWork({ url, plans, features: all, others: rest, pulls }: R
   const shown = new Set(its.flatMap((week) => [...week.features, ...week.others].filter(({ done }) => !done).map(({ number }) => number)));
   /** What a sprint didn't finish goes back by itself from its class on, and from when the team can plan the next sprint there. Nothing changes on GitHub. */
   const isLeft = ({ week }: { week: number | null }) => week !== null && week < weeks[0]! && (/** Without that class it's the next one. */ classes.find((one) => one.week >= week)?.startsAt.getTime() ?? Infinity) - EARLY <= now.getTime();
+  /** Where one in the Backlog comes from, and whether it's for live coding. */
+  const noteOn = (one: { number: number; week: number | null; live?: boolean }) => {
+    const from = isLeft(one) ? leftFrom(one.week!) : outside.has(one.number) ? "From outside your team" : null;
+    return one.live ? (from ? `${from}, for live coding` : "For live coding") : from;
+  };
   const rank = (one: { week: number | null }) => (isLeft(one) ? one.week! : one.week === null ? 200 : 100 + one.week);
   return {
     url,
     weeks: its,
     also: open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, waits: waits(pull), by: pull.authorId === null || forWhat(pull.closing) === "done" ? null : (who([pull.authorId]).find(({ member }) => member !== null) ?? null), for: forWhat(pull.closing) })),
     // What's left comes first, and then what has a week, because someone thought about when.
-    backlog: [...features.map((one) => ({ ...one, kind: null })), ...others].filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), size: sizeOf(one), note: one.live ? `For live coding${isLeft(one) ? `, and ${leftFrom(one.week!).replace(/^L/, "l")}` : ""}` : isLeft(one) ? leftFrom(one.week!) : outside.has(one.number) ? "From outside your team" : null, ...kindOf(one) })),
+    backlog: [...features.map((one) => ({ ...one, kind: null })), ...others].filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), size: sizeOf(one), note: noteOn(one), ...kindOf(one) })),
     burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)).map((one) => ({ ...one, size: sizeOf(one) })), sprintDates(weeks, classes), now),
     unseen: weeks.some((week) => plans.get(week)?.unseen),
   };
