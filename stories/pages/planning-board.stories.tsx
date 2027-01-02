@@ -94,7 +94,9 @@ const cardsIn = (canvas: Canvas, list: string) => within(canvas.getByRole("list"
 
 /** A sprint while the team plans it: cards for each teammate and week, one left from before, and two that get in each other's way. */
 export const Planning: Story = {
+  args: { shares: true },
   play: async ({ canvas }) => {
+    await expect(canvas.getByText(/Under All teams, the teams that share your repo see which issues you have\./)).toBeVisible();
     const tabs = within(canvas.getByRole("navigation", { name: "Pages of the sprint" }));
     await expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Standup"]);
     await expect(tabs.getByRole("link", { name: "Planning" })).toHaveAttribute("aria-current", "page");
@@ -207,6 +209,15 @@ export const Backlog: Story = {
   },
   play: async ({ canvas }) => {
     await expect(cardsIn(canvas, "Backlog")).toHaveLength(8);
+    // However long it is, what comes next is before it.
+    const after = (one: HTMLElement, other: HTMLElement) => (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const backlog = canvas.getByRole("heading", { level: 2, name: "Backlog" });
+    await expect([after(canvas.getByRole("heading", { name: "Publish" }), backlog), after(canvas.getByRole("link", { name: "Go on to Roles" }), backlog)]).toEqual([true, true]);
+    // The places are far up from a card at the end, so the keyboard goes there and comes back.
+    await userEvent.click(canvas.getByRole("button", { name: "Move Spanish #36" }));
+    await waitFor(() => expect(canvas.getByText("Where does “Spanish” go?")).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "Leave it where it is" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Move Spanish #36" })).toHaveFocus());
     await expect(canvas.getByRole("link", { name: /^New issue/ })).toBeVisible();
     // Into the Backlog: no week and nobody on it, so no points.
     await userEvent.click(canvas.getByRole("button", { name: "Move Place details #8" }));

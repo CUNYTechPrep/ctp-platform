@@ -38,7 +38,7 @@ const points = (count: number, shares: number) => {
 };
 
 /** The board. Everyone's page asks now and then whether something changed, and what someone is typing never does. */
-export function Board({ first, canPublish, newIssue }: { first: BoardPage; /** This site can put the whole board on GitHub. */ canPublish: boolean; /** The way to add one issue with everything in it. */ newIssue?: ReactNode }) {
+export function Board({ first, canPublish, newIssue, onward }: { first: BoardPage; /** This site can put the whole board on GitHub. */ canPublish: boolean; /** The way to add one issue with everything in it. */ newIssue?: ReactNode; /** The button to the next step. */ onward?: ReactNode }) {
   const router = useRouter();
   const id = useId();
   const [page, setPage] = useState(first);
@@ -226,7 +226,7 @@ export function Board({ first, canPublish, newIssue }: { first: BoardPage; /** T
   const draw = (some: Card[], label: string, className?: string) =>
     some.length > 0 && (
       <ul aria-label={label} className={cn("grid min-w-0 gap-2", className)}>
-        {some.map((card) => <CardOnBoard key={card.key} id={`${id}-move-${card.key}`} card={card} moving={moving === card.key} busy={busy} onMove={() => setMoving(moving === card.key ? null : card.key)} onOpen={() => { setMoving(null); setOpen(card.key); }} onDrag={(on) => { setMoving(null); drag(on ? card.key : null); }} />)}
+        {some.map((card) => <CardOnBoard key={card.key} id={`${id}-move-${card.key}`} card={card} moving={moving === card.key} busy={busy} onMove={() => { next.current = moving === card.key ? `${id}-move-${card.key}` : `${id}-asks`; setMoving(moving === card.key ? null : card.key); }} onOpen={() => { setMoving(null); setOpen(card.key); }} onDrag={(on) => { setMoving(null); drag(on ? card.key : null); }} />)}
       </ul>
     );
   const spot = (place: Place, name: string, children: ReactNode, className?: string) => (
@@ -296,12 +296,17 @@ export function Board({ first, canPublish, newIssue }: { first: BoardPage; /** T
             <p className="text-sm">Do the first part early, agree on how the two fit together and use sample data, or put one in the Backlog.</p>
           </div>
         )}
-        <p role="status" className="font-medium empty:sr-only">{picked && `Where does “${picked.title}” go?`}</p>
+        {picked && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p id={`${id}-asks`} tabIndex={-1} className="scroll-mt-20 font-medium outline-none wrap-anywhere">Where does “{picked.title}” go?</p>
+            <Button type="button" size="sm" variant="ghost" onClick={() => { next.current = `${id}-move-${picked.key}`; setMoving(null); }}>Leave it where it is</Button>
+          </div>
+        )}
         {spot(null, "No place yet", <>
           <h3 className="font-semibold">No place yet</h3>
           {tray.length === 0 ? <p className="text-sm text-muted-foreground">Every card has a place.</p> : draw(tray, "Cards without a place", "sm:grid-cols-2 xl:grid-cols-3")}
         </>, "bg-muted/50 p-4")}
-        <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="grid min-w-0 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_18rem] xl:gap-3">
         <div className="grid min-w-0 gap-3">
           {lanes.map(({ member, name, load }) => {
             const here = cards.filter(({ place }) => spotOf(place)?.member === member);
@@ -321,29 +326,29 @@ export function Board({ first, canPublish, newIssue }: { first: BoardPage; /** T
               </div>
             );
           })}
+          {(waiting.length > 0 || publishes) && (
+            <AdvancementCard id="to-github" title="Publish" wide>
+              <p>{waiting.length === 0 ? "GitHub has everything on the board." : publishes ? "This is what's on the board and not on GitHub yet. Read it with your team before you publish it." : "This is what's on the board and not on GitHub yet. Everything is planned? Then put it there. A card leaves this list once GitHub has it."}</p>
+              {publishes && toCheck.length > 0 && (
+                <div className="grid gap-2 rounded-lg border-2 border-chart-2 p-4">
+                  <p id={`${id}-first`} className="font-semibold">Look at these first</p>
+                  <ul aria-labelledby={`${id}-first`} className="grid gap-3">{toCheck.map(({ card, advice }) => <li key={card.key} className="grid gap-1"><p className="font-medium wrap-anywhere">{card.title}</p><Advice of={advice} about={card.title} /></li>)}</ul>
+                </div>
+              )}
+              {publishes && <Publish key={sprint} page={page} pending={waiting.length > 0} onDone={() => void again()} />}
+              {waiting.length > 0 && (publishes ? <More text="Or put one card at a time on GitHub">{oneByOne}</More> : oneByOne)}
+            </AdvancementCard>
+          )}
+          {onward}
         </div>
         {spot("backlog", "Backlog", <>
-          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Backlog</h3>{newIssue}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Backlog</h2>{newIssue}</div>
           <p className="text-sm text-muted-foreground">For later, or until something else is done. These count for no points.</p>
           {backlog.length === 0 && <p className="text-sm">Nothing here.</p>}
           {draw(backlog, "Backlog", "sm:grid-cols-2 xl:grid-cols-1")}
-        </>, "bg-muted/50 p-4")}
+        </>, "bg-muted/50 p-4 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto")}
         </div>
       </section>
-
-      {(waiting.length > 0 || publishes) && (
-        <AdvancementCard id="to-github" title="Publish" wide>
-          <p>{waiting.length === 0 ? "GitHub has everything on the board." : publishes ? "This is what's on the board and not on GitHub yet. Read it with your team before you publish it." : "This is what's on the board and not on GitHub yet. Everything is planned? Then put it there. A card leaves this list once GitHub has it."}</p>
-          {publishes && toCheck.length > 0 && (
-            <div className="grid gap-2 rounded-lg border-2 border-chart-2 p-4">
-              <p id={`${id}-first`} className="font-semibold">Look at these first</p>
-              <ul aria-labelledby={`${id}-first`} className="grid gap-3">{toCheck.map(({ card, advice }) => <li key={card.key} className="grid gap-1"><p className="font-medium wrap-anywhere">{card.title}</p><Advice of={advice} about={card.title} /></li>)}</ul>
-            </div>
-          )}
-          {publishes && <Publish key={sprint} page={page} pending={waiting.length > 0} onDone={() => void again()} />}
-          {waiting.length > 0 && (publishes ? <More text="Or put one card at a time on GitHub">{oneByOne}</More> : oneByOne)}
-        </AdvancementCard>
-      )}
 
       {open !== null && <CardForm key={open} card={cards.find(({ key }) => key === open) ?? null} among={[...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: true })), ...page.others]} help={help} onStep={step} onClose={() => { if (next.current !== `${id}-help`) next.current = `${id}-move-${open}`; setOpen(null); }} />}
     </div>
