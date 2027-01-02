@@ -6,12 +6,13 @@ import { badgesOnProfile, isOnLadder, type BadgeToSee } from "../badges/badges";
 import { fellowPlace, loadHomeworkViewer, placeToRead, type HomeworkViewer } from "../homework/access";
 import { isOnStaff } from "../permissions";
 import type { Role } from "../roles";
-import { boardPlaces, hasSprints, isOnTeam, type BoardPlace } from "../team-badges/access";
+import { boardPlaces, hasSprints, isOnTeam, sprintPlaces, type BoardPlace } from "../team-badges/access";
 
 const PAGES = [
   { url: "/me", title: "Dashboard" },
   { url: "/me/advancement", title: "Advancement" },
   { url: "/me/sprint", title: "Sprint" },
+  { url: "/me/sprint/teams", title: "Every team" },
   { url: "/me/team", title: "Your team" },
   { url: "/me/teams", title: "Sprint recap" },
   { url: "/me/homework", title: "Homework" },
@@ -23,9 +24,9 @@ export type Dashboard = { viewer: HomeworkViewer; /** All of theirs, also the on
 
 
 /** A fellow who was dropped still reads what they turned in, and for one who's in a section now that's on /homework. The help and the logs are for one who's in a section now. */
-export function pagesFor(viewer: HomeworkViewer, badges: readonly BadgeToSee[], /** They have a router key, or could have one. */ keys = false, /** They're on a team now, one of them plans its sprints here, and there are teams they may see the badges of. */ teams = { own: false, sprints: false, all: false }): DashboardPages {
+export function pagesFor(viewer: HomeworkViewer, badges: readonly BadgeToSee[], /** They have a router key, or could have one. */ keys = false, /** They're on a team now, one of them plans its sprints here, they may look at the sprint of any team, and there are teams they may see the badges of. */ teams = { own: false, sprints: false, any: false, all: false }): DashboardPages {
   const fellow = fellowPlace(viewer) !== null;
-  const has: Record<DashboardPath, boolean> = { "/me": true, "/me/homework": !fellow && placeToRead(viewer) !== null, "/me/ai": fellow || keys, "/me/advancement": badges.length > 0, "/me/sprint": teams.sprints, "/me/team": teams.own, "/me/teams": teams.all };
+  const has: Record<DashboardPath, boolean> = { "/me": true, "/me/homework": !fellow && placeToRead(viewer) !== null, "/me/ai": fellow || keys, "/me/advancement": badges.length > 0, "/me/sprint": teams.sprints, "/me/sprint/teams": teams.any, "/me/team": teams.own, "/me/teams": teams.all };
   return PAGES.filter(({ url }) => has[url]);
 }
 
@@ -46,6 +47,6 @@ export async function loadDashboard(db: Db, user: { id: string; githubLogin: str
     hasOwnKeys(db, user.id),
   ]);
   const badges = badgesOnProfile(rows, { isOwner: true, onLadder: isOnLadder(user.roles, cohorts.map(({ role }) => role)) });
-  const [own, sprints, boards] = await Promise.all([isOnTeam(db, user.id, now), hasSprints(db, user.id, now), boardPlaces(db, viewer, isOnStaff(user), now)]);
-  return { viewer, badges, keys, pages: pagesFor(viewer, badges, keys, { own, sprints, all: boards.length > 0 }), boards };
+  const [own, sprints, looks, boards] = await Promise.all([isOnTeam(db, user.id, now), hasSprints(db, user.id, now), sprintPlaces(db, viewer, now), boardPlaces(db, viewer, isOnStaff(user), now)]);
+  return { viewer, badges, keys, pages: pagesFor(viewer, badges, keys, { own, sprints, any: looks.length > 0, all: boards.length > 0 }), boards };
 }

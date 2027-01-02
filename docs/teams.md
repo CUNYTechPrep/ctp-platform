@@ -47,7 +47,7 @@ and [two kinds of connected teams](adr/2026-12-30-two-kinds-of-connected-teams.m
 - **Read it with `sharedWith()`,** which gives the app and the teams that help each other apart. Something new says which of the two it's for, and has a test for each
 - **A team that's connected both ways** has its pull requests on the page once, under the app
 - **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card. The teams can be of any section, and don't need to share a repo
-- **A private repo's** features and titles stay with its team, unless the teams share the repo. Nothing else of a team is shared, and nothing there says who does something
+- **A private repo's** features and titles stay with its team, unless the teams share the repo. Connecting them shares nothing else of a team, and nothing there says who does something. [Any team's sprint](#any-teams-sprint) is there without a connection
 - **For TAs, instructors and staff,** `/me/teams/work` puts a section's teams under their app, with the other teams after them, and names the teams that each one helps. It says what's blocked between the teams of an app. The timeline of the section opens there
 - **EPL partners:** all the teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
 - **Stopping** works at once and deletes nothing. The name stays in the list without teams
@@ -93,7 +93,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **Homework:** everyone who was on the team until that week was due has everything turned in or is excused. Late counts. It takes at least two people with homework that week
 - **Milestone:** everything the team planned for the week is done, for a repo that has the [GitHub app](github-app.md). A week with nothing planned has none
 - **Who's doing what is for the people on the team, and for the TAs, instructors and staff of the team's track.** It has the titles of issues, and those can come
-  from a private repo. The board has only the badge
+  from a private repo. The board has only the badge, and other teams see [a part of the sprint](#any-teams-sprint)
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
 - **The board is a recap and ranks nobody.** Teams go from A to Z, with the badges of one sprint and the homework streak as it was at its end. Nothing says that a team has none, and the projector leaves
   its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it.
@@ -123,7 +123,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 
 ### The pages of a team
 
-A team has two entries in the menu ([why](adr/2027-01-02-sprint-has-its-own-entry.md)). **Sprint** is there while a team of theirs plans here, and only has those teams (`openSprint()`). **Your team** is there for everyone on a team (`openTeam()`, both in `app/me/team/open-team.ts`). Each page opens one team, with `?team=` for someone on several.
+A team has two entries in the menu ([why](adr/2027-01-02-sprint-has-its-own-entry.md)). **Sprint** is there while a team of theirs plans here, and its first pages only have those teams (`openSprint()`). For someone on another team, and for an instructor, it opens [every team](#any-teams-sprint). **Your team** is there for everyone on a team (`openTeam()`, both in `app/me/team/open-team.ts`). Each page opens one team, with `?team=` for someone on several.
 
 | Page | What's on it |
 | --- | --- |
@@ -133,12 +133,22 @@ A team has two entries in the menu ([why](adr/2027-01-02-sprint-has-its-own-entr
 | `/me/sprint/planning/new` | The form for [a new issue](brainstorm.md#a-new-issue-for-the-backlog) |
 | `/me/sprint/planning/all-teams` | [Every issue of a repo that teams share](brainstorm.md#every-issue-of-a-shared-repo) |
 | `/me/sprint/standup` | The notes of each class |
+| `/me/sprint/teams` | [Any team's sprint](#any-teams-sprint), to look at |
 | `/me/sprint/finish` | What's done in the sprint and what isn't, the retro if it has one, and the button that finishes it. The way there is on `/me/sprint`, from an hour before the last class |
 | `/me/sprint/roles/<role>` | What helps with a role |
 | `/me/team` | What they build, who's on it, who does what, and the team's badges. A team without sprints here has its milestone on it too |
 | `/me/team/others` | The [teams it's connected with](#connected-teams), and the timeline of their app |
 
 All of them were under `/me/team` before. `app/me/team/[...old]` and `app/me/team/page.tsx` lead from the old addresses to the new ones, with the team, the sprint and the week.
+
+### Any team's sprint
+
+`/me/sprint/teams` has the sprint of one team at a time, and nothing on it changes anything ([why](adr/2027-01-02-every-team-sees-every-sprint.md)). `loadAnySprint()` in `lib/team-plan/sprints.ts` loads it.
+
+- **Who has it** (`sprintPlaces()`): whoever is on a team now, for the teams of that semester and track, and an instructor where they teach. Staff and TAs have the same under **Teams**, and TAs and staff who aren't on a team don't have this page
+- **Whoever may read the whole plan there anyway** (`mayOpenWork()`) gets what `/me/teams/work/<team>` has, without its buttons
+- **Everyone else gets a `SprintBoard`:** the goal, the roles, and the issues with who has them, when they're due and whether they're done. `toBoard()` names each part, so something new about a sprint isn't on it by itself. A test holds the list
+- **Not there:** a team with an EPL partner, and the issues of a repo that isn't known to be public. Their own team looks the way others see it
 
 An instructor has what teams gave them to [code live](brainstorm.md#live-coding) on `/teaching/live-coding`.
 

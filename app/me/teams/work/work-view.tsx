@@ -162,7 +162,7 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
       current="/me/teams"
       title="Teams this week"
       description="What each team planned, who's doing it, and your notes. An issue counts for whoever it's assigned to on GitHub."
-      who="Only the TAs, instructors and staff of this track can open this page. Fellows see their own team's work, and never the notes. Notes aren't sent to any AI."
+      who="Only the TAs, instructors and staff of this track can open this page. Fellows see their own team's work, and of other teams only the goal, roles and issues of a sprint. They never see the notes. Notes aren't sent to any AI."
     >
       {section && (
         <div className="grid gap-3">
@@ -184,7 +184,7 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
           {timeline && timeline.teams.length > 0 && (
             <div data-wide className="min-w-0">
               <More text="Timeline of these teams" open={timelineOpen}>
-                <p>What each team plans, and what waits for what. Teams don&apos;t see each other&apos;s features unless they build one app.</p>
+                <p>What each team plans, and what waits for what. Teams only see each other&apos;s timeline when they build one app.</p>
                 <TimelineSpan span={span} address={(to) => address({ span: to })} />
                 <Timeline id="timeline" data={timeline} span={span} />
               </More>

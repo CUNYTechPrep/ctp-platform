@@ -7,12 +7,14 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import type { Tx } from "../auth/store";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
+import type { HomeworkViewer } from "../homework/access";
+import { sprintPlaces } from "../team-badges/access";
 import { kindOf } from "../team-badges/milestones";
 import { loadTeamRoles, pickRole, sprintsNow } from "../team-badges/roles";
 import { NO_STANDUP } from "../standup/notes";
 import { loadStandups, loadTeamStandups, saveStandup } from "../standup/service";
 import { allOf, featuresOf, type SprintPart } from "./sprint";
-import { closeSprint, loadOwnSprints, loadSprintToRead, reopenSprint, saveNorthStar, saveSprintText, startSprint } from "./sprints";
+import { closeSprint, loadAnySprint, loadOwnSprints, loadSprintToRead, reopenSprint, saveNorthStar, saveSprintText, startSprint } from "./sprints";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -543,4 +545,82 @@ it("has nothing for a team that plans somewhere else, and keeps what it wrote", 
   expect(await pickRole(db, { actorId: ids.Ana!, teamId, sprint: 1, role: "DEVOPS", member: null, seen: null }, PLANNING)).toMatchObject({ ok: false });
   await db.team.update({ where: { id: teamId }, data: { plansHere: true } });
   expect((await page("Ana"))!.plan).toMatchObject({ text: { goal: "Search works" } });
+});
+
+/** Cy's team looks at Ana and Bo's. */
+const cats = async () => (await db.team.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "Cats", sectionId, members: { create: { userId: ids.Cy! } } } })).id;
+const look = (id: string | null, { whole = [] as typeof PLACE, places = PLACE, now = PLANNING, sprint = null as number | null } = {}) => loadAnySprint(db, { places, whole }, { id: ids.Cy!, roles: ["FELLOW"], staffRoles: [], extraPermissions: [] }, id, { sprint, week: null }, now);
+
+it("shows another team the goal, the roles and the issues of a sprint, and nothing else", async () => {
+  const own = await cats();
+  await withRepo();
+  const { accountId } = await db.account.findFirstOrThrow({ where: { userId: ids.Ana!, providerId: "github" }, select: { accountId: true } });
+  await db.gitHubIssue.updateMany({ where: { repoId: REPO, number: 2 }, data: { assigneeIds: [accountId] } });
+  await db.gitHubRepo.update({ where: { id: REPO }, data: { private: false } });
+  await fill(1, ["Ana", "Bo", "-", "-"]);
+  await saveSprintText(db, { actorId: ids.Ana!, teamId, sprint: 1, seen: null, standIn: false, part: "plan", text: { goal: "Search works", away: "Bo on Friday", waitsOn: "A key from staff" } }, PLANNING);
+  await saveNorthStar(db, { actorId: ids.Ana!, teamId, text: "Everyone has a desk.", seen: null }, PLANNING);
+  const { teams, open } = await look(teamId);
+  // Their own team is first.
+  expect(teams).toEqual([{ id: own, name: "Cats", yours: true }, { id: teamId, name: "Owls", yours: false }]);
+  expect(open).toEqual({
+    board: {
+      id: teamId, name: "Owls", project: expect.any(String), cohort: expect.any(String), sprints: [1], sprint: 1, weeks: [3, 4], stage: "plan", coming: false, goal: "Search works", isPrivate: false,
+      roles: [["TPM", "Ana"], ["DEVOPS", "Bo"], ["SECURITY", null], ["PLATFORM", null]].map(([id, holder]) => ({ id, name: expect.any(String), holder })),
+      issues: [
+        { number: 3, title: "Feature 3", url: `https://github.com/${REPO}/map/issues/3`, kind: null, week: 4, due: at(19), done: false, who: [] },
+        { number: 2, title: "Feature 2", url: `https://github.com/${REPO}/map/issues/2`, kind: null, week: 3, due: at(12), done: true, who: ["Ana"] },
+      ],
+    },
+  });
+  // Without a team in the address, or with one that isn't there, it's their own.
+  for (const id of [null, "nobody's"]) expect((await look(id)).open).toMatchObject({ board: { name: "Cats" } });
+  // One that nobody plans yet says nothing about what someone wrote or picked for it.
+  await fill(3, ["Bo", "-", "-", "-"]);
+  expect((await look(teamId, { sprint: 3 })).open).toMatchObject({ board: { sprint: 3, coming: true, goal: "", roles: [], issues: [] } });
+  // Someone who left isn't named.
+  await db.teamMember.updateMany({ where: { teamId, userId: ids.Ana! }, data: { leftAt: PLANNING } });
+  expect(JSON.stringify((await look(teamId)).open)).not.toContain("Ana");
+});
+
+it("keeps the issues of a private repo with their team", async () => {
+  await cats();
+  await withRepo();
+  // Also while GitHub hasn't said which it is.
+  for (const isPrivate of [true, null]) {
+    await db.gitHubRepo.update({ where: { id: REPO }, data: { private: isPrivate } });
+    expect((await look(teamId)).open).toMatchObject({ board: { issues: null, isPrivate: true } });
+  }
+});
+
+it("has everything for whoever may read the plan there, and nothing to press", async () => {
+  await save("Ana", "plan", "Search works");
+  const { open } = await look(teamId, { whole: PLACE });
+  expect(open).toMatchObject({ whole: { plan: { text: { goal: "Search works" } }, reopens: false } });
+  expect(await look(teamId, { places: [] })).toEqual({ teams: [], open: null });
+});
+
+it("leaves out a team with an EPL partner for other teams, and one that plans somewhere else for everyone", async () => {
+  const own = await cats();
+  const partner = { userId: ids.Di!, cohortId };
+  await db.partnerCohort.create({ data: partner });
+  await db.teamPartner.create({ data: { ...partner, teamId } });
+  expect(await look(teamId)).toMatchObject({ teams: [{ id: own }], open: { board: { id: own } } });
+  expect(await look(teamId, { whole: PLACE })).toMatchObject({ teams: [{ id: own }, { id: teamId }], open: { whole: { id: teamId } } });
+  await db.partnerCohort.delete({ where: { userId_cohortId: partner } });
+  await db.team.update({ where: { id: teamId }, data: { plansHere: false } });
+  expect((await look(teamId, { whole: PLACE })).teams).toEqual([{ id: own, name: "Cats", yours: true }]);
+});
+
+it("is for whoever is on a team there now, and for its instructors", async () => {
+  await cats();
+  const as = (who: string, role?: "FELLOW" | "TA" | "INSTRUCTOR", { track = "WEB_DEV" as "WEB_DEV" | "DATA_SCIENCE", semesterId = SEMESTER } = {}): HomeworkViewer => ({ userId: ids[who]!, places: role ? [{ role, sectionId, sectionName: "Friday", sectionSlug: "friday", cohortId, semesterId, track }] : [] });
+  const where = (viewer: HomeworkViewer) => sprintPlaces(db, viewer, PLANNING);
+  expect(await where(as("Cy"))).toEqual(PLACE);
+  expect(await where(as("Staff", "INSTRUCTOR"))).toEqual(PLACE);
+  // A fellow without a team, a TA, an instructor of another track, and one whose semester is over.
+  for (const nobody of [as("Out", "FELLOW"), as("Staff"), as("Staff", "TA"), as("Staff", "INSTRUCTOR", { track: "DATA_SCIENCE" }), as("Staff", "INSTRUCTOR", { semesterId: `${COHORT}:fall` })]) expect(await where(nobody)).toEqual([]);
+  await db.cohortMembership.updateMany({ where: { userId: ids.Cy!, cohortId }, data: { droppedAt: PLANNING } });
+  expect(await where(as("Cy", "FELLOW"))).toEqual([]);
+  await db.cohortMembership.updateMany({ where: { userId: ids.Cy!, cohortId }, data: { droppedAt: null } });
 });
