@@ -110,7 +110,7 @@ export function Publish({ publishing, ask, send, words: its, of, asked = 0, pend
       const before = read.current;
       // The same words again change nothing, also not for how long the button still waits.
       if (before !== null && answer.rows.length > 0 && JSON.stringify(says) !== JSON.stringify(before)) {
-        setUnread(says.filter((one) => !before.includes(one) || (reading && unread?.includes(one))));
+        setUnread(says.filter((one) => !before.includes(one) || unread?.includes(one)));
         setReading(true);
         setChanged(new Date());
       }

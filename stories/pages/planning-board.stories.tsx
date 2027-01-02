@@ -498,6 +498,8 @@ export const CannotPublish: Story = {
     await expect(box.getByRole("alert")).toBeVisible();
   },
 };
+/** What the board says it is when a page looks. */
+let stamp = "newer";
 /** A teammate changes the board while someone reads. The new list says so, marks what's new, and waits a moment before it can be published. */
 export const ListChanged: Story = {
   args: { canPublish: true },
@@ -526,6 +528,32 @@ export const ListChanged: Story = {
     await expect(button).not.toHaveAttribute("aria-disabled");
     await userEvent.click(button);
     await waitFor(() => expect(calls("PUT")).toEqual([{ list: "list-2" }]));
+  },
+};
+/** The board changes twice before someone publishes. What was new the first time is still marked, also once they could have read it. */
+export const ListChangedTwice: Story = {
+  tags: ["!design-system"],
+  args: { canPublish: true },
+  beforeEach: () => {
+    const more = (number: number, title: string) => row({ is: "change", title, url: `https://github.com/example/map/issues/${number}`, does: ["Closes it"] });
+    const lists = [list, { ...list, id: "list-2", rows: [...outgoing, more(1, "Old work")] }, { ...list, id: "list-3", rows: [...outgoing, more(1, "Old work"), more(2, "Older work")] }];
+    stamp = "newer";
+    platform.spy.mockImplementation((async (path: string) => (path.endsWith("/publish") ? jsonResponse(lists[Math.min(calls("POST").length, 3) - 1]) : reply({ is: "board", page: pageOf(planned, { stamp }) }))) as never);
+  },
+  play: async ({ canvas }) => {
+    const box = toPublish(canvas);
+    const marked = () => within(box.getByRole("list", { name: "What goes to GitHub" })).getAllByRole("listitem").filter((one) => within(one).queryByText("New in this list")).length;
+    await box.findByRole("button", { name: "Publish 4 changes" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((done) => setTimeout(done, 3_500));
+    await expect(marked()).toBe(1);
+    await new Promise((done) => setTimeout(done, 4_500));
+    await expect(box.getByRole("button", { name: "Publish 5 changes" })).not.toHaveAttribute("aria-disabled");
+    stamp = "newest";
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((done) => setTimeout(done, 3_500));
+    await expect(box.getByRole("button", { name: "Publish 6 changes" })).toBeVisible();
+    await expect(marked()).toBe(2);
   },
 };
 /** The part stays when nothing waits, so nobody has to wonder where it went. */
