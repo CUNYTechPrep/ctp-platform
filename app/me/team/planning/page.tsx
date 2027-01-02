@@ -9,6 +9,6 @@ export const metadata: Metadata = { title: "Planning | Your team | CTP Engineeri
 export const dynamic = "force-dynamic";
 
 export default async function PlanningGoalPage({ searchParams }: { searchParams: TeamSearch }) {
-  const { page } = await openPlanning(searchParams, async () => null);
+  const { page } = await openPlanning("", searchParams, async () => null);
   return <GoalPage {...page} />;
 }

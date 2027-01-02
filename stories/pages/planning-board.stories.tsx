@@ -588,6 +588,35 @@ export const LooksAgain: Story = {
     await expect(calls("POST").at(-1)).toEqual({ teamId: "owls", sprint: 2 });
   },
 };
+/** A label wasn't in the repo, so nothing could go out. Once someone made it there, they can look again without changing the board. */
+export const NothingInTheList: Story = {
+  args: { canPublish: true },
+  beforeEach: () => { publishes(() => jsonResponse({ is: "published", rows: [] }), () => jsonResponse(calls("POST").at(-1)?.byItself ? { ...list, id: "", rows: [], people: [], left: [{ title: "Photos of a room", why: "One of its labels isn't in the repo." }] } : list)); },
+  play: async ({ canvas }) => {
+    const box = toPublish(canvas);
+    await expect(await box.findByText("There's nothing to publish yet.")).toBeVisible();
+    await userEvent.click(box.getByRole("button", { name: "Look again" }));
+    await waitFor(() => expect(box.getByText("This goes to example/map")).toHaveFocus());
+    await expect(calls("POST").map(({ byItself }) => byItself)).toEqual([true, undefined]);
+  },
+};
+/** They were in another tab when the page wanted to look. */
+export const LooksOnceTheyComeBack: Story = {
+  tags: ["!design-system"],
+  args: { canPublish: true },
+  beforeEach: () => { publishes(() => jsonResponse({ is: "published", rows: [] })); },
+  play: async ({ canvas }) => {
+    const shown = spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const box = toPublish(canvas);
+    await new Promise((done) => setTimeout(done, 1_000));
+    await expect(calls("POST")).toEqual([]);
+    shown.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await expect(await box.findByRole("button", { name: "Publish 4 changes" })).toBeVisible();
+    await expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, byItself: true }]);
+    shown.mockRestore();
+  },
+};
 /** A teammate pressed it. */
 export const TeammatePublishes: Story = {
   args: { canPublish: true, board: pageOf(planned, { publishing: { done: 3, all: 12 } }) },

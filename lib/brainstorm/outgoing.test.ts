@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bodyWith, carriedFrom, isMade, newLabel, problemIn, rowsOf, writeOf, type ChangeItem } from "./outgoing";
+import { bodyWith, carriedFrom, isMade, newLabel, problemIn, rowsOf, sameList, writeOf, type ChangeItem, type NewItem } from "./outgoing";
 import type { IssueNow } from "../github/write";
 
 describe("the words that go out", () => {
@@ -21,6 +21,21 @@ describe("the words that go out", () => {
 const issue: IssueNow = { id: 1, number: 7, title: "Map", body: "Old words", state: "open", labels: ["type: feature", "Module: Owls", "size: small"], milestone: 1, assignees: [{ id: "1", login: "ana" }, { id: "9", login: "guest" }], pull: false };
 const item = (set: ChangeItem["set"]): ChangeItem => ({ is: "change", card: "r#7", number: 7, title: "Map", seen: { title: "", labels: [], milestone: null, assignees: [], body: "" }, set, result: { is: "waiting" } });
 const to = { sprint: 2, milestone: 3, login: null };
+
+describe("the same list", () => {
+  const photos = (mark: string, body = "It shows a photo"): NewItem => ({ is: "new", card: "d1", title: "Photos", body: `${body}\n\n(${mark})`, mark, labels: ["type: feature"], week: 5, who: null, result: { is: "waiting" } });
+  it("is one that does the same, also with another mark, and however the database kept it", () => {
+    expect(sameList([photos("aaaa"), item({ title: "New" })], [photos("bbbb"), item({ title: "New" })])).toBe(true);
+    const { is, ...rest } = photos("aaaa");
+    expect(sameList([{ ...rest, is } as NewItem], [photos("aaaa")])).toBe(true);
+  });
+  it("isn't one with other words, more in it, or an issue that's different on GitHub now", () => {
+    expect(sameList([photos("aaaa")], [photos("bbbb", "It shows two")])).toBe(false);
+    expect(sameList([photos("aaaa")], [photos("aaaa"), item({ title: "New" })])).toBe(false);
+    const before = item({ title: "New" });
+    expect(sameList([before], [{ ...before, seen: { ...before.seen, labels: ["help wanted"] } }])).toBe(false);
+  });
+});
 
 describe("what a change sends", () => {
   it("is only what's different, and leaves every other label and person", () => {
