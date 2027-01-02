@@ -118,7 +118,9 @@ async function keepList(db: Db, { team, sprint, way, endsAt }: About, repo: Repo
     await tx.boardPublish.deleteMany({ where: { OR: [{ ...unpressed, createdAt: { lt: new Date(now.getTime() - DAY_MS) }, ...(same && { id: { not: same.id } }) }, { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } }] } });
     // One that the page made by itself counts for the day, also without anything in it.
     if (nothing && !byItself) return { id: "", items: found };
-    const { id: made } = await tx.boardPublish.create({ data: { teamId: team.id, sprint, way, repoId: repo.id, version, items: same ? [] : json(found), createdAt: now, endsAt }, select: { id: true } });
+    // The one that stays moves to now, so the empty one takes its place. Otherwise a list from before midnight would count twice today.
+    const counted = same && same.createdAt < now ? same.createdAt : now;
+    const { id: made } = await tx.boardPublish.create({ data: { teamId: team.id, sprint, way, repoId: repo.id, version, items: same ? [] : json(found), createdAt: counted, endsAt }, select: { id: true } });
     if (!same) return { id: nothing ? "" : made, items: found };
     // It was just compared with GitHub, so it's as good as a new one.
     if (same.createdAt < now) await tx.boardPublish.update({ where: { id: same.id }, data: { createdAt: now } });
