@@ -62,8 +62,8 @@ export const OfATeamWithAPrivateRepo: Story = {
   },
 };
 
-/** For an instructor: everything about the sprint, and nothing to press. They have no pages of their own team. */
-export const ForAnInstructor: Story = {
+/** For a TA or an instructor: everything about the sprint, and nothing to press. They have no pages of their own team. */
+export const ForWhoeverTeaches: Story = {
   args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint/teams", title: "Every team" }], current: "/me/sprint/teams" }, teams: teams.map((team) => ({ ...team, yours: false })), open: { whole: toRead(progress) } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

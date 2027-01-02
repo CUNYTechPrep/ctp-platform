@@ -126,7 +126,7 @@ export const PAGES = {
       { name: "the standup notes of one week", path: "/me/sprint/standup?week=1", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
     ],
   },
-  // The seeded staff teaches too, and an instructor has it.
+  // The seeded staff teaches too, and whoever teaches has it.
   "/me/sprint/teams": { variants: [{ name: "the sprint of any team", path: "/me/sprint/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/sprint/finish": { variants: [{ name: "finishing the sprint of my team", path: "/me/sprint/finish", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).

@@ -612,14 +612,14 @@ it("leaves out a team with an EPL partner for other teams, and one that plans so
   expect((await look(teamId, { whole: PLACE })).teams).toEqual([{ id: own, name: "Cats", yours: true }]);
 });
 
-it("is for whoever is on a team there now, and for its instructors", async () => {
+it("is for whoever is on a team there now, and for its TAs and instructors", async () => {
   await cats();
   const as = (who: string, role?: "FELLOW" | "TA" | "INSTRUCTOR", { track = "WEB_DEV" as "WEB_DEV" | "DATA_SCIENCE", semesterId = SEMESTER } = {}): HomeworkViewer => ({ userId: ids[who]!, places: role ? [{ role, sectionId, sectionName: "Friday", sectionSlug: "friday", cohortId, semesterId, track }] : [] });
   const where = (viewer: HomeworkViewer) => sprintPlaces(db, viewer, PLANNING);
   expect(await where(as("Cy"))).toEqual(PLACE);
-  expect(await where(as("Staff", "INSTRUCTOR"))).toEqual(PLACE);
-  // A fellow without a team, a TA, an instructor of another track, and one whose semester is over.
-  for (const nobody of [as("Out", "FELLOW"), as("Staff"), as("Staff", "TA"), as("Staff", "INSTRUCTOR", { track: "DATA_SCIENCE" }), as("Staff", "INSTRUCTOR", { semesterId: `${COHORT}:fall` })]) expect(await where(nobody)).toEqual([]);
+  for (const role of ["TA", "INSTRUCTOR"] as const) expect(await where(as("Staff", role))).toEqual(PLACE);
+  // A fellow without a team, and a TA and an instructor of another track, or whose semester is over.
+  for (const nobody of [as("Out", "FELLOW"), as("Staff"), ...(["TA", "INSTRUCTOR"] as const).flatMap((role) => [as("Staff", role, { track: "DATA_SCIENCE" }), as("Staff", role, { semesterId: `${COHORT}:fall` })])]) expect(await where(nobody)).toEqual([]);
   await db.cohortMembership.updateMany({ where: { userId: ids.Cy!, cohortId }, data: { droppedAt: PLANNING } });
   expect(await where(as("Cy", "FELLOW"))).toEqual([]);
   await db.cohortMembership.updateMany({ where: { userId: ids.Cy!, cohortId }, data: { droppedAt: null } });

@@ -122,8 +122,8 @@ describe("Sprint", () => {
     expect(await open("/me/team")).toBe("open");
   }, 60_000);
 
-  it("has every team's sprint for someone on a team and for an instructor, and for nobody else", async () => {
-    for (const [name, answer] of [["a fellow", "open"], ["a fellow whose team plans somewhere else", "open"], ["an instructor", "open"], ["a fellow without a section", "to /me"], ["a TA", "to /me"], ["a data science instructor", "to /me"], ["web dev staff", "to /me"], ["a partner", "to /me"], ["a mentor", "to /me"]] as const) {
+  it("has every team's sprint for someone on a team, and for a TA and an instructor, and for nobody else", async () => {
+    for (const [name, answer] of [["a fellow", "open"], ["a fellow whose team plans somewhere else", "open"], ["an instructor", "open"], ["a fellow without a section", "to /me"], ["a TA", "open"], ["a data science TA", "to /me"], ["a data science instructor", "to /me"], ["web dev staff", "to /me"], ["a partner", "to /me"], ["a mentor", "to /me"]] as const) {
       reader = ids[name]!;
       expect([name, await open("/me/sprint/teams", { team: owls })]).toEqual([name, answer]);
     }

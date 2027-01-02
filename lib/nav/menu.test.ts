@@ -9,7 +9,7 @@ import { menuFor, type MenuFacts } from "./menu";
 
 type Place = "FELLOW" | "TA" | "INSTRUCTOR";
 const viewer = (places: [role: Place, track?: TrackName][], droppedOut = false): HomeworkViewer => ({ userId: "me", droppedOut, places: places.map(([role, track = "WEB_DEV"], index) => ({ role, sectionId: `s${index}`, sectionName: "Friday", sectionSlug: "friday", cohortId: "now", semesterId: "now", track })) });
-const OWN = { fellow: ["/me", "/me/sprint", "/me/sprint/teams", "/me/team", "/me/advancement", "/me/teams", "/me/ai"], teacher: ["/me", "/me/teams", "/me/ai"], plain: ["/me"] } as const;
+const OWN = { fellow: ["/me", "/me/sprint", "/me/sprint/teams", "/me/team", "/me/advancement", "/me/teams", "/me/ai"], teacher: ["/me", "/me/sprint/teams", "/me/teams", "/me/ai"], plain: ["/me"] } as const;
 const own = (urls: readonly string[]) => urls.map((url) => ({ url, title: url })) as unknown as DashboardPages;
 
 const facts = (roles: Role[], more: Partial<Omit<MenuFacts, "who">> & { staff?: StaffRole[]; dropped?: boolean; ownsBackend?: boolean } = {}): MenuFacts => {
@@ -33,8 +33,8 @@ describe("the menu of each role", () => {
   });
 
   it("has the teaching pages of a TA, and publishing and the fellows for an instructor", () => {
-    expect(menu(["ALUMNI", "TA"], { ...TEACHER, viewer: viewer([["TA"]]) })).toEqual([["Dashboard", "Homework", "Attendance", "Teams", "Syllabus", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
-    expect(menu(["INSTRUCTOR"], { ...TEACHER, own: own([...OWN.teacher, "/me/sprint/teams"]), viewer: viewer([["INSTRUCTOR"]]), teaches: true })).toEqual([["Dashboard", "Homework", "Attendance", "Publish homework", "Sprint", "Fellows", "Teams", "Syllabus", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
+    expect(menu(["ALUMNI", "TA"], { ...TEACHER, viewer: viewer([["TA"]]) })).toEqual([["Dashboard", "Homework", "Attendance", "Sprint", "Teams", "Syllabus", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
+    expect(menu(["INSTRUCTOR"], { ...TEACHER, viewer: viewer([["INSTRUCTOR"]]), teaches: true })).toEqual([["Dashboard", "Homework", "Attendance", "Publish homework", "Sprint", "Fellows", "Teams", "Syllabus", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
   });
 
   it("opens Sprint on someone's own team, and on every team for whoever has none that plans here", () => {

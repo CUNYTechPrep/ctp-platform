@@ -75,7 +75,7 @@ export function AnySprintPage({ frame, teams, open }: AnySprint & { frame: Dashb
   return (
     <div>
       {hasPage(frame.pages, "/me/sprint") && <PageTabs label="Pages of the sprint" pages={SPRINT_PAGES.map(({ path, title }) => ({ url: path, title }))} current={HERE} />}
-      <DashboardFrame {...frame} title="Sprint" description={shown ? [shown.name, shown.cohort].filter(Boolean).join(". ") : undefined} who={<>Anyone who&apos;s on a team in this cohort and track can open this page, and so can its instructors. Other teams see the goal, the roles and the issues. {NOTES_ARE_FOR} <Link href="/docs/your-team#what-other-teams-see" className={LINK}>What other teams see</Link></>}>
+      <DashboardFrame {...frame} title="Sprint" description={shown ? [shown.name, shown.cohort].filter(Boolean).join(". ") : undefined} who={<>Anyone who&apos;s on a team in this cohort and track can open this page, and so can its TAs and instructors. Other teams see the goal, the roles and the issues. {NOTES_ARE_FOR} <Link href="/docs/your-team#what-other-teams-see" className={LINK}>What other teams see</Link></>}>
         {teams.length > 0 && <Choice label="Teams" of={teams.map(({ id, name, yours: own }) => ({ href: `${HERE}?${new URLSearchParams({ team: id })}`, text: own ? `${name} (yours)` : name, here: id === shown?.id }))} />}
         {!open || !shown ? (
           <EmptyState title="No team plans here yet" body="Their sprints are here once they do." />
