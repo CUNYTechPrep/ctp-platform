@@ -34,7 +34,7 @@ export const northStarNow = (notes: readonly Pick<PromotionNote, "northStar" | "
 
 const list = (parts: readonly Dimension[]) => new Intl.ListFormat("en").format(parts.map((part) => DIMENSIONS.find(({ id }) => id === part)!.name));
 
-/** `last` is the sprint whose demo came last. It never says that something is missing while a part waits for feedback, because that part may show it. */
+/** `last` is the sprint that was over last. It never says that something is missing while a part waits for feedback, because that part may show it. */
 export function draftNote({ toward, levelAt, last, entries }: { toward: TowardNext; levelAt: Date | null; last: SprintOver; entries: readonly ToRead[] }): string {
   const { level, next, parts, noLevel } = toward;
   // One that was accepted without a level may show it too.

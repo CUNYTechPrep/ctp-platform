@@ -55,9 +55,9 @@ const notNow = ({ sprint, stage, open, ends }: OwnSprint) =>
   : open.retro ? null
   : `You can finish Sprint ${sprint} from an hour before class${ends ? ` on ${DAY.format(ends)}` : ", the last one of the sprint"}.`;
 
-/** The end of a sprint: what's done, what isn't, the retro, and the button that locks it. */
+/** The end of a sprint: what's done, what isn't, the retro if it has one here, and the button that locks it. */
 export function FinishPage({ frame, team, teams }: PlanPageProps) {
-  const { id, name, sprint, weeks, ends, tpm, plan, retro, open, before } = team;
+  const { id, name, sprint, weeks, ends, tpm, plan, retro, hasRetro, open, before } = team;
   const several = teams.length > 1;
   const query = (of: string, more: Record<string, string> = {}) => new URLSearchParams({ ...more, ...(several && { team: of }) });
   const not = notNow(team);
@@ -76,7 +76,7 @@ export function FinishPage({ frame, team, teams }: PlanPageProps) {
         {not ? <p>{not}</p> : (
           <div data-wide="" className={`grid gap-8 ${READING}`}>
             <Work team={team} />
-            <FinishSprint written={retro} before={before} />
+            <FinishSprint written={retro} retroIn={hasRetro ? null : weeks.at(-1)!} before={before} />
           </div>
         )}
       </SprintDesk>

@@ -225,7 +225,7 @@ it("puts a note on their page once it's sent, and only then", async () => {
   const own = () => loadNotes(db, ids.Ana!, [semesterId]);
   const send = (text: string, { by = "Teacher", to = "Ana", seen = null as string | null, of = sprint, at = call, star = "" } = {}) => sendNote(db, { actorId: ids[by]!, userId: ids[to]!, semesterId, sprint: of, text, northStar: star, seen }, at);
   expect(await own()).toEqual([]);
-  // Not from a fellow, not to yourself, and not about a sprint whose demo is still ahead.
+  // Not from a fellow, not to yourself, and not about a sprint that isn't over.
   for (const by of ["Bo", "Ana"]) expect(await send("Hello", { by })).toMatchObject({ ok: false, status: 404 });
   expect(await send("Hello", { of: 2 })).toMatchObject({ ok: false, status: 409 });
   expect(await send("Hello", { of: 9 })).toMatchObject({ ok: false, status: 409 });
@@ -256,34 +256,32 @@ it("puts a note on their page once it's sent, and only then", async () => {
   expect(JSON.stringify(log)).not.toMatch(/issues|review/);
 });
 
-it("writes the note for the sprint whose demo came last", async () => {
+it("writes the note for the sprint that was over last", async () => {
   const at = async (when: Date) => (await loadBadgeHolder(db, ids.Ana!, { manager: web, now: when, filters: { q: RUN } }))!;
-  // Weeks 3 and 4 are over, and their demo is in Week 6.
-  expect((await at(now)).write).toBeNull();
-  expect((await at(day(6, -1))).write).toBeNull();
-  expect((await at(call)).write).toMatchObject({ sprint: 1, weeks: [3, 4] });
-  expect((await at(day(7, 1))).write).toMatchObject({ sprint: 1 });
-  const { write } = await at(day(8, 1));
+  // Teams demo Weeks 3 and 4 in Week 5, and the call about them is in Week 6.
+  expect((await at(day(5, -1))).write).toBeNull();
+  for (const when of [now, call, day(7, -1)]) expect((await at(when)).write).toMatchObject({ sprint: 1, weeks: [3, 4] });
+  const { write } = await at(day(7, 1));
   expect(write).toMatchObject({ sprint: 2, weeks: [5, 6] });
   expect(write!.draft).toMatch(/^Where you are\nYou're at FE1 after Weeks 5 and 6\./);
   const send = (when: Date) => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId: write!.semesterId, sprint: 2, text: "Good demo.", northStar: "Run the next planning.", seen: null }, when);
-  expect(await send(day(8, -1))).toMatchObject({ ok: false, status: 409 });
-  expect(await send(day(8, 1))).toMatchObject({ ok: true });
+  expect(await send(day(7, -1))).toMatchObject({ ok: false, status: 409 });
+  expect(await send(day(7, 1))).toMatchObject({ ok: true });
   await db.promotionNote.deleteMany({ where: { userId: ids.Ana! } });
 });
 
 it("sends the note after a demo in the section they were in before", async () => {
-  // Tuesday had its demo of Week 6 already, and Friday's is a day later.
-  await db.classSession.updateMany({ where: { sectionId: friday, week: 6 }, data: { startsAt: day(6, 24) } });
-  const { id } = await db.classSession.findFirstOrThrow({ where: { sectionId: tuesday, week: 6 }, select: { id: true } });
-  const semesterId = (await open("Ana", day(7, 1)))!.write!.semesterId;
-  const send = () => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId, sprint: 1, text: "Good demo.", northStar: "", seen: null }, day(6, 1));
+  // Tuesday had its class of Week 5 already, and Friday's is a day later.
+  await db.classSession.updateMany({ where: { sectionId: friday, week: 5 }, data: { startsAt: day(5, 24) } });
+  const { id } = await db.classSession.findFirstOrThrow({ where: { sectionId: tuesday, week: 5 }, select: { id: true } });
+  const semesterId = (await open("Ana", day(6, 1)))!.write!.semesterId;
+  const send = () => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId, sprint: 1, text: "Good demo.", northStar: "", seen: null }, day(5, 1));
   expect(await send()).toMatchObject({ ok: false, status: 409 });
-  await db.classSession.update({ where: { id }, data: { confirmedAt: day(6, 0.5), marks: { create: { userId: ids.Ana!, state: "HERE" } } } });
+  await db.classSession.update({ where: { id }, data: { confirmedAt: day(5, 0.5), marks: { create: { userId: ids.Ana!, state: "HERE" } } } });
   expect(await send()).toMatchObject({ ok: true });
   await db.promotionNote.deleteMany({ where: { userId: ids.Ana! } });
   await db.classSession.update({ where: { id }, data: { confirmedAt: null, marks: { deleteMany: {} } } });
-  await db.classSession.updateMany({ where: { sectionId: friday, week: 6 }, data: { startsAt: day(6) } });
+  await db.classSession.updateMany({ where: { sectionId: friday, week: 5 }, data: { startsAt: day(5) } });
 });
 
 it("says what nobody has read, and leaves what's needed out of the note until then", async () => {

@@ -14,29 +14,19 @@ import type { WeekCount } from "./weeks";
 export const MOST_LATE = 2;
 
 export type SprintOver = { weeks: number[]; /** When everything of its last week is due. A level that's given from then on, until the next one is over, is for this sprint. */ over: Date };
-export type SprintShown = SprintOver & { /** The class where teams demo it, and the promotion call. It's in the middle of the next sprint. */ demo: Date };
 
-/** The sprints that are over in a section: everything of their last week is due. The last one is over with its last class, when no class comes after it. */
+/**
+ * The sprints that are over in a section: everything of their last week is due. That's in the next class, where teams demo the sprint, so the
+ * note after it can go out from then on. They demo the last sprint in its own last class, and it's over a class later, or with that one when
+ * no class comes after it.
+ */
 export function sprintsOver(track: TrackName, classes: ClassDate[], now: Date): SprintOver[] {
-  return allSprints(track, classes).flatMap(({ weeks, over }) => (over && over <= now ? [{ weeks, over }] : []));
-}
-
-/** The sprints whose demo has happened, for the note after it. That's a week after the sprint is over. */
-export function demosDone(track: TrackName, classes: ClassDate[], now: Date): SprintShown[] {
-  return allSprints(track, classes).flatMap(({ weeks, over, demo }) => (over && demo && demo <= now ? [{ weeks, over, demo }] : []));
-}
-
-/** Teams demo a sprint in the last week of the next one, as the syllabus has it: Weeks 3 and 4 in Week 6. The last sprint has its demo in its own last week. */
-function allSprints(track: TrackName, classes: ClassDate[]) {
   const sprints = TEAM_BADGES[track]?.sprints;
   if (!sprints) return [];
-  return Array.from({ length: sprints.count }, (_, at) => sprintWeeks(sprints, at + 1)).map((weeks, at) => {
+  return Array.from({ length: sprints.count }, (_, at) => sprintWeeks(sprints, at + 1)).flatMap((weeks, at) => {
     const last = weeks.at(-1)!;
-    const isLast = at === sprints.count - 1;
-    const demoWeek = isLast ? last : last + sprints.weeks;
-    // Without a class that week, it's at the next one.
-    const demo = classes.find(({ week }) => week === demoWeek)?.startsAt ?? dueAt(classes, demoWeek);
-    return { weeks, over: dueAt(classes, last) ?? (isLast ? demo : null), demo };
+    const over = dueAt(classes, last) ?? (at === sprints.count - 1 ? classes.find(({ week }) => week === last)?.startsAt : null);
+    return over && over <= now ? [{ weeks, over }] : [];
   });
 }
 

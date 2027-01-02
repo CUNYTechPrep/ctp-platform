@@ -336,8 +336,18 @@ export function StartButton({ disabled }: { disabled: boolean }) {
 }
 
 const RetroCard = ({ children }: { children: ReactNode }) => <AdvancementCard id="retro" title="Retro">{children}</AdvancementCard>;
+/** For the last sprint. Someone can have written one here before it moved to the homework. */
+const RetroElsewhere = ({ written, week }: { written: Written | null; week: number }) => (
+  <RetroCard>
+    <p>This sprint&apos;s retro is in your Week {week} homework, in the end of semester survey.</p>
+    {written && <SprintRead part="retro" written={written} />}
+  </RetroCard>
+);
 
-function Retro({ written, before }: { written: Written | null; before: string[] }) {
+/** What finishing locks. */
+const locks = (hasRetro: boolean) => (hasRetro ? "the plan, the roles, the retro and the standup notes" : "the plan, the roles and the standup notes");
+
+function Retro({ written, retroIn, before }: { written: Written | null; retroIn: number | null; before: string[] }) {
   const { teamId, sprint, standIn } = useContext(DeskContext);
   const showAgain = useShowAgain();
   const router = useRouter();
@@ -363,7 +373,7 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
 
   return (
     <form
-      aria-label={`Retro of Sprint ${sprint}`}
+      aria-label={retroIn === null ? `Retro of Sprint ${sprint}` : `Finish Sprint ${sprint}`}
       data-wide=""
       className={cn("grid gap-8", READING)}
       onSubmit={(event) => {
@@ -371,23 +381,25 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
         void run(false);
       }}
     >
-      <RetroCard>
-        <p>Look back with your team first. It&apos;s about how you work together, so leave names out.</p>
-        <Boxes part="retro" boxes={boxes} busy={busy} written={written} />
-      </RetroCard>
+      {retroIn === null ? (
+        <RetroCard>
+          <p>Look back with your team first. It&apos;s about how you work together, so leave names out.</p>
+          <Boxes part="retro" boxes={boxes} busy={busy} written={written} />
+        </RetroCard>
+      ) : <RetroElsewhere written={written} week={retroIn} />}
       <div className="grid gap-2">
         <div className="flex flex-wrap gap-3">
           <Button ref={finish} type="button" disabled={busy} onClick={() => setAsking(true)}>Finish the sprint</Button>
-          <Button type="submit" variant="outline" disabled={!boxes.changed || boxes.newer || busy}>Save the retro</Button>
+          {retroIn === null && <Button type="submit" variant="outline" disabled={!boxes.changed || boxes.newer || busy}>Save the retro</Button>}
           <HelpIcon about="finishing a sprint" className="-ml-2" />
         </div>
-        <p className="text-sm text-muted-foreground">It asks once more, and then locks the plan, the roles, the retro and the standup notes.</p>
+        <p className="text-sm text-muted-foreground">It asks once more, and then locks {locks(retroIn === null)}.</p>
       </div>
       <Dialog open={asking} onOpenChange={(next) => !busy && setAsking(next)}>
         <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); finish.current?.focus(); }}>
           <DialogHeader>
             <DialogTitle>{boxes.newer ? "Look at the retro first" : `Finish Sprint ${sprint}?`}</DialogTitle>
-            <DialogDescription>{boxes.newer ? "Someone else saved the retro while you typed, and nothing can change once the sprint is finished." : `${boxes.changed ? "It saves the retro you typed, and then locks the plan, the roles, the retro and the standup notes." : "It locks the plan, the roles, the retro and the standup notes."} Only CTP staff can open it again. It changes nothing about homework, levels or badges.`}</DialogDescription>
+            <DialogDescription>{boxes.newer ? "Someone else saved the retro while you typed, and nothing can change once the sprint is finished." : `${boxes.changed ? "It saves the retro you typed, and then locks" : "It locks"} ${locks(retroIn === null)}. Only CTP staff can open it again. It changes nothing about homework, levels or badges.`}</DialogDescription>
           </DialogHeader>
           {!boxes.newer && first.length > 0 && <><p>Look at these first. None of them stops you.</p><ul className="list-disc pl-5">{first.map((one) => <li key={one}>{one}</li>)}</ul></>}
           <DialogFooter className="gap-2">
@@ -400,20 +412,20 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
   );
 }
 
-/** The last step: the retro, and then it locks. */
-export function FinishSprint({ written, before }: { written: Written | null; before: string[] }) {
+/** The last step: the retro, and then it locks. `retroIn` is the week whose homework has it, for a sprint without one here. */
+export function FinishSprint({ written, retroIn, before }: { written: Written | null; retroIn: number | null; before: string[] }) {
   const { writes, typed } = useContext(DeskContext);
-  if (writes || (typed.retro && !typed.retro.saved)) return <Retro written={written} before={before} />;
+  if (writes || (typed.retro && !typed.retro.saved)) return <Retro written={written} retroIn={retroIn} before={before} />;
   return (
     <>
-      <RetroCard><SprintRead part="retro" written={written} /></RetroCard>
+      {retroIn === null ? <RetroCard><SprintRead part="retro" written={written} /></RetroCard> : <RetroElsewhere written={written} week={retroIn} />}
       <p>The TPM finishes the sprint with the team. Someone else can when the TPM isn&apos;t here, with the button above.</p>
     </>
   );
 }
 
 /** For the staff of the track. */
-export function ReopenSprint({ teamId, sprint }: { teamId: string; sprint: number }) {
+export function ReopenSprint({ teamId, sprint, hasRetro }: { teamId: string; sprint: number; hasRetro: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   async function reopen() {
@@ -425,7 +437,7 @@ export function ReopenSprint({ teamId, sprint }: { teamId: string; sprint: numbe
   return (
     <div className="grid gap-1.5">
       <Button type="button" variant="outline" size="sm" className="w-fit" disabled={busy} onClick={() => void reopen()}>Open Sprint {sprint} again</Button>
-      <p className="text-sm text-muted-foreground">Then the team can change its roles, retro and standup notes, and finish it again. The audit log keeps who did this.</p>
+      <p className="text-sm text-muted-foreground">Then the team can change its roles{hasRetro && ", retro"} and standup notes, and finish it again. The audit log keeps who did this.</p>
     </div>
   );
 }

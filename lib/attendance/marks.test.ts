@@ -54,7 +54,7 @@ it("looks at the sprint that was over last and the one that's running", () => {
   const matters = (now: Date) => Array.from({ length: 13 }, (_, at) => at + 1).filter(weeksThatMatter("WEB_DEV", over(now)));
   expect(matters(day(4))).toEqual([3, 4]);
   expect(matters(day(7))).toEqual([5, 6, 7, 8]);
-  expect(matters(day(13, 1))).toEqual([11, 12, 13]);
+  expect(matters(day(13, 1))).toEqual([11, 12]);
   expect(weeksThatMatter("DATA_SCIENCE", null)(1)).toBe(true);
 });
 

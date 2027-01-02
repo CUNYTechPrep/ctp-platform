@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { demosDone, isReady, sprintsOver } from "./ready";
+import { isReady, sprintsOver } from "./ready";
 import { countWeeks, type Cell, type WeekCount } from "./weeks";
 
 const day = (week: number, more = 0) => new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20) + more * 3_600_000);
@@ -11,23 +11,21 @@ it("has a sprint as over once everything of its last week is due", () => {
   expect(over(day(5, -1))).toEqual([]);
   expect(over(day(5))).toEqual([{ weeks: [3, 4], over: day(5) }]);
   expect(over(day(7)).map(({ weeks }) => weeks)).toEqual([[3, 4], [5, 6]]);
-  // No class comes after the last one.
+  // Teams demo the last one in Week 12, and its homework is due with the class of Week 13.
   expect(over(day(13, -1))).toHaveLength(4);
-  expect(over(day(13)).at(-1)!.weeks).toEqual([11, 12, 13]);
+  expect(over(day(13)).at(-1)).toEqual({ weeks: [11, 12], over: day(13) });
   expect(sprintsOver("WEB_DEV", [], day(9))).toEqual([]);
   expect(sprintsOver("DATA_SCIENCE", classes, day(9))).toEqual([]);
 });
 
-it("has a sprint's demo in the middle of the next one, so the first promotion call is in Week 6", () => {
-  const done = (now: Date) => demosDone("WEB_DEV", classes, now).map(({ weeks }) => weeks);
-  expect(done(day(6, -1))).toEqual([]);
-  expect(demosDone("WEB_DEV", classes, day(6))).toEqual([{ weeks: [3, 4], over: day(5), demo: day(6) }]);
-  // The weeks with a promotion call, as in the syllabus. The last sprint has its own demo.
-  expect(demosDone("WEB_DEV", classes, day(13)).map(({ weeks, demo }) => [weeks.at(-1), classes.find(({ startsAt }) => startsAt.getTime() === demo.getTime())!.week])).toEqual([[4, 6], [6, 8], [8, 10], [10, 12], [13, 13]]);
-  expect(done(day(13, -1))).toHaveLength(4);
-  // Without a class in Week 6 it's at the next one.
-  expect(demosDone("WEB_DEV", classes.filter(({ week }) => week !== 6), day(7))).toEqual([{ weeks: [3, 4], over: day(5), demo: day(7) }]);
-  expect(demosDone("DATA_SCIENCE", classes, day(9))).toEqual([]);
+it("is over in the class where teams demo it, one before each promotion call", () => {
+  // The weeks of the demos, as in the syllabus. The calls are in Weeks 6, 8, 10, 12 and 13.
+  expect(over(day(13)).map(({ over: at }) => classes.find(({ startsAt }) => startsAt.getTime() === at.getTime())!.week)).toEqual([5, 7, 9, 11, 13]);
+  // Without a class in Week 5 it's at the next one.
+  const without = (week: number) => sprintsOver("WEB_DEV", classes.filter((one) => one.week !== week), day(13));
+  expect(without(5)[0]).toEqual({ weeks: [3, 4], over: day(6) });
+  // Without one in Week 13, the last sprint is over with its demo.
+  expect(without(13).at(-1)).toEqual({ weeks: [11, 12], over: day(12) });
 });
 
 const cell = (more: Partial<Cell> = {}): Cell => ({ state: "on-time", of: 1, done: 1, late: 0, missing: 0, ...more });

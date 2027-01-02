@@ -15,7 +15,7 @@ import { SEMESTER_NAME, semesterName } from "../semesters";
 import { isFilledIn, type Standup } from "../standup/notes";
 import { loadTeamStandups, openWeeks, standupsOf, type TeamStandup } from "../standup/service";
 import { plansOnTeam, type Place } from "../team-badges/access";
-import { sprintOf, sprintOfNotes } from "../team-badges/board";
+import { hasRetro, sprintOf, sprintOfNotes } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
 import { fromOutside } from "../team-badges/writers";
@@ -24,7 +24,7 @@ import { TEAM_BADGES } from "../team-badges/sets";
 import { clashesOf, nudgeOf, type Nudge, type PlanClashes } from "./clashes";
 import { loadTeamWaits } from "./load-timeline";
 import { keptSizes, sizesToKeep } from "./sizes";
-import { allOf, askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, SPRINT_PARTS, sprintDates, sprintWork, stageOf, type Doer, type NorthStarChange, type SprintFeature, type SprintText, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
+import { allOf, askAtStandup, beforeClosing, featuresOf, NO_RETRO, SPRINT_CLOSED, SPRINT_PARTS, sprintDates, sprintWork, stageOf, type Doer, type NorthStarChange, type SprintFeature, type SprintText, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
 
 type When = Awaited<ReturnType<typeof sprintsNow>>[number];
 export type SprintClosed = { at: Date; by: string | null; /** Null without the GitHub app. */ features: { all: number; done: number; left: number[] } | null };
@@ -64,6 +64,8 @@ export type TeamSprintPage = {
   roles: { id: string; name: string; not: NotNow[]; holder: RoleHolder | null }[];
   plan: Written | null;
   retro: Written | null;
+  /** The team writes one here. The last sprint's is in the homework. */
+  hasRetro: boolean;
   /** What the team said it would try, in the retro of the sprint before. */
   tryNow: string | null;
   /** Null without the app on its repo. */
@@ -81,7 +83,7 @@ export type TeamSprintPage = {
   /** The classes of this sprint that had their standup, the newest first. */
   notes: WeekNotes[];
   closed: SprintClosed | null;
-  /** What can still be written now, by someone on the team. */
+  /** What can still be written now, by someone on the team. `retro` is for finishing it too, also without one. */
   open: { plan: boolean; retro: boolean };
   before: string[];
 };
@@ -181,6 +183,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     people: members.map(({ id, userId: who, user }) => ({ member: id, name: nameOf(user)!, you: who === userId, linked: user.accounts.length > 0 })),
     plan: row?.plannedAt ? { text: { goal: row.goal, away: row.away, waitsOn: row.waitsOn }, at: row.plannedAt.toISOString(), by: nameOf(row.plannedBy) } : null,
     retro: row?.retroAt ? { text: { wentWell: row.wentWell, change: row.change, tryNext: row.tryNext }, at: row.retroAt.toISOString(), by: nameOf(row.retroBy) } : null,
+    hasRetro: hasRetro(sprints, one.sprint),
     tryNow: rowOf(one.sprint - 1)?.tryNext || null,
     work,
     taken: await takenFromTeam(db, team, now),
@@ -191,7 +194,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     notes,
     closed: row?.closedAt ? { at: row.closedAt, by: nameOf(row.closedBy), features: row.featuresAll === null ? null : { all: row.featuresAll, done: row.featuresDone ?? 0, left: row.featuresLeft } } : null,
     open: openNow(one, isClosed(one.sprint), now),
-    before: beforeClosing({ left: work ? allOf(work).filter(({ done }) => !done).length : 0, retro: Boolean(row?.retroAt), unwritten: notes.filter(({ week, people }) => one.weeks.includes(week) && people.some(({ standup }) => !isFilledIn(standup))).map(({ week }) => week).reverse(), next: after ? { sprint: after.sprint, goal: Boolean(rowOf(after.sprint)?.goal), tpm: Boolean(holder(after.sprint, standupBy)?.member) } : null }),
+    before: beforeClosing({ left: work ? allOf(work).filter(({ done }) => !done).length : 0, retro: Boolean(row?.retroAt) || !hasRetro(sprints, one.sprint), unwritten: notes.filter(({ week, people }) => one.weeks.includes(week) && people.some(({ standup }) => !isFilledIn(standup))).map(({ week }) => week).reverse(), next: after ? { sprint: after.sprint, goal: Boolean(rowOf(after.sprint)?.goal), tpm: Boolean(holder(after.sprint, standupBy)?.member) } : null }),
   };
 }
 
@@ -261,7 +264,8 @@ export async function saveNorthStar(db: Db, { actorId, teamId, text, seen }: Nor
 /** Saves the plan or the retro. With every box empty, it's as if nobody wrote it. */
 export function saveSprintText(db: Db, change: SprintTextChange & { actorId: string }, now = new Date()): Promise<SprintResult> {
   const { teamId, sprint, actorId, seen } = change;
-  return asTeam(db, change, now, async (tx, { one, open }) => {
+  return asTeam(db, change, now, async (tx, { team, one, open }) => {
+    if (change.part === "retro" && !hasRetro(TEAM_BADGES[team.track]!.sprints, sprint)) return no(409, NO_RETRO);
     if (!open[change.part]) return no(409, change.part === "plan" ? (one.is === "ahead" ? "You plan this sprint in the class where it starts. Until then, ideas go in the Backlog." : "This sprint is over, so its plan stays as it is.") : "The retro opens an hour before the sprint's last class.");
     const where = { teamId_sprint: { teamId, sprint } };
     const before = await tx.teamSprint.findUnique({ where, select: { plannedAt: true, retroAt: true } });
