@@ -37,6 +37,7 @@ export default async function DevelopmentHelpPage({ params }: Props) {
   const parts = page?.parts.filter(({ depth }) => depth === 2).map(({ id, title }) => ({ url: `#${id}`, title }));
   return (
     <>
+    <PageHeader title={page?.title ?? START.title} />
     <DocsSwitch sets={sets} current="development" />
     <div data-folds-menu className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <div className="grid content-start gap-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:p-1">
@@ -55,7 +56,6 @@ async function DesignPage({ slug, page }: { slug: string[]; page: DevHelpPage })
   const { body: Body } = await (designSource.getPage(slug) ?? notFound()).data.load();
   return (
     <>
-      <PageHeader title={page.title} className="pb-4" />
       <p className="rounded-lg bg-accent p-4 text-accent-foreground">
         <strong>TL;DR</strong> {page.description}
       </p>
@@ -67,7 +67,6 @@ async function DesignPage({ slug, page }: { slug: string[]; page: DevHelpPage })
 function DocPage({ page }: { page: DevHelpPage }) {
   return (
     <>
-      <PageHeader title={page.title} className="pb-4" />
       <p className="text-sm text-muted-foreground">
         This is <code className="font-mono">{page.file}</code> in the repo. Change it there.
       </p>
@@ -82,7 +81,6 @@ function DocPage({ page }: { page: DevHelpPage }) {
 function Start() {
   return (
     <>
-      <PageHeader title={START.title} className="pb-4" />
       <p className="rounded-lg bg-accent p-4 text-accent-foreground">
         <strong>TL;DR</strong> For building the platform. You only see this on your own computer, because the live platform doesn&apos;t have it. How to use the platform is in <Link href="/docs" className="font-medium underline underline-offset-4">Help</Link>.
       </p>

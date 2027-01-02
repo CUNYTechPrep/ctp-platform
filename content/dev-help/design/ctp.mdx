@@ -3,9 +3,23 @@ title: CTP pieces
 description: What the platform says in the same way everywhere, like roles, badges and page titles. Import them from components/ctp.
 ---
 
+## Top bar
+
+The dark bar on top of a page: where people are, the one thing to do now, and the button for it. Every page has one bar, and it's the first thing on the page. There it starts right under the header and goes to the edge of the screen, with the menu beside it.
+
+- `TopBar` is for a page with steps, or with one thing to do now, like a dashboard or planning a sprint. The title says what's going on, or asks a question. It's not the name of the page.
+- `ThinBar` is one row, for a step that people work in, like a homework problem. The page has its own title under it, a `PageTitle`.
+- Every other page has a [page header](#page-header), which is the same bar with the page's name.
+- `line` is only for steps that have an order. A step is `done`, `here` or `ahead`, and a screen reader hears that too. On a phone the line gets short, and one line says which step it is.
+- `lead` is the one line that matters most, after a word like "Next" or "Why". Only one, because it's yellow.
+- At most two buttons, and only one of them filled in. The rest goes on the page.
+- What's in the bar has the colours of the dark theme, in light too. So a button works in it as it is, and you never set a colour there.
+
+<Stories of="top-bar" />
+
 ## Page header
 
-The top of every page: the title, a line about the page, and what you can do there. It has the page's only first-level heading. A page that belongs under another one has the way back above its title, in `back`. The buttons beside the title are only for what the page does.
+The bar on top of a page without steps: the title, a line about the page, and what you can do there. It has the page's only first-level heading. A page that belongs under another one has the way back above its title, in `back`. The buttons beside the title are only for what the page does. Next to the title there's room for a word or two, like the week, in `facts`.
 
 <Stories of="page-header" />
 
@@ -25,18 +39,39 @@ The pages someone has, on the left of nearly every page. `lib/nav/menu.ts` decid
 
 - A page is in it once. A page under another one marks that entry.
 - What people need less often comes after the line.
-- On a phone it's behind the button in the top bar.
+- On a phone it's behind the button in the header.
 
 <Stories of="site-menu" />
 
 ## Row of pages
 
-A few pages that share one entry of the menu, above the title.
+A few pages that share one entry of the menu, right under the bar. `PagesFrame` puts it there, and with your own page it goes right after the `PageHeader`.
 
 - Use it instead of a second menu beside the page.
 - Give it only what whoever looks may open. With one page it's gone.
+- `count` says how many things wait on a page, like "Other teams 2".
 
 <Stories of="page-tabs" />
+
+## Page card
+
+One part of a page, with its title and what's in it.
+
+- `main` is for the part that people are here for. It has a blue edge, and a page has one at most.
+- `end` is a few words on the right, like "4 left".
+- `who` says who sees it, only where that's not everyone who sees the page.
+- A page with more than four or five cards does too much. Break it up into a [row of pages](#row-of-pages).
+
+<Stories of="page-card" />
+
+## Chat bubble
+
+One turn of a chat, like with the interviewer. Theirs is blue and on the right, and everyone else's is gray and on the left.
+
+- Put them in a list. Each has a name, because a screen reader hears no side and no colour.
+- For something in a chat that isn't a turn, `BUBBLE` has the same look as classes.
+
+<Stories of="chat" />
 
 ## On this page
 
@@ -69,6 +104,18 @@ Steps in order, drawn like a subway line. A week's homework uses it. A stop fill
 The one before and the one after in a list, with their names. Use it on a page about one person or one thing that people read one after the other. With two on a page, give each its own `label`.
 
 <Stories of="previous-next" />
+
+## More
+
+Something people need now and then, like older weeks. It's one line that opens, on every screen.
+
+- `text` says what's inside, with a number if there is one.
+- Set `open` when something in it needs them now.
+- If a page has the same line more than once, `of` says which one it is, for a screen reader.
+- Never put an error or a field that has to be filled in inside it.
+- Don't use it to make a full page look short. If a page needs more than two or three, break it up into pages, like with a [row of pages](#row-of-pages).
+
+<Stories of="more" />
 
 ## Fold on a phone
 

@@ -11,7 +11,7 @@ live examples. A deployed platform doesn't have those pages, so run it on your o
 | --- | --- |
 | `app/globals.css` | All colour, radius and font tokens (light `:root`, dark `.dark`), `@theme inline` mapping to Tailwind, base styles |
 | `components/ui/` | shadcn/ui components. Generated code; change only what the build or the look needs |
-| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `RouteLine`, `WeekLine`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `ChangeMenu`, `ListTable`, `PreviousNext`, `FoldOnPhone`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
+| `components/ctp/` | CTP components: `RoleBadge`, `TopBar`, `ThinBar`, `PageHeader`, `PageTabs`, `PageCard`, `ChatBubble`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `RouteLine`, `WeekLine`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `ChangeMenu`, `ListTable`, `PreviousNext`, `More`, `FoldOnPhone`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
 | `components/homework/` | The homework pieces: code editor, hints, interviewer chat, drawings, the TA's grid ([homework.md](homework.md)) |
 | `lib/roles.ts` | `Role` union, `ROLES`, `ROLE_LABELS`, `isRole()`. Plain TypeScript, no Prisma |
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
@@ -55,9 +55,10 @@ and `border-border` work everywhere.
 - **Surfaces:** `background`, `card`, `popover`, `muted`, `secondary`, `accent`
 - **Brand:** `primary` (subway line blue) with `primary-foreground` and `primary-hover`; `link`; `ring`
 - **Warm accent:** `accent` (a soft orange tint, for hover and tint surfaces) and `highlight` (solid yellow, for one callout per view)
-- **Semantic:** `destructive`, `success`, `warning`, `info`, each with a `-foreground`
+- **Semantic:** `destructive`, `success`, `warning`, `info`, each with a `-foreground`, and `attention` for words that say something is late or waits for someone
+- **The bar:** `bar`, the dark background on top of every page. What's in it is inside a `.dark`, so it gets the tokens of the dark theme in both themes. `check:contrast` checks those on it too
 - **Charts and sidebars:** `chart-1` to `chart-5`, `sidebar`
-- **Radius:** one `--radius` value (0.75rem) with `radius-sm/md/lg/xl` derived from it. Cards are `rounded-xl`; buttons and badges are `rounded-full`. A checkbox is 4px, because `rounded-sm` would make it a circle, like a radio button
+- **Radius:** one `--radius` value (0.75rem) with `radius-sm/md/lg/xl` derived from it. A `PageCard` is `rounded-2xl`, and a box in it `rounded-xl`; buttons and badges are `rounded-full`. A checkbox is 4px, because `rounded-sm` would make it a circle, like a radio button
 
 Fonts are bundled from npm with `@fontsource-variable/inter` (body, `--font-sans`),
 `@fontsource-variable/outfit` (headings, `--font-heading`) and
@@ -136,6 +137,7 @@ component to diff against upstream.
 
 ## Conventions
 
+- **Focused pages come first.** Before you add a page, or a part to one, read [Focused pages](../content/dev-help/design/index.mdx#focused-pages).
 - **Server by default.** A component is a server component unless it uses state, effects, browser APIs or a Radix primitive that needs the client. Mark those `"use client"` and keep the client boundary as small as possible.
 - **shadcn stays generated.** Put CTP-specific wrappers in `components/ctp/`, not in `components/ui/`.
 - **Colours come from tokens.** Use `bg-primary`, `text-muted-foreground` and the role classes. Do not hard-code hex or oklch values in components.
@@ -144,9 +146,10 @@ component to diff against upstream.
 - **Icons:** lucide-react. Mark decorative icons `aria-hidden="true"`. Give icon-only buttons an `aria-label`.
 - **Overlays:** dialog, sheet, dropdown and tooltip are shadcn primitives. Sheet and Dialog content need a title, even a visually hidden one.
 - **Work pages have the same sides.** What they read or talk to (the problem, the chat) is on the left and what they make (code, a drawing) is on the right. On a phone the left side comes first. The order in the page is the same, for the keyboard and screen readers.
+- **Every page has one bar on top.** `PageHeader` for a page with a name, `TopBar` for one with steps or one thing to do now, and `ThinBar` for a step that people work in (`components/ctp/top-bar.tsx`). It's the first thing on the page. It goes to the edge of the screen by itself, and `app/layout.tsx` looks for its `data-top-bar`.
 - **One menu, on the left.** Which pages someone has is in `lib/nav/menu.ts`, and nowhere else: the menu, the phone's menu and the list on the dashboard all read it. A new page goes under an entry (`also`) or gets one of its own. A page asks by itself who may open it, and `lib/nav/every-page-db.test.ts` opens every entry for every role.
-- **Pages that share an entry have a row of links above the title.** Use `PagesFrame` or `PageTabs` (`components/ctp/page-tabs.tsx`). No second menu beside the page.
-- **A page that needs the width folds the menu.** Put `data-folds-menu` on its outer element, like the page of a problem. The menu is behind the button in the top bar then. A screen for the class has none (`data-plain-screen`).
+- **Pages that share an entry have a row of links right under the bar.** Use `PagesFrame` or `PageTabs` (`components/ctp/page-tabs.tsx`). No second menu beside the page.
+- **A page that needs the width folds the menu.** Put `data-folds-menu` on its outer element, like the page of a problem. The menu is behind the button in the header then, and the bar goes from edge to edge. A screen for the class has none (`data-plain-screen`). `MENU_BEHIND_BUTTON` in `app/layout.tsx` does it for every page.
 - **One way back, above the title.** A page that's in the menu has none. A page that belongs under another one gives `PageHeader` (or `PagesFrame`, `DashboardFrame`) a `back`: a small arrow link with the name of that page, like “Admin”. No “Back to” buttons beside the title. A page that opens from two places goes back to the one they came from.
 - **Dates in lists are short.** `shortClassTime()` in `lib/homework/weeks.ts` says “Fri, Jan 1, 3:00 PM”, with the year when it isn't this one. The long form is for the top of a problem and the turn-in box. A row gives a date only when it differs from its group's.
 - **On a phone, a table of people is a list.** Use `ListTable` (`components/ctp/list-table.tsx`) for rows that open something, like people, keys or homework. Each row is a block: the name and how it stands on the first line, gray details under it, and the whole block opens the person. It's one table with another look, never a second copy, and every part has its table role written out, because some browsers stop reading a table as one when its display changes. The columns go in the order that the block reads. A grid that people compare across, like who turned in what, stays a table and scrolls sideways.

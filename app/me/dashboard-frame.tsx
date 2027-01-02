@@ -6,10 +6,10 @@ import { READING } from "@/components/advancement/card";
 import type { DashboardPages, DashboardPath } from "@/lib/dashboard/pages";
 import { cn } from "@/lib/utils";
 
-export type DashboardFrameProps = { /** The ones they have. */ pages: DashboardPages; current: DashboardPath; /** For a page that isn't in the menu itself. */ back?: BackTo; /** For a page with a title of its own. */ title?: string; description?: string; actions?: ReactNode; /** Who sees what's on it, when that's more than only them. Null when the page says it itself. */ who?: ReactNode; /** For tables that need the width. Everything else stops where it's still easy to read. */ wide?: boolean };
+export type DashboardFrameProps = { /** The ones they have. */ pages: DashboardPages; current: DashboardPath; /** For a page that isn't in the menu itself. */ back?: BackTo; /** For a page with a title of its own. */ title?: string; description?: string; actions?: ReactNode; /** The row of pages that it's one of. */ tabs?: ReactNode; /** Who sees what's on it, when that's more than only them. Null when the page says it itself. */ who?: ReactNode; /** For tables that need the width. Everything else stops where it's still easy to read. */ wide?: boolean };
 
 /** Everything that's private to the person who's signed in, a page for each part. What others see of them is on their profile. */
-export function DashboardFrame({ pages, current, back, title = current === "/me" ? "Your dashboard" : pages.find(({ url }) => url === current)?.title ?? "Your dashboard", description, actions, who, wide = false, children }: DashboardFrameProps & { children: ReactNode }) {
+export function DashboardFrame({ pages, current, back, title = current === "/me" ? "Your dashboard" : pages.find(({ url }) => url === current)?.title ?? "Your dashboard", description, actions, tabs, who, wide = false, children }: DashboardFrameProps & { children: ReactNode }) {
   return (
     <div>
       <PageHeader
@@ -19,6 +19,7 @@ export function DashboardFrame({ pages, current, back, title = current === "/me"
         note={who !== null && <WhoSeesIt quiet open={who !== undefined}>{who ?? "Only you can open this page. What other people see about you is on your profile."}</WhoSeesIt>}
         actions={actions}
       />
+      {tabs}
       <div className={cn("flex flex-col gap-8", !wide && READING)}>{children}</div>
     </div>
   );

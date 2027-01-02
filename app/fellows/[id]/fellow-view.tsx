@@ -127,18 +127,18 @@ export function FellowView({ fellow, filters, by, profileId = null, parts = null
   const written = fellow.semesters.filter(({ entries }) => entries.length > 0);
   return (
     <div className={cn("flex flex-col gap-6", READING)}>
+      <PageHeader
+        title={name}
+        description={about.join(" · ")}
+        className="mb-0"
+        back={{ href: fellowsHref(filters), text: "Fellows" }}
+        actions={profileId && <Button asChild variant="outline"><Link href={`/people/${profileId}`}>See their profile</Link></Button>}
+      />
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-foreground px-5 py-3 text-background">
         <Eye className="size-5 shrink-0" aria-hidden="true" />
         <strong className="font-heading text-lg font-semibold">Staff view</strong>
         <span>You&apos;re looking at {name}&apos;s page.</span>
       </p>
-      <PageHeader
-        title={name}
-        description={about.join(" · ")}
-        className="pb-0"
-        back={{ href: fellowsHref(filters), text: "Fellows" }}
-        actions={profileId && <Button asChild variant="outline"><Link href={`/people/${profileId}`}>See their profile</Link></Button>}
-      />
       <WhoSeesIt open quiet>{name} has these parts on their own page too{fellow.teamNotes.length > 0 && ", apart from Their team lately"}. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
       {parts && (
         <OnThisPage parts={[["level", "Level"], ["self-advocacy", "Self-advocacy"], ...(parts.homework ? [["homework-feed", "Homework"] as const] : []), ...(parts.helpUse ? [["ai-help", "AI help"] as const] : [])]} />

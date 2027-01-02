@@ -22,9 +22,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     return { sections: sections.map(({ slug, name }) => ({ slug, name })), first: (await loadProjects(db, viewer, section, new Date())) ?? notFound() };
   });
   return (
-    <>
-      <TeamsTabs current="/teaching/projects" />
-      <ProjectsView key={data.first.section.id} {...data} />
-    </>
+    <ProjectsView tabs={<TeamsTabs current="/teaching/projects" />} key={data.first.section.id} {...data} />
   );
 }

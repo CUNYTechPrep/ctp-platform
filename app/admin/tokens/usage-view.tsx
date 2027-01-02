@@ -12,7 +12,7 @@ import { groupHref, lineHref, openedFrom, sortHref, USAGE_GROUPS, usageHref, usa
 
 import { CACHE_NOTE, cachedShare, number, RouterSays, Tile, UsedTable } from "./used-table";
 
-const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+const selectClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const TABLES: Record<UsageGroup, string> = { model: "Tokens for each model", person: "Tokens for each person's and team's keys", key: "Tokens for each key" };
 
 const EVERY: Record<UsageGroup, string> = { model: "All models", person: "Everyone", key: "All keys" };

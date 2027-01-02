@@ -33,6 +33,7 @@ export default async function DocsPage({ params }: Props) {
   const isStart = page.url === "/docs";
   return (
     <>
+    <PageHeader title={page.data.title} />
     <DocsSwitch sets={sets} current="platform" />
     <div data-folds-menu className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <div className="grid content-start gap-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:p-1">
@@ -40,7 +41,6 @@ export default async function DocsPage({ params }: Props) {
         <DocsNav menu={groups} current={page.url} />
       </div>
       <article className="min-w-0 max-w-3xl [&>ol]:max-w-reading [&>p]:max-w-reading [&>ul]:max-w-reading">
-        <PageHeader title={page.data.title} className="pb-4" />
         <p className="rounded-lg bg-accent p-4 text-accent-foreground">
           <strong>TL;DR</strong> {page.data.description}
         </p>
