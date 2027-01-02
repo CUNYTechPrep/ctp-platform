@@ -49,8 +49,6 @@ export type PickPage = {
   points: Record<string, number>;
   /** Issues of this sprint that are done already. */
   done: number;
-  /** Cards on the team's board in Brainstorm with something that this doesn't put on GitHub. */
-  waits: number;
   publishing: BoardPage["publishing"];
 };
 
@@ -74,9 +72,7 @@ export function picksToSend(board: Board, facts: Facts): Board {
   return { ...picks, changes: Object.fromEntries(Object.entries(picks.changes).filter(([key, change]) => !onlyName(key, change, facts))) };
 }
 
-const isMore = ({ title, add, close, blockedBy }: Board["changes"][string]) => title !== undefined || add !== undefined || close === true || (blockedBy?.length ?? 0) > 0;
-
-export function pickOf(before: Board, facts: Facts): Pick<PickPage, "cards" | "points" | "done" | "waits"> {
+export function pickOf(before: Board, facts: Facts): Pick<PickPage, "cards" | "points" | "done"> {
   const all = settle(before, facts);
   const board = onlyPicks(all);
   const sends = picksToSend(all, facts).changes;
@@ -91,7 +87,6 @@ export function pickOf(before: Board, facts: Facts): Pick<PickPage, "cards" | "p
     cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried }) => (number === null || url === null ? [] : [{ key, ...(kinds.get(key) && { kind: kinds.get(key)! }), number, title, url, size, spot: spotOf(place), with: others, left: carried, changed: sends[key] !== undefined, noAccount: board.changes[key] !== undefined && sends[key] === undefined }])),
     points,
     done: view.done,
-    waits: all.drafts.length + Object.values(all.changes).filter(isMore).length,
   };
 }
 

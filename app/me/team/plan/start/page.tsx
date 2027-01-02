@@ -1,13 +1,10 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { openPlan, type PlanAsked } from "../open-plan";
-import { StartPage } from "../plan-steps";
-
-export const metadata: Metadata = { title: "Start the sprint | Your dashboard | CTP Engineering Platform" };
+import { planned } from "../old-address";
 
 export const dynamic = "force-dynamic";
 
-export default async function PlanStartPage({ searchParams }: { searchParams: PlanAsked }) {
-  const { pick, ...plan } = await openPlan(searchParams, { withWork: true });
-  return <StartPage {...plan} unsent={pick?.cards.filter(({ changed }) => changed).length} />;
+/** It's a part of the team's Planning tab now. */
+export default async function OldPlanStartPage({ searchParams }: { searchParams: Promise<{ team?: string | string[]; sprint?: string | string[] }> }) {
+  redirect(await planned("/start", searchParams));
 }

@@ -78,12 +78,12 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | Who is done with a week, and nothing more | `lib/team-badges/homework.ts` |
 | What a team planned, and who does what | `lib/team-badges/milestones.ts` |
 | Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
-| Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/plan/roles` |
+| Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/planning/roles` |
 | What helps with a role | `lib/team-badges/role-helpers.ts`, `/me/team/roles/<role>` |
 | Who met it, and giving the badge | `lib/team-badges/role-badges.ts`, `role-decision.ts`, `/fellows?role=any` |
 | What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
 | Who does what and the notes about each team, for a track's teachers and staff | `lib/team-badges/work.ts`, `lib/team-notes/week.ts`, `/me/teams/work` |
-| A team's sprint: planning, how it's going, finishing | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team`, `/me/team/plan`, `/me/teams/work/<team>` |
+| A team's sprint: planning, how it's going, finishing | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team`, `/me/team/planning`, `/me/teams/work/<team>` |
 | The notes of the standup in class | `lib/standup/service.ts`, `/me/team/standup` |
 | Tables | `team_badges`, `team_roles`, `standup_notes`, `team_sprints` |
 
@@ -106,7 +106,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   instructors and staff of the track (`/me/teams/work`). A fellow has theirs on the advancement page, and so has whoever decides about their level. No score is made from
   them, and a missing one is only "Not filled in". It doesn't use attendance, so nothing there says why someone was away
 - **The issues of a sprint** (`issuesOf()` in `lib/team-plan/issues.ts`) are one list, with what needs someone on top. An open pull request that closes none of them is under it, with who opened it when that's someone on the team. The team sees that, and so do the TAs, instructors and staff of the track
-- **The pages of a plan** (`/me/team/plan`, `/roles`, `/start`, all in `plan-steps.tsx`) have one box of the plan each, and saving one keeps the other two. The goal's page is also where a team [picks its work](brainstorm.md#picking-the-work-on-the-plan). What a team has before the start is `readyToStart()` in `lib/team-plan/ready.ts`
+- **The steps of Planning** (`/me/team/planning`, `/work`, `/roles`, `/start`, all in `planning-steps.tsx`) have one box of the plan each, except Work, and saving one keeps the other two. Work has [the board](brainstorm.md) for a team with the switch, and [a list](brainstorm.md#picking-the-work-on-the-plan) for the others. A partner's team has no such step. `/me/team/plan` leads to the new addresses. What a team has before the start is `readyToStart()` in `lib/team-plan/ready.ts`
 - **Sprints** (`lib/team-plan/sprints.ts`): the page has one sprint, in one of three stages (`stageOf()`): plan, in progress and finished. The TPM writes the plan and the retro, starts it and finishes it, or someone on the team who says that the TPM isn't there. The plan is
   open from an hour before the class where the sprint starts, which is the last one before its weeks, until its own last class (`plans` in `sprintsNow()`). A team plans one sprint at a time, and everything else waits in the Backlog ([why](adr/2026-12-31-teams-plan-one-sprint.md)). It starts once every role has someone: when the team says so, at its first class, or after it with the last pick (`startedByItself()`). An hour before its last class the page opens the retro all the same. The last sprint has no retro here (`hasRetro()`): it's in the homework of its last week, so the page says so, nothing says that it's empty, and the server takes none. The retro and finishing open an hour before the sprint's last class, and stay open. The features stay on GitHub, and finishing changes nothing there: what's still open from a week that's over is in the Backlog, with the sprint it's left from (`sprintWork()`). Finishing keeps how
   many were done and the numbers of the ones that were left, never their titles, and locks what's written, with its roles and the standup notes on its page (`sprintOfNotes`: Weeks 1 and 2 go with Sprint 1, and a class after the last sprint with that one). The staff of the track can open it again
@@ -129,7 +129,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | --- | --- |
 | `/me/team` | One sprint: what they build, the roles and its issues. A team that plans somewhere else, or has no project, has its milestone, people and badges here, and none of the others except the last |
 | `/me/team/finish` | What's done in the sprint and what isn't, the retro if it has one, and the button that finishes it. The way there is on `/me/team`, from an hour before the last class |
-| `/me/team/planning` | The [Planning board](brainstorm.md) of a sprint, for a team whose staff turned it on |
+| `/me/team/planning` | Planning a sprint: the goal, the work, the roles and the start, each on a page of its own. In the class where a sprint ends, it opens the next one |
 | `/me/team/backlog` | What's open and in no sprint, for a repo with the [GitHub app](github-app.md). `/me/team/backlog/new` has the form for [a new issue](brainstorm.md#a-new-issue-for-the-backlog), and `?show=all` has [every issue of a repo that teams share](brainstorm.md#every-issue-of-a-shared-repo) |
 | `/me/team/standup` | The notes of each class |
 | `/me/team/people` | Who's on it, who does what, and the team's badges |

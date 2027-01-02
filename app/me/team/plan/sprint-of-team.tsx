@@ -150,7 +150,7 @@ function SprintCard({ team, own, reopens }: { team: TeamSprintPage; own?: Own; r
   const { id, sprint, weeks, stage, plan, retro, hasRetro, tryNow, work, closed, open, coming, needs } = team;
   const title = `Sprint ${sprint}, ${weeksInWords(weeks)}`;
   /** A page of the plan. The address only has the team for someone with more than one. */
-  const planAt = (step = "") => `/me/team/plan${step}?${new URLSearchParams({ sprint: String(sprint), ...(own?.several && { team: id }) })}`;
+  const planAt = (step = "") => `/me/team/planning${step}?${new URLSearchParams({ sprint: String(sprint), ...(own?.several && { team: id }) })}`;
   const picked = team.roles.some(({ holder }) => holder) || team.out.some(({ holder }) => holder);
   const roles = <RolesInWords team={team} links={own !== undefined} />;
   if (coming)
@@ -230,7 +230,7 @@ const Wide = ({ className, children }: { className?: string; children: ReactNode
 /** One sprint of one team, and only the stage it's in. `beside` goes next to the sprint, where there's room. Without `own` someone only reads it, and gets the standup notes and the Backlog here too. */
 export function SprintOfTeam({ team, own, beside, reopens = false }: { team: TeamSprintPage; own?: Own; beside?: ReactNode; /** They're staff of its track. */ reopens?: boolean }) {
   const { id, name, sprint, stage, retro, work, open, notes, coming } = team;
-  const pick = own && open.plan ? `/me/team/plan?${new URLSearchParams({ sprint: String(sprint), ...(own.several && { team: id }) })}` : undefined;
+  const pick = own && open.plan ? `/me/team/planning/work?${new URLSearchParams({ sprint: String(sprint), ...(own.several && { team: id }) })}` : undefined;
   return (
     <section aria-label={name} data-sprint={sprint} data-wide="" className={`grid gap-8 ${READING}`}>
       <div data-wide="" className={`grid gap-8 lg:gap-x-6 ${beside ? "lg:grid-cols-2" : ""}`}>

@@ -247,8 +247,7 @@ async function toPick(db: Db, about: About, now: Date): Promise<PickPage | null>
   const all = pickOf(board, facts);
   // Someone on the team can still plan one of those, on GitHub or in Brainstorm.
   const picks = { ...all, cards: all.cards.filter(({ key, spot, changed }) => spot !== null || changed || !facts.outside.has(key)) };
-  return { teamId: team.id, sprint, weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })), members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === about.userId })), ...picks, // Without Brainstorm they can't open what else is there.
-    waits: team.brainstorms ? picks.waits : 0, publishing: await publishingOf(db, team.id, now) };
+  return { teamId: team.id, sprint, weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })), members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === about.userId })), ...picks, publishing: await publishingOf(db, team.id, now) };
 }
 
 /** Whether someone can add an issue to the Backlog of their team here, for the button that leads there. Anywhere else that button opens GitHub's own form. */
