@@ -25,7 +25,7 @@ const loadProgram = cache(async (): Promise<typeof NOBODY> => {
     const viewer = await loadHomeworkViewer(db, current.user);
     const homework = hasHomework(current.user.roles, viewer);
     // The staff of a track read the class docs of its sections, also without a section of their own.
-    return { inProgram: isOnStaff(current.user) || inProgram(current.user.roles, viewer), homework, docs: linksToDocs(viewer, current.user, homework) };
+    return { inProgram: isOnStaff(current.user) || inProgram(current.user.roles, viewer), homework, docs: linksToDocs(viewer, current.user, homework).docs };
   });
 });
 export const isInProgram = async (): Promise<boolean> => (await loadProgram()).inProgram;

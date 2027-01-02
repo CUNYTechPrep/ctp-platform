@@ -3,7 +3,7 @@
 import { sprintOf, sprintWeeks } from "../team-badges/board";
 import { TEAM_BADGES } from "../team-badges/sets";
 import type { TrackName } from "../permissions";
-import { currentWeek, type ClassDate } from "../homework/weeks";
+import { currentWeek, formatClassTime, type ClassDate } from "../homework/weeks";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -67,3 +67,16 @@ const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", mon
 /** "Feb 5", in New York. */
 export const shortDay = (date: Date) => DAY.format(date);
 export const weeksOffWords = (weeks: number) => `${weeks} ${weeks === 1 ? "week" : "weeks"} off`;
+
+/** "Week 3: Queues". Only the number for a week that isn't written yet. */
+export const weekTitle = ({ week, text }: { week: number; text: { title: string } | null }) => (text?.title ? `Week ${week}: ${text.title}` : `Week ${week}`);
+
+/** What comes next, in one line. */
+export function nextInWords({ stops, phase }: ClassLine, now: Date): string {
+  if (phase === "none") return "There are no class dates yet.";
+  if (phase === "over") return "The last class was " + formatClassTime(stops.filter(({ at }) => at !== null).at(-1)!.at!) + ".";
+  const next = stops.find(({ at }) => at !== null && at > now);
+  if (!next) return "This is the last week.";
+  const weeksOff = phase === "before" ? 0 : (stops.filter(({ week, at }) => at !== null && week < next.week).at(-1)?.weeksOff ?? 0);
+  return `${phase === "before" ? "The first class" : "The next class"} is Week ${next.week}, ${formatClassTime(next.at!)}${weeksOff > 0 ? `, after ${weeksOffWords(weeksOff)}` : ""}.`;
+}

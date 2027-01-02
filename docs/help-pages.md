@@ -1,6 +1,6 @@
 # Help pages
 
-**Help**, at `/docs`, is how people learn to use the platform. How it's built and run is in [Docs](#docs), and what a class needs is in the [class docs](class-docs.md). The pages are in `content/docs`,
+**Help**, at `/docs`, is how people learn to use the platform. How it's built and run is in [Docs](#docs), and what a class needs is in the [syllabus and the class docs](class-docs.md). The pages are in `content/docs`,
 one MDX file each. Why it's built this way:
 [Help pages live in the app, with Fumadocs for content and search](adr/2026-12-26-help-pages-fumadocs-in-app.md).
 

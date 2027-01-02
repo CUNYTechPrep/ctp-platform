@@ -5,12 +5,13 @@ import { SwitchLink } from "@/components/ctp/switch-link";
 import { WeekLine, weekSays } from "@/components/ctp/week-line";
 import { KIND } from "@/components/homework/week-list";
 import { Button } from "@/components/ui/button";
+import { weekTitle } from "@/lib/class-docs/line";
 import type { ClassHomework, Syllabus } from "@/lib/class-docs/service";
 import { formatClassTime } from "@/lib/homework/weeks";
 
-import { Picked, type Picks } from "../docs-frame";
+import { Picked, type Picks } from "../../class-docs/docs-frame";
+import { WeekText } from "../../class-docs/week-text";
 import { stopsOf } from "../syllabus-view";
-import { weekTitle, WeekText } from "../week-text";
 
 type Props = { sectionName: string; picks: Picks; syllabus: Pick<Syllabus, "line" | "open">; homework: ClassHomework | null; hrefOf: (week: number) => string; backHref: string };
 

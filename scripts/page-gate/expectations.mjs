@@ -312,17 +312,20 @@ export const PAGES = {
   // The levels are on /fellows now, and these send everyone on.
   "/admin/badges": { variants: [{ name: "the list, where it was", path: "/admin/badges?ready=1", expect: { ...everyone(redirect("/fellows", 403)), staff: redirect("/fellows"), "signed-out": redirect("/sign-in") } }] },
   "/admin/badges/[userId]": { variants: [{ name: "a fellow, where they were", path: "/admin/badges/gate-nobody?by=week", expect: { ...everyone(redirect("/fellows/gate-nobody", 404)), "signed-out": redirect("/sign-in") } }] },
-  "/class-docs": {
+  // The syllabus was here, and its old addresses lead to where it is now.
+  "/class-docs": { variants: [{ name: "the syllabus, where it was", path: "/class-docs?week=6", expect: { ...everyone(redirect("/syllabus")), partner: redirect("/syllabus", 404), "signed-out": redirect("/sign-in") } }] },
+  "/class-docs/show": { variants: [{ name: "the syllabus in class, where it was", path: "/class-docs/show?week=6", expect: { ...everyone(redirect("/syllabus/show", 404)), staff: redirect("/syllabus/show"), "signed-out": redirect("/sign-in") } }] },
+  "/syllabus": {
     variants: [
-      { name: "the syllabus, this week", path: "/class-docs", matrix: ALL_COMBOS, expect: SECTION_ONLY },
-      { name: "another week", path: "/class-docs?week=6", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
-      { name: "a section that isn't theirs", path: "/class-docs?section=gate", expect: { ...SECTION_ONLY, fellow: status(404), staff: status(404) } },
+      { name: "the syllabus, this week", path: "/syllabus", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "another week", path: "/syllabus?week=6", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a section that isn't theirs", path: "/syllabus?section=gate", expect: { ...SECTION_ONLY, fellow: status(404), staff: status(404) } },
     ],
   },
-  "/class-docs/show": {
+  "/syllabus/show": {
     variants: [
-      { name: "the syllabus on a screen in class", path: "/class-docs/show", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
-      { name: "a week that isn't there", path: "/class-docs/show?week=gate", expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
+      { name: "the syllabus on a screen in class", path: "/syllabus/show", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a week that isn't there", path: "/syllabus/show?week=gate", expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
     ],
   },
   "/class-docs/[page]": {

@@ -27,6 +27,9 @@ under it, and then ordinary text. The platform makes `/class-docs` from that sam
 **Changed on 2026-12-30:** the first plan was a private place for the real file, with a made-up one here. Now the real web dev syllabus is in
 this repo, where anyone can read it: `content/class-docs/web-dev.md`. It has no names of speakers, partners, TAs or fellows.
 
+**Changed on 2027-01-02:** the syllabus has a page of its own at `/syllabus`, with the view for class at `/syllabus/show`. `/class-docs` keeps the
+homework guide, the fellow ladder and interview prep. It's still one file, and who reads what didn't change.
+
 ## Consequences
 
 ### Positive
