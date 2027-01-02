@@ -190,7 +190,7 @@ export const WithABug: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(rowsOf(canvas, "Issues of this sprint").filter((one) => one!.startsWith("Broken link on the help page #41, bug"))).toHaveLength(1);
-    await expect(canvas.getByText("Only features count here. This sprint also has bugs, chores or docs.")).toBeVisible();
+    await expect(canvas.getByText("Only features count here. This sprint also has bugs, chores, docs or live coding.")).toBeVisible();
   },
 };
 const byWho = (work: NonNullable<OwnSprint["work"]>): OwnSprint["work"] => ({ ...work, weeks: work.weeks.map((week) => ({ ...week, features: week.features.map((one) => ({ ...one, who: one.nobody ? [] : one.number === 7 ? [{ member: "maya", name: "Maya Okafor" }, { member: "ben", name: "Ben Cole" }] : [{ member: "ana", name: "Ana Lima" }] })) })), also: work.also.map((one) => ({ ...one, by: { member: "maya", name: "Maya Okafor" } })) });

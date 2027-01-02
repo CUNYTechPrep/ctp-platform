@@ -39,12 +39,12 @@ function PlanOf({ step, team, pick = null, adds, unsent, ...page }: Omit<PlanPag
   return step === "work" ? <WorkPage {...all} adds={adds} work={pick && { is: "pick", page: pick }} /> : step === "roles" ? <RolesPage {...all} /> : <StartPage {...all} unsent={unsent} />;
 }
 
-const issue = (number: number, title: string, spot: PickCard["spot"], size: PickCard["size"], more: Partial<PickCard> = {}): PickCard => ({ key: `1#${number}`, number, title, url: `${URL}/issues/${number}`, size, spot, with: [], left: null, changed: false, noAccount: false, ...more });
+const issue = (number: number, title: string, spot: PickCard["spot"], size: PickCard["size"], more: Partial<PickCard> = {}): PickCard => ({ key: `1#${number}`, number, title, url: `${URL}/issues/${number}`, size, spot, with: [], live: false, left: null, changed: false, noAccount: false, ...more });
 const cards = [
   issue(4, "Search by name", { member: "ana", week: 5 }, "small"), issue(5, "Sign-in errors", { member: "ben", week: 5 }, null, { with: ["Leo Park"] }), issue(7, "Search by campus", { member: "maya", week: 6 }, "large"), issue(9, "Rooms by floor", { member: null, week: 6 }, "medium"),
   issue(3, "Quiet hours filter", null, "small", { left: 1 }), issue(8, "Photos of a room", null, null),
 ];
-const picking: PickPage = { teamId: "owls", sprint: 2, weeks: [5, 6].map((week) => ({ week, due: classes[week - 1]!.startsAt.toISOString() })), members: five.map(({ member, name, you }) => ({ id: member, name, you })), cards, points: { ana: 1, ben: 2, maya: 4 }, done: 1, publishing: null };
+const picking: PickPage = { canLive: true, teamId: "owls", sprint: 2, weeks: [5, 6].map((week) => ({ week, due: classes[week - 1]!.startsAt.toISOString() })), members: five.map(({ member, name, you }) => ({ id: member, name, you })), cards, points: { ana: 1, ben: 2, maya: 4 }, done: 1, publishing: null };
 /** Quiet hours filter is in, with Leo, and GitHub doesn't know yet. */
 const picked: PickPage = { ...picking, cards: cards.map((card) => (card.number === 3 ? { ...card, spot: { member: "leo", week: 5 }, changed: true } : card)), points: { ...picking.points, leo: 1 } };
 const row: Row = { is: "change", title: "Quiet hours filter", url: `${URL}/issues/3`, does: ["Milestone: Week 5", "Assigned to Leo Park"], text: null, before: null, result: { is: "waiting" } };
@@ -188,6 +188,22 @@ export const WhoSizeAndDue: Story = {
     await waitFor(() => expect(sent().map(([, , body]) => (body as { step: unknown }).step)).toEqual([
       { is: "move", card: "1#9", place: { member: "leo", week: 6 } }, { is: "size", card: "1#9", size: "small" }, { is: "move", card: "1#4", place: { member: "ana", week: 6 } },
     ]));
+  },
+};
+
+/** The instructor of their class codes one live. It counts for no points, and what they didn't get to goes back with a press. */
+export const ForLiveCoding: Story = {
+  args: { pick: { ...picking, cards: cards.map((card) => (card.number === 5 ? { ...card, spot: { member: "live-coding", week: 5 }, with: [] } : card.number === 3 ? { ...card, live: true } : card)), points: { ana: 1, maya: 4 } } },
+  beforeEach: () => { answers(() => jsonResponse({ is: "pick", page: picking })); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("4 issues, 7 points. 1 more is done already")).toBeVisible();
+    await expect(canvas.getByLabelText("Who: Sign-in errors")).toHaveValue("live-coding");
+    await expect(within(canvas.getByLabelText("Who: Rooms by floor")).getByRole("option", { name: "Live coding" })).toBeInTheDocument();
+    await expect(canvas.getByText(/^Live coding is for your instructor to code in class\./)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /^Put it back in the Backlog/ }));
+    await waitFor(() => expect(canvas.queryByRole("button", { name: /^Put it back in the Backlog/ })).toBeNull());
+    await waitFor(() => expect(sent().map(([, , body]) => (body as { step: unknown }).step)).toEqual([{ is: "move", card: "1#3", place: "backlog" }]));
   },
 };
 

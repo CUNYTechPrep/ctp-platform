@@ -47,7 +47,7 @@ const pageOf = (now: Board, more: Partial<BoardPage> = {}, about = facts): Board
   teamId: "owls", name: "Night Owls", northStar: "Students without a quiet home find a place to study within ten minutes.", sprint: 2, sprints: [2, 3],
   weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })),
   members: facts.members.map(({ id, name }) => ({ id, name, you: id === "maya" })),
-  repoUrl: "https://github.com/example/map", hasIssues: true, labels: [],
+  repoUrl: "https://github.com/example/map", hasIssues: true, canLive: true, labels: [],
   others: [{ key: "meter#2", title: "Send readings to the map", url: "https://github.com/example/meter/issues/2", team: "Day Larks", here: false }],
   shares: ["Day Larks"], left, unread: false, publishing: null, stamp: String(version), ...more,
 });

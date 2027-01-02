@@ -140,6 +140,8 @@ A team has two entries in the menu ([why](adr/2027-01-02-sprint-has-its-own-entr
 
 All of them were under `/me/team` before. `app/me/team/[...old]` and `app/me/team/page.tsx` lead from the old addresses to the new ones, with the team, the sprint and the week.
 
+An instructor has what teams gave them to [code live](brainstorm.md#live-coding) on `/teaching/live-coding`.
+
 ## The staff's weekly notes
 
 `/me/teams/work` has every team of a section, with who does what and a folded part to write a few words about each one after class. `/me/teams/work/<team>` has all of them. The two parts keep their own checks. It works on every track, and for teams that plan somewhere else.

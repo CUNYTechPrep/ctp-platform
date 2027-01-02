@@ -8,11 +8,13 @@ import { AppLink } from "@/components/ctp/app-link";
 import { HelpIcon } from "@/components/ctp/help-icon";
 import { SizeKey } from "@/components/team-plan/burndown";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/sonner";
 import type { Published, PublishList } from "@/lib/brainstorm/outgoing";
 import { firstWeek, type PickCard, type PickPage, type PickStep } from "@/lib/brainstorm/pick";
-import { pointsOf, SIZES, type Size } from "@/lib/team-plan/sizes";
+import { INSTRUCTOR, LIVE_NAME } from "@/lib/team-plan/live";
+import { pointsIn, SIZES, type Size } from "@/lib/team-plan/sizes";
 import { calledOf } from "@/lib/team-plan/ready";
 import { cn } from "@/lib/utils";
 
@@ -114,7 +116,7 @@ export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; n
       show();
     });
   }
-  const move = (card: PickCard, spot: PickCard["spot"], words: string) => change(card, { is: "move", card: card.key, place: spot ?? "backlog" }, { spot }, words);
+  const move = (card: PickCard, spot: PickCard["spot"], words: string) => change(card, { is: "move", card: card.key, place: spot ?? "backlog" }, { spot, live: false }, words);
   /** Who has it on GitHub already, when that's one of them. */
   const onIt = (card: PickCard) => { const its = page.members.filter(({ name }) => card.with.includes(name)); return its.length === 1 ? its[0]!.id : null; };
   const tick = (card: PickCard) => {
@@ -126,11 +128,12 @@ export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; n
   const inSprint = page.cards.filter(({ spot }) => spot !== null).sort((a, b) => a.spot!.week - b.spot!.week || a.number - b.number);
   const backlog = page.cards.filter(({ spot }) => spot === null);
   const called = calledOf(page.members.map(({ id: member, name }) => ({ member, name })));
-  const nameOf = (member: string) => page.members.find((one) => one.id === member)?.name ?? "";
+  const nameOf = (member: string) => member === INSTRUCTOR ? "Your instructor" : page.members.find((one) => one.id === member)?.name ?? "";
   const titleOf = (card: PickCard) => (
     <span className="grid min-w-0 gap-0.5">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 wrap-anywhere"><AppLink href={card.url} className="text-link underline underline-offset-4">{card.title}</AppLink> <span className="text-muted-foreground">#{card.number}{card.kind && `, ${card.kind}`}</span></span>
+        {card.live && <Badge variant="secondary">{LIVE_NAME}</Badge>}
         {card.left !== null && <Badge variant="secondary">Left from Sprint {card.left}</Badge>}
       </span>
       {(card.changed || card.noAccount || card.with.length > 0) && <span className="text-sm text-muted-foreground">{[card.with.length > 0 && `With ${new Intl.ListFormat("en").format(card.with)}`, card.changed && "Not on GitHub yet", card.noAccount && `${nameOf(card.spot?.member ?? "")} has no GitHub account here, so GitHub shows nobody`].filter(Boolean).join(". ")}</span>}
@@ -144,6 +147,7 @@ export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; n
           {tickOf(card)}
           {titleOf(card)}
           <span className="col-start-2 text-sm md:col-start-4 md:text-base">{card.size ? SIZES[card.size].name : "No size"}</span>
+          {card.live && <Button type="button" size="sm" variant="outline" className="col-start-2 w-fit" onClick={() => { moved.current = card.key; move(card, null, `${card.title} is back in the Backlog.`); }}>Put it back in the Backlog<span className="sr-only">: {card.title}</span></Button>}
         </li>
       ))}
     </ul>
@@ -155,7 +159,7 @@ export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; n
       <p role="status" className="sr-only">{said}</p>
       <div className="flex flex-wrap items-baseline gap-x-2">
         <h3 className="font-heading text-lg font-semibold">In this sprint</h3>
-        <p className="text-sm text-muted-foreground">{some(inSprint.length, "issue")}, {some(inSprint.reduce((sum, { size }) => sum + pointsOf(size), 0), "point")}{page.done > 0 && `. ${page.done === 1 ? "1 more is" : `${page.done} more are`} done already`}</p>
+        <p className="text-sm text-muted-foreground">{some(inSprint.length, "issue")}, {some(pointsIn(inSprint.map(({ size, spot }) => ({ size, live: spot?.member === INSTRUCTOR }))), "point")}{page.done > 0 && `. ${page.done === 1 ? "1 more is" : `${page.done} more are`} done already`}</p>
       </div>
       {inSprint.length === 0 ? <p className="text-muted-foreground">Nothing yet. Tick something in the Backlog.</p> : (
         <div>
@@ -176,6 +180,7 @@ export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; n
                       <select id={field("who")} className={SELECT} value={spot.member ?? ""} onChange={({ target }) => { const member = target.value || null; move(card, { ...spot, member }, `${member ? nameOf(member) : "Nobody"} has ${card.title} now.`); }}>
                         <option value="">Nobody yet</option>
                         {page.members.map(({ id: member, name, you }) => <option key={member} value={member}>{name}{you && " (you)"}</option>)}
+                        {(page.canLive || spot.member === INSTRUCTOR) && <option value={INSTRUCTOR}>{LIVE_NAME}</option>}
                       </select>
                     </div>
                     <div className="grid min-w-0 gap-1">
@@ -202,6 +207,7 @@ export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; n
       <div className="grid gap-1">
         {page.members.length > 0 && <p className="text-sm text-muted-foreground">Points each: {page.members.map(({ id: member, name }) => `${called(member, name)} ${page.points[member] ?? 0}`).join(", ")}.</p>}
         <SizeKey />
+        {page.canLive && <p className="text-sm text-muted-foreground">Live coding is for your instructor to code in class. It counts for no points, and toward no badge.</p>}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RepoWork } from "../team-badges/milestones";
-import type { Size } from "./sizes";
+import { pointsIn, type Size } from "./sizes";
 import { sortPlan, standupWords, waitingOn } from "./rules";
 import { allOf, askAtStandup, burndownOf, burndownWords, featuresOf, largeIn, sprintDates, sprintWork, stageOf } from "./sprint";
 
@@ -10,7 +10,7 @@ const day = (number: number) => new Date(Date.UTC(2027, 1, 1 + number, 20));
 const classes = [1, 2, 3, 4].map((week) => ({ week, startsAt: day((week - 1) * 7) }));
 const feature = (number: number, week: number | null, { opened = null, closed = null, size = null }: { opened?: Date | null; closed?: Date | null; size?: Size | null } = {}) => ({ number, title: `Feature ${number}`, url: `#${number}`, done: closed !== null, week, size, opened, closed });
 const repo = (features: RepoWork["features"], pulls: RepoWork["pulls"] = []): RepoWork => ({ url: "https://github.com/a/b", repoId: "1", isPrivate: false, features, others: [], pulls, issues: [], reviews: [], plans: new Map([1, 2, 3, 4].flatMap((week) => {
-  const its = features.filter((one) => one.week === week);
+  const its = features.filter((one) => one.week === week && !one.live);
   return its.length > 0 ? [[week, { url: `m${week}`, features: its.map((one) => ({ ...one, assigneeIds: one.number === 9 ? [] : ["5"] })), unseen: false }]] : [];
 })) });
 const PULL = { title: "Search", url: "#", draft: false, reviewed: true, approved: false, closed: null, merged: false, closing: [] as number[], authorId: null as string | null };
@@ -36,6 +36,15 @@ describe("the work of a sprint", () => {
     const left = (now: Date) => sprintWork(repo([feature(1, 2)]), [3, 4], classes.filter(({ week }) => week !== 2), now).backlog.map(({ note }) => note);
     // Week 3 has its class on day 14.
     expect([left(day(8)), left(day(14))]).toEqual([[], ["Left from Week 2"]]);
+  });
+  it("has live coding without counting it", () => {
+    const [mine, ours, old] = [feature(1, 2, { size: "small" }), { ...feature(2, 2, { size: "large" }), live: true }, { ...feature(3, 1), live: true }];
+    const work = sprintWork(repo([mine, ours, old]), [2, 3], classes, day(8));
+    expect(featuresOf(work).map(({ number }) => number)).toEqual([1]);
+    expect(work.weeks[0]!.others).toMatchObject([{ number: 2, live: true, nobody: false, who: [{ member: null, name: "Live coding" }], late: true }]);
+    expect(pointsIn([...work.weeks[0]!.features, ...work.weeks[0]!.others])).toBe(1);
+    expect(work.burndown).toEqual(sprintWork(repo([mine]), [2, 3], classes, day(8)).burndown);
+    expect(work.backlog.map(({ number, note }) => [number, note])).toEqual([[3, "For live coding, and left from Week 1"]]);
   });
   it("has the other kinds too, next to the features", () => {
     const other = (number: number, week: number | null, kind: "bug" | null = "bug") => ({ ...feature(number, week, { size: "small" }), assigneeIds: ["5"], kind });

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { EARLY } from "../attendance/marks";
 import type { OtherWork, PlannedFeature, RepoWork } from "../team-badges/milestones";
+import { LIVE_NAME } from "./live";
 import { pointsIn, type Size } from "./sizes";
 import { sortPlan, standupWords, waitingOn } from "./rules";
 
@@ -54,10 +55,10 @@ type WaitingPull = { number: number; url: string; /** "No review yet" */ waits: 
 /** `nobody` says that no one is assigned to it on GitHub yet. `who` has the names of the ones on the team who are, for whoever may read who has what of it. */
 /** `member` is null for someone who isn't on the team, or whose GitHub account we don't know. */
 export type Doer = { member: string | null; name: string };
-export type SprintFeature = PlanFeature & { week: number; size: Size | null; late: boolean; nobody: boolean; who: Doer[]; /** Open pull requests that say they close it. */ pulls: WaitingPull[]; /** What it is when it isn't a feature: "bug". */ kind?: string };
+export type SprintFeature = PlanFeature & { week: number; size: Size | null; late: boolean; nobody: boolean; who: Doer[]; /** Open pull requests that say they close it. */ pulls: WaitingPull[]; /** What it is when it isn't a feature: "bug". */ kind?: string; /** The instructor codes it in class. */ live?: boolean };
 export type SprintWork = {
   url: string;
-  weeks: { week: number; due: Date | null; /** Its milestone on GitHub. Null while nobody made it there. */ url: string | null; features: SprintFeature[]; /** What else is in the sprint, like a bug. The points left and the badges are only about features. */ others: SprintFeature[] }[];
+  weeks: { week: number; due: Date | null; /** Its milestone on GitHub. Null while nobody made it there. */ url: string | null; features: SprintFeature[]; /** What else is in the sprint, like a bug or live coding. The points left and the badges are only about features. */ others: SprintFeature[] }[];
   /** Pull requests that close none of its features. `for` says that it closes one that's done, or an issue that isn't in this sprint. `by` is whoever on the team opened it, only when it isn't for one of this sprint's. */
   also: { number: number; title: string; url: string; waits: string; by: Doer | null; for: "done" | "other" | null }[];
   /** What the team may do later: open, and left from an earlier sprint, without a week, or with one that nobody plans yet. */
@@ -71,7 +72,10 @@ const upper = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 const show = ({ number, title, url, done }: PlanFeature): PlanFeature => ({ number, title, url, done });
 
 /** What the repo says about the weeks of a sprint. `kept` has the sizes from when it was finished. `upTo` is the last week that's planned now: someone can set a later one on GitHub, and here it's in the Backlog. So is what's still open from a week before the sprint. */
-export function sprintWork({ url, plans, features, others, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, { kept = new Map(), upTo = weeks.at(-1)!, leftFrom = (week) => `Left from Week ${week}`, outside = new Set(), who = () => [] }: { kept?: ReadonlyMap<number, Size | null>; upTo?: number; /** Says which sprint a week was in. */ leftFrom?: (week: number) => string; /** Issues that someone outside the team opened, by number (writers.ts). */ outside?: ReadonlySet<number>; /** The ones GitHub says have it. */ who?: (assigneeIds: readonly string[]) => Doer[] } = {}): SprintWork {
+export function sprintWork({ url, plans, features: all, others: rest, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, { kept = new Map(), upTo = weeks.at(-1)!, leftFrom = (week) => `Left from Week ${week}`, outside = new Set(), who = () => [] }: { kept?: ReadonlyMap<number, Size | null>; upTo?: number; /** Says which sprint a week was in. */ leftFrom?: (week: number) => string; /** Issues that someone outside the team opened, by number (writers.ts). */ outside?: ReadonlySet<number>; /** The ones GitHub says have it. */ who?: (assigneeIds: readonly string[]) => Doer[] } = {}): SprintWork {
+  // Live coding isn't the team's own work, so it's in the sprint without being one of its features.
+  const features = all.filter(({ live }) => !live);
+  const others: OtherWork[] = [...rest, ...all.filter(({ live }) => live).map((one) => ({ ...one, assigneeIds: [], kind: null }))];
   const startOf = (week: number) => classes.find((one) => one.week === week)?.startsAt ?? null;
   const isLate = (week: number) => (startOf(week) ?? now) < now;
   const open = pulls.filter(({ closed }) => closed === null);
@@ -79,7 +83,7 @@ export function sprintWork({ url, plans, features, others, pulls }: RepoWork, we
   const sizes = new Map(features.map((feature) => [feature.number, sizeOf(feature)]));
   const waits = (pull: (typeof open)[number]) => upper(waitingOn(pull).join(", ") || "reviewed, and not approved yet");
   const kindOf = ({ kind }: Pick<OtherWork, "kind">) => (kind === null ? {} : { kind });
-  const inSprint = (one: PlanFeature & { assigneeIds: string[] }, week: number, size: Size | null): SprintFeature => ({ ...show(one), week, size, late: !one.done && isLate(week), nobody: one.assigneeIds.length === 0, who: who(one.assigneeIds), pulls: one.done ? [] : open.filter(({ closing }) => closing.includes(one.number)).map((pull) => ({ number: pull.number, url: pull.url, waits: waits(pull) })) });
+  const inSprint = (one: PlanFeature & { assigneeIds: string[]; live?: boolean }, week: number, size: Size | null): SprintFeature => ({ ...show(one), week, size, late: !one.done && isLate(week), ...(one.live ? { live: true, nobody: false, who: [{ member: null, name: LIVE_NAME }] } : { nobody: one.assigneeIds.length === 0, who: who(one.assigneeIds) }), pulls: one.done ? [] : open.filter(({ closing }) => closing.includes(one.number)).map((pull) => ({ number: pull.number, url: pull.url, waits: waits(pull) })) });
   const its = weeks.map((week) => ({
     week,
     due: startOf(week),
@@ -99,7 +103,7 @@ export function sprintWork({ url, plans, features, others, pulls }: RepoWork, we
     weeks: its,
     also: open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, waits: waits(pull), by: pull.authorId === null || forWhat(pull.closing) === "done" ? null : (who([pull.authorId]).find(({ member }) => member !== null) ?? null), for: forWhat(pull.closing) })),
     // What's left comes first, and then what has a week, because someone thought about when.
-    backlog: [...features.map((one) => ({ ...one, kind: null })), ...others].filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), size: sizeOf(one), note: isLeft(one) ? leftFrom(one.week!) : outside.has(one.number) ? "From outside your team" : null, ...kindOf(one) })),
+    backlog: [...features.map((one) => ({ ...one, kind: null })), ...others].filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), size: sizeOf(one), note: one.live ? `For live coding${isLeft(one) ? `, and ${leftFrom(one.week!).replace(/^L/, "l")}` : ""}` : isLeft(one) ? leftFrom(one.week!) : outside.has(one.number) ? "From outside your team" : null, ...kindOf(one) })),
     burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)).map((one) => ({ ...one, size: sizeOf(one) })), sprintDates(weeks, classes), now),
     unseen: weeks.some((week) => plans.get(week)?.unseen),
   };

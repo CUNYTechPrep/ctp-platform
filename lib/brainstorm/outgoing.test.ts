@@ -29,6 +29,13 @@ describe("what a change sends", () => {
     expect(writeOf(item({ add: "More" }), issue, to)).toEqual({ body: "Old words\n\n## Added in the planning for Sprint 2\n\nMore" });
     expect(writeOf(item({ close: true, title: "Never both" }), issue, to)).toEqual({ state: "closed", state_reason: "not_planned" });
   });
+  it("puts the label for live coding on and takes it off, and assigns nobody", () => {
+    const given = item({ live: true, instead: ["1"], off: ["Ana"] });
+    expect(writeOf(given, issue, to)).toEqual({ labels: ["type: feature", "Module: Owls", "size: small", "live coding"], assignees: ["guest"] });
+    expect(rowsOf([given], 2, "")[0]!.does).toEqual(["Label: live coding. Your instructor codes it in class", "Takes Ana off it"]);
+    expect(writeOf(item({ live: false, week: null }), { ...issue, labels: ["type: feature", "Live coding"] }, { ...to, milestone: null })).toEqual({ labels: ["type: feature"], milestone: null });
+    expect(newLabel("live coding")).toMatchObject({ name: "live coding", description: "For the instructor to code live in class" });
+  });
   it("can be found again on the issue", () => {
     const write = writeOf(item({ title: "New map", add: "More" }), issue, to);
     expect(isMade(write, issue)).toBe(false);

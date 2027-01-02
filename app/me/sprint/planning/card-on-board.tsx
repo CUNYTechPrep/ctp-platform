@@ -5,6 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Card } from "@/lib/brainstorm/board";
+import { LIVE_NAME } from "@/lib/team-plan/live";
 import { SIZES } from "@/lib/team-plan/sizes";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,7 @@ export function CardOnBoard({ id, card, moving, busy, onMove, onOpen, onDrag }: 
         <span className="min-w-0 wrap-anywhere">{url ? <a href={url} target="_blank" rel="noreferrer" draggable={false} className="text-link underline underline-offset-4">{title}<span className="sr-only">, in a new tab</span></a> : title}</span>
       </p>
       <div className="flex flex-wrap gap-1.5">
+        {card.live && <Badge variant="secondary">{LIVE_NAME}</Badge>}
         {carried !== null && <Badge variant="secondary">Carried over from Sprint {carried}</Badge>}
         <Badge variant="outline">{size ? SIZES[size].name : "No size"}</Badge>
         {type && type !== "type: feature" && <Badge variant="outline">{type.slice("type: ".length)}</Badge>}

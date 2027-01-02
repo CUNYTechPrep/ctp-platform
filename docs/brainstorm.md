@@ -103,6 +103,17 @@ A team without the Planning board gets a list on the same page (`/me/sprint/plan
 - **An issue that's left from an earlier sprint** gets no `carried over` label from here
 - `PUT /api/me/team-work` takes one step. `POST` and `PUT /api/me/team-work/publish` make a list and send it
 
+## Live coding
+
+A team can give an issue to the instructor of its class. The record: [Live coding is a label](adr/2027-01-02-live-coding-is-a-label.md).
+
+- **On the board and in the list** it's in the place of a teammate (`INSTRUCTOR` in `lib/team-plan/live.ts`), with the week of the class. On GitHub it's only the label `live coding`. Publish takes the team's people off it, and assigns nobody
+- **Who has it:** a team with a class, in a public repo with the app (`canLive` in `lib/brainstorm/facts.ts`). So no team with an EPL partner
+- **The instructor's list** is `/teaching/live-coding` (`loadLiveLists`): every section of the track that they teach now, and what each of their teams gave them
+- **It's nobody's own work on the team.** It counts for no points, isn't in the burndown, in a week's milestone or its badge, in who does what, or in the TPM's brief
+- **What isn't done stays** with the instructor and says so, for both. The team takes it back or gives it another class, with Publish. Only they do that
+- **A feature of the team that's already late** and goes to the instructor still counts as left in its week (`leftWeeks`)
+
 ## A new issue for the Backlog
 
 `/me/sprint/planning/new` has a form of our own for one issue: a title, when it's done, its size and kind, and what it waits for. It's for the same teams and behind the same flag as [picking the work](#picking-the-work-on-the-plan) (`canAddIssue`), also while no sprint is open to plan. Everywhere else, **New issue** opens GitHub's form.
