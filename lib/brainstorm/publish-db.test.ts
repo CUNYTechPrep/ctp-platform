@@ -230,6 +230,10 @@ describe("a press", () => {
     // His page was still making its list during that press, so it was saved after it.
     await db.boardPublish.update({ where: { id: his.id }, data: { items: items! } });
     expect(await press(his.id, "ben", new Date(now.getTime() + 60_000))).toMatchObject({ ok: false, message: expect.stringContaining("Your team published since you looked") });
+    // Also when that press began before his look, and was still going.
+    const { createdAt } = await db.boardPublish.findUniqueOrThrow({ where: { id: his.id }, select: { createdAt: true } });
+    await db.boardPublish.update({ where: { id: hers.id }, data: { startedAt: new Date(createdAt.getTime() - 1_000), beatAt: new Date(createdAt.getTime() + 500) } });
+    expect(await press(his.id, "ben", new Date(now.getTime() + 60_000))).toMatchObject({ ok: false, message: expect.stringContaining("Your team published since you looked") });
     expect(repo.issues.filter(({ title }) => title === "Photos")).toHaveLength(1);
   });
   it("is only for someone on the team", async () => {
