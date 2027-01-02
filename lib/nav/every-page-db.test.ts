@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Db } from "../auth/store";
 import { createNodeClient } from "../db-node";
-import { inSemester, teaches, twoSemesters } from "../dev-data/test-cohort";
+import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import type { StaffRole, TrackName } from "../permissions";
 import type { Role } from "../roles";
 
@@ -78,6 +78,8 @@ beforeAll(async () => {
     if (badge) await db.badge.create({ data: { userId: user.id, kind: "TPM", shown: true } });
   }
   const team = (name: string, people: string[], plansHere = true) => db.team.create({ data: { ...inSemester(cohortId), name: `${name} ${RUN}`, track: "WEB_DEV", sectionId: sections.web, plansHere, members: { create: people.map((person) => ({ userId: ids[person]! })) } } });
+  // Only someone who's enrolled in the cohort has a team.
+  for (const name of ["a fellow", "a fellow whose team plans somewhere else"]) await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(cohortId, { SPRING: "WEB_DEV" }) } });
   ({ id: owls } = await team("Owls", ["a fellow"]));
   ({ id: elsewhere } = await team("Partners", ["a fellow whose team plans somewhere else", "a fellow"], false));
 });
