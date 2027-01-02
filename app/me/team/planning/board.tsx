@@ -3,7 +3,7 @@
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { AdvancementCard } from "@/components/advancement/card";
+import { AdvancementCard, More } from "@/components/advancement/card";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Lines, Outside } from "@/components/team-plan/lines";
 import { Button } from "@/components/ui/button";
@@ -66,8 +66,6 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   const [mine, setMine] = useState(false);
   /** How many steps this person took. */
   const steps = useRef(0);
-  /** Someone pressed Publish here. What became of it stays on the page, also when no card is left. */
-  const [pressed, setPressed] = useState(false);
   const { cards, suggestions, weeks, members, left } = page;
   useAskBeforeLeaving(() => idea.trim() !== "", "Your idea isn't on the board yet. Leave anyway?");
 
@@ -226,6 +224,27 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   const backlog = cards.filter(({ place }) => place === "backlog");
   const waiting = cards.filter(({ url, changes }) => url === null || changes.length > 0);
   const last = weeks.at(-1)!;
+  const publishes = canPublish && page.hasIssues;
+  const adviceFor = (card: Card) => (card.url === null ? adviceOn(card, [...page.others, ...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: false }))]) : []);
+  const toCheck = waiting.map((card) => ({ card, advice: adviceFor(card) })).filter(({ advice }) => advice.length > 0);
+  /** Each card that isn't there yet, with the way to GitHub's own page. */
+  const oneByOne = (
+    <div className="grid min-w-0 gap-4">
+      <ul aria-label="Cards that aren't on GitHub yet" className="grid min-w-0 gap-4">
+        {waiting.map((card) => (
+          <li key={card.key} className="grid min-w-0 gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0">
+            <p className="font-medium wrap-anywhere">{card.title}</p>
+            {card.changes.length > 0 && <ul aria-label={`Changes to ${card.title}`} className="list-disc pl-5 text-sm">{card.changes.map((one) => <li key={one} className="wrap-anywhere">{one}{one === "Add words at the end" && <span className="block whitespace-pre-wrap">{card.text}</span>}</li>)}</ul>}
+            {!publishes && <Advice of={adviceFor(card)} about={card.title} />}
+            {card.url !== null ? <a href={card.url} target="_blank" rel="noreferrer" className="w-fit text-link underline underline-offset-4">Change it on GitHub<span className="sr-only"> {card.title}, in a new tab</span></a>
+              : page.repoUrl ? <Button asChild size="sm" variant="outline" className="w-fit"><a href={formUrl(page.repoUrl, card, page.labels)} target="_blank" rel="noreferrer">Open on GitHub<span className="sr-only"> {card.title}, in a new tab</span></a></Button>
+              : <p className="text-sm text-muted-foreground">Your team has no repo on the platform yet.</p>}
+          </li>
+        ))}
+      </ul>
+      <p className="text-sm text-muted-foreground">GitHub&apos;s form opens filled in, and nothing is sent until you press the button there. Assign it there too, and pick the milestone if it&apos;s empty. One for the Backlog gets neither. The last class of this sprint is {DAY.format(new Date(last.due))}.</p>
+    </div>
+  );
 
   return (
     <div className="grid min-w-0 gap-8">
@@ -299,26 +318,17 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
         </div>
       </section>
 
-      {(waiting.length > 0 || pressed) && (
-        <AdvancementCard id="to-github" title="Not on GitHub yet" wide>
-          <p>{waiting.length > 0 ? "Everything is planned? Then put it on GitHub. A card leaves this list once GitHub has it." : "GitHub has everything on the board."}</p>
-          {canPublish && page.hasIssues && <Publish key={sprint} page={page} onPress={() => setPressed(true)} onDone={() => void again()} />}
-          {waiting.length > 0 && <ul className="grid min-w-0 gap-4">
-            {waiting.map((card) => {
-              const advice = card.url === null ? adviceOn(card, [...page.others, ...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: false }))]) : [];
-              return (
-                <li key={card.key} className="grid min-w-0 gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0">
-                  <p className="font-medium wrap-anywhere">{card.title}</p>
-                  {card.changes.length > 0 && <ul aria-label={`Changes to ${card.title}`} className="list-disc pl-5 text-sm">{card.changes.map((one) => <li key={one} className="wrap-anywhere">{one}{one === "Add words at the end" && <span className="block whitespace-pre-wrap">{card.text}</span>}</li>)}</ul>}
-                  {advice.length > 0 && <ul aria-label={`Look at this first: ${card.title}`} className="grid gap-1 text-sm">{advice.map(({ text, like }) => <li key={text} className="flex items-start gap-2"><AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="min-w-0 wrap-anywhere">{text}{like && <> {like.url ? <Outside href={like.url}>{like.title}</Outside> : like.title}</>}</span></li>)}</ul>}
-                  {card.url !== null ? <a href={card.url} target="_blank" rel="noreferrer" className="w-fit text-link underline underline-offset-4">Change it on GitHub<span className="sr-only"> {card.title}, in a new tab</span></a>
-                    : page.repoUrl ? <Button asChild size="sm" variant="outline" className="w-fit"><a href={formUrl(page.repoUrl, card, page.labels)} target="_blank" rel="noreferrer">Open on GitHub<span className="sr-only"> {card.title}, in a new tab</span></a></Button>
-                    : <p className="text-sm text-muted-foreground">Your team has no repo on the platform yet.</p>}
-                </li>
-              );
-            })}
-          </ul>}
-          {waiting.length > 0 && <p className="text-sm text-muted-foreground">{canPublish && page.hasIssues && "You can also do one card at a time. "}GitHub&apos;s form opens filled in, and nothing is sent until you press the button there. Assign it there too, and pick the milestone if it&apos;s empty. One for the Backlog gets neither. The last class of this sprint is {DAY.format(new Date(last.due))}.</p>}
+      {(waiting.length > 0 || publishes) && (
+        <AdvancementCard id="to-github" title="Publish" wide>
+          <p>{waiting.length === 0 ? "GitHub has everything on the board." : publishes ? "This is what's on the board and not on GitHub yet. Read it with your team before you publish it." : "This is what's on the board and not on GitHub yet. Everything is planned? Then put it there. A card leaves this list once GitHub has it."}</p>
+          {publishes && toCheck.length > 0 && (
+            <div className="grid gap-2 rounded-lg border-2 border-chart-2 p-4">
+              <p id={`${id}-first`} className="font-semibold">Look at these first</p>
+              <ul aria-labelledby={`${id}-first`} className="grid gap-3">{toCheck.map(({ card, advice }) => <li key={card.key} className="grid gap-1"><p className="font-medium wrap-anywhere">{card.title}</p><Advice of={advice} about={card.title} /></li>)}</ul>
+            </div>
+          )}
+          {publishes && <Publish key={sprint} page={page} pending={waiting.length > 0} onDone={() => void again()} />}
+          {waiting.length > 0 && (publishes ? <More text="Or put one card at a time on GitHub">{oneByOne}</More> : oneByOne)}
         </AdvancementCard>
       )}
 
@@ -326,6 +336,10 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
     </div>
   );
 }
+
+/** What to look at before a card goes to GitHub. */
+const Advice = ({ of, about }: { of: ReturnType<typeof adviceOn>; about: string }) =>
+  of.length > 0 && <ul aria-label={`Look at this first: ${about}`} className="grid gap-1 text-sm">{of.map(({ text, like }) => <li key={text} className="flex items-start gap-2"><AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="min-w-0 wrap-anywhere">{text}{like && <> {like.url ? <Outside href={like.url}>{like.title}</Outside> : like.title}</>}</span></li>)}</ul>;
 
 /** A place that a card can go. */
 function Spot({ name, takes, asks, onPut, className, children }: { name: string; /** The card that's picked up isn't here yet. */ takes: boolean; /** It was picked up with its button, so there's a button for here too. */ asks: boolean; onPut: () => void; className?: string; children: ReactNode }) {

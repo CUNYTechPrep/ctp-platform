@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { DocsNav } from "@/components/docs/docs-nav";
@@ -26,6 +26,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function DocsPage({ params }: Props) {
   const { slug } = await params;
   await requireUser(["/docs", ...(slug ?? [])].join("/"));
+  // It was called Brainstorm before.
+  if (slug?.join("/") === "brainstorm") redirect("/docs/planning");
   const page = source.getPage(slug);
   if (!page) notFound();
   const [{ body: Body, toc }, menu, sets] = await Promise.all([page.data.load(), loadMenu(), loadDocSets()]);

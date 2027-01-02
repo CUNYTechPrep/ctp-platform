@@ -81,15 +81,15 @@ export const Voice: Story = {
 };
 
 /** By team and week. Nobody is counted, because it isn't saved who asked. */
-export const WithBrainstorm: Story = {
+export const WithPlanningBoards: Story = {
   args: { tokens: { ...tokens, all: used(620_400, 62_300, 552, 41), features: [...tokens.features, { feature: "BRAINSTORM", used: used(8_000, 1_000, 4, 0) }], brainstorms: [{ from: "2027-03-29", teamId: "owls", team: "Night Owls", used: used(5_000, 600, 3, 0) }, { from: "2027-03-22", teamId: "makers", team: "Badge Makers", used: used(3_000, 400, 1, 0) }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const rows = within(canvas.getByRole("region", { name: "Tokens for each team's Brainstorm" })).getAllByRole("rowheader").map(({ textContent }) => textContent);
+    const rows = within(canvas.getByRole("region", { name: "Tokens for each team's Planning board" })).getAllByRole("rowheader").map(({ textContent }) => textContent);
     await expect(rows).toEqual(["Night OwlsWeek of Mar 29", "Badge MakersWeek of Mar 22"]);
     await expect(canvas.getByText("Not counted")).toBeVisible();
     // What each person used is without it, so it's the same as in the first story.
-    await expect(canvas.getByText("16,432 tokens each, without Brainstorm")).toBeVisible();
+    await expect(canvas.getByText("16,432 tokens each, without Planning boards")).toBeVisible();
   },
 };
 

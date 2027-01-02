@@ -33,7 +33,7 @@ async function answer<T>(request: Request, schema: ZodType<T>, act: (db: Db, pub
 
 // POST /api/me/team-work/publish: makes the list of what the picked work would change on GitHub. Nothing is sent.
 export async function POST(request: Request) {
-  return answer(request, listSchema, (db, publisher, who, body) => makePublish(db, publisher, who.userId, body, new Date(), "PICK"));
+  return answer(request, listSchema, (db, publisher, who, { byItself, ...about }) => makePublish(db, publisher, who.userId, about, new Date(), "PICK", { byItself }));
 }
 
 // PUT /api/me/team-work/publish: sends one saved list, one change a second.

@@ -9,7 +9,7 @@ export const TOKEN_FEATURES = {
   DRAWING: "Describing a drawing",
   LOG: "Reading an agent log",
   TRYING: "TAs and instructors trying the interviewer",
-  BRAINSTORM: "Brainstorm",
+  BRAINSTORM: "Planning board",
 } as const;
 export type TokenFeature = keyof typeof TOKEN_FEATURES;
 /** The ones that are fellows doing homework. */
@@ -38,7 +38,7 @@ export type PlatformTokens = {
   days: { day: string; used: Used; features: PerFeature }[];
   features: { feature: TokenFeature; used: Used }[];
   items: { itemId: string; week: number; title: string; used: Used; features: PerFeature }[];
-  /** Brainstorm, by week and team, among the teams of the tracks the reader looks after. Never by person. */
+  /** The Planning boards, by week and team, among the teams of the tracks the reader looks after. Never by person. */
   brainstorms: { /** Its Monday. */ from: string; teamId: string; team: string; used: Used }[];
   /** The ten who used the most, among the people the reader looks after. */
   people: { userId: string; name: string | null; used: Used }[];

@@ -122,7 +122,8 @@ export const PAGES = {
   "/me/team/finish": { variants: [{ name: "finishing the sprint of my team", path: "/me/team/finish", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/people": { variants: [{ name: "who's on my team", path: "/me/team/people", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/others": { variants: [{ name: "the teams that mine is connected with", path: "/me/team/others?show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/brainstorm": { variants: [{ name: "brainstorm with my team", path: "/me/team/brainstorm", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/planning": { variants: [{ name: "the planning board of my team", path: "/me/team/planning", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/brainstorm": { variants: [{ name: "the planning board, where it was", path: "/me/team/brainstorm", expect: { ...everyone(redirect("/me/team/planning")), "signed-out": redirect("/sign-in") } }] },
   "/me/team/timeline": { variants: [{ name: "the timeline of my app, where it was", path: "/me/team/timeline?show=all", expect: { ...everyone(redirect("/me/team/others")), "signed-out": redirect("/sign-in") } }] },
   "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
@@ -491,6 +492,8 @@ export const PAGES = {
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
       { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
       { name: "help, for EPL partners", path: "/docs/partner-account", matrix: ["desktop-light"], expect: SIGNED_IN_ONLY },
+      { name: "help, the planning board", path: "/docs/planning", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
+      { name: "help, the planning board, where it was", path: "/docs/brainstorm", expect: { ...everyone(redirect("/docs/planning")), "signed-out": redirect("/sign-in") } },
       { name: "help page that isn't there", path: "/docs/gate-nothing", matrix: ["desktop-light"], expect: { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) } },
     ],
   },

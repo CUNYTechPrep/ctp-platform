@@ -25,7 +25,8 @@ export const askSchema = z.strictObject({
   /** What they just wrote on a card. Then it's only about whether they may need a person. */
   wrote: z.string().trim().max(MAX_TITLE + MAX_DONE + 1).optional(),
 });
-export const listSchema = z.strictObject(about);
+/** `byItself`: the page asks, and nobody pressed anything for it. */
+export const listSchema = z.strictObject({ ...about, byItself: z.literal(true).optional() });
 /** The press says which list, and nothing of what's in it. */
 export const pressSchema = z.strictObject({ list: id });
 export type AskedBoard = z.infer<typeof askSchema>;

@@ -42,7 +42,7 @@ const teamFields = z.strictObject({
   projectUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "That has to be an address that starts with https://." }).max(300, "That address is too long.")]),
   /** It plans its sprints here. Left out, it stays as it is. */
   plansHere: z.boolean().optional(),
-  /** Its fellows can open Brainstorm. Only for a team that plans here and has no partner. Left out, it stays as it is. */
+  /** Its fellows can open the Planning board. Only for a team that plans here and has no partner. Left out, it stays as it is. */
   brainstorms: z.boolean().optional(),
   /** The pitch or the choice that it's for, so its fellows can read it. Null for nothing. Left out, it stays as it is. */
   madeFor: pickSchema.refine((key) => key !== PREP.key, "Pick a project.").nullable().optional(),
