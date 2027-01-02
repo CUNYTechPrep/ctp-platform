@@ -502,31 +502,43 @@ export const CannotPublish: Story = {
     await expect(box.getByRole("alert")).toBeVisible();
   },
 };
-/** Another list than the one they read says so, marks what's new, and waits a moment before it can be published. */
+/** A teammate changes the board while someone reads. The new list says so, marks what's new, and waits a moment before it can be published. */
 export const ListChanged: Story = {
   args: { canPublish: true },
   beforeEach: () => {
-    let looks = 0;
-    publishes(
-      () => (calls("PUT").length === 1 ? jsonResponse({ message: "The board changed since you looked at the list, so nothing was sent. Look at it again." }, 409) : jsonResponse({ is: "published", rows: [] })),
-      () => jsonResponse(looks++ === 0 ? list : { ...list, id: "list-2", rows: [...outgoing.slice(0, 3), row({ is: "change", title: "Old work", url: "https://github.com/example/map/issues/1", does: ["Closes it"] })] }),
-      () => pageOf(planned, { stamp: "newer" }),
-    );
+    const changed = { ...list, id: "list-2", rows: [...outgoing.slice(0, 1), { ...outgoing[1]!, text: outgoing[1]!.text!.replace("3f9a1c20b7e4d586", "0c44d1e29a7b6f35") }, outgoing[2]!, row({ is: "change", title: "Old work", url: "https://github.com/example/map/issues/1", does: ["Closes it"] })] };
+    platform.spy.mockImplementation((async (path: string, { method }: RequestInit) =>
+      path.endsWith("/publish") ? jsonResponse(method === "PUT" ? { is: "published", rows: [] } : calls("POST").length === 1 ? list : changed) : reply({ is: "board", page: pageOf(planned, { stamp: "newer" }) })) as never);
   },
   play: async ({ canvas }) => {
     const box = toPublish(canvas);
-    await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
-    await waitFor(() => expect(box.getByRole("status")).toHaveTextContent("The list changed. Read it again."), { timeout: 5_000 });
-    const rows = within(box.getByRole("list", { name: "What goes to GitHub" })).getAllByRole("listitem");
-    await expect(rows.map((one) => within(one).queryByText("New here") !== null)).toEqual([false, false, false, true]);
-    const button = box.getByRole("button", { name: "Publish 4 changes" });
+    const button = await box.findByRole("button", { name: "Publish 4 changes" });
+    await expect(button).not.toHaveAttribute("aria-disabled");
+    document.dispatchEvent(new Event("visibilitychange"));
+    // Nobody can press the old one, and it says why next to the button.
+    await expect(await box.findByText("Something changed, so this list gets new first. Wait a moment.")).toBeVisible();
     await expect(button).toHaveAttribute("aria-disabled", "true");
+    await new Promise((done) => setTimeout(done, 3_500));
+    await expect(box.getByRole("status")).toHaveTextContent("The list changed. Read it again.");
+    await expect(box.getByText(/^The list changed at .+, and what's new is marked\. Read it again before you publish it\.$/)).toBeVisible();
+    // A new issue has another mark with each list, and that's no change.
+    const rows = within(box.getByRole("list", { name: "What goes to GitHub" })).getAllByRole("listitem");
+    await expect(rows.map((one) => within(one).queryByText("New in this list") !== null)).toEqual([false, false, false, true]);
     button.click();
-    await expect(calls("PUT")).toHaveLength(1);
+    await expect(calls("PUT")).toEqual([]);
     await new Promise((done) => setTimeout(done, 4_500));
     await expect(button).not.toHaveAttribute("aria-disabled");
     await userEvent.click(button);
-    await waitFor(() => expect(calls("PUT").at(-1)).toEqual({ list: "list-2" }));
+    await waitFor(() => expect(calls("PUT")).toEqual([{ list: "list-2" }]));
+  },
+};
+/** The part stays when nothing waits, so nobody has to wonder where it went. */
+export const NothingToPublish: Story = {
+  args: { canPublish: true, board: pageOf(planned, { cards: [] }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Publish" })).toBeVisible();
+    await expect(canvas.getByText("GitHub has everything on the board.")).toBeVisible();
+    await expect(calls("POST")).toEqual([]);
   },
 };
 /** Nobody can say what became of it, so the page doesn't say that it didn't work. */

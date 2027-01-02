@@ -12,6 +12,7 @@ import type { Published, PublishList, Row } from "@/lib/brainstorm/outgoing";
 export const changes = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
 const SAYS = { waiting: null, sending: null, done: { icon: Check, word: "Done" }, skipped: { icon: Minus, word: "Not done" }, unknown: { icon: CircleHelp, word: "Not sure" } } as const;
 
+const TIME = new Intl.DateTimeFormat("en-US", { timeStyle: "short" });
 /** So long nothing changes before the page looks again by itself. */
 const QUIET = 3_000;
 /** So long the button waits when the list isn't the one that they were reading. */
@@ -23,7 +24,7 @@ type Words = { label: string; nothing: string; /** Above what isn't sent. */ sta
 const BOARD: Words = { label: "Publish the board", nothing: "There's nothing to publish yet.", stays: "This stays on the board", send: (count) => `Publish ${changes(count)}`, sending: "Publishing…", later: "Not now" };
 
 /** Shows everything that would go to GitHub, and sends exactly that with one press. A string from the server says why something didn't work. */
-export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, pending = true, quiet = false, onOpen, onPress, onDone, onLater }: {
+export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, pending = true, quiet = false, onOpen, onDone, onLater }: {
   /** How far a teammate's press is. */
   publishing: { done: number; all: number } | null;
   ask: (/** The page asks, and nobody pressed anything. */ byItself: boolean) => Promise<PublishList | string>;
@@ -35,7 +36,6 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
   asked?: number;
   /** There's something to look at. */
   pending?: boolean;
-  onPress?: () => void;
   /** Whether the list is there to look at. */
   onOpen?: (open: boolean) => void;
   /** Another button on the page is the main one. */
@@ -57,7 +57,7 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
   /** The rows that weren't on that one. Null when it says the same, or it's the first one. */
   const [unread, setUnread] = useState<readonly string[] | null>(null);
   const [reading, setReading] = useState(false);
-  const [changed, setChanged] = useState(0);
+  const [changed, setChanged] = useState<Date | null>(null);
   useEffect(() => {
     if (!reading) return;
     const timer = setTimeout(() => setReading(false), TO_READ);
@@ -107,7 +107,7 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
       if (before !== null && answer.rows.length > 0 && JSON.stringify(says) !== JSON.stringify(before)) {
         setUnread(says.filter((one) => !before.includes(one) || (reading && unread?.includes(one))));
         setReading(true);
-        setChanged((count) => count + 1);
+        setChanged(new Date());
       }
       read.current = says;
       setList(answer);
@@ -117,7 +117,6 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
     if (busy || !list || old || reading) return;
     next.current = true;
     setBusy("publish");
-    onPress?.();
     setTrouble("");
     const answer = await send(list.id);
     setBusy(null);
@@ -185,6 +184,8 @@ export function Publish({ publishing, ask, send, words = BOARD, of, asked = 0, p
               <p className="text-sm">The repo is public, so these words are too, also for people outside CTP. {list.people.length === 0 ? "Nobody new gets assigned." : `GitHub shows who's assigned: ${new Intl.ListFormat("en-US").format(list.people)}.`}</p>
             </div>
           )}
+          {/* The top of a long list can be far from the button. */}
+          {busy !== "publish" && (old || busy === "list") ? <p className="text-sm">Something changed, so this list gets new first. Wait a moment.</p> : unread && changed && list.rows.length > 0 && <p className="text-sm font-medium">The list changed at {TIME.format(changed)}{unread.length > 0 && ", and what's new is marked"}. Read it again before you publish it.</p>}
           <div className="flex flex-wrap gap-3">
             {list.rows.length > 0 && <Button type="button" className="aria-disabled:opacity-50" aria-disabled={busy !== null || old || reading || undefined} onClick={() => void press()}>{busy === "publish" ? words.sending : words.send(list.rows.length)}</Button>}
             {busy === null && of === undefined && <Button type="button" variant="outline" onClick={() => { next.current = true; setList(null); onLater?.(); }}>{words.later}</Button>}
@@ -211,7 +212,7 @@ function Rows({ of, label, unread = [] }: { of: readonly Row[]; label: string; /
           <li key={index} className="grid min-w-0 gap-1 border-t border-border pt-3 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p className="min-w-0 text-base font-medium wrap-anywhere">{url ? <Outside href={url}>{title}</Outside> : title}</p>
-              {unread.includes(readAs(row)) && <Badge variant="secondary">New here</Badge>}
+              {unread.includes(readAs(row)) && <Badge variant="secondary">New in this list</Badge>}
             </div>
             {said ? (
               <p className="flex items-start gap-2"><said.icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="min-w-0 wrap-anywhere">{said.word}{result.note && `. ${result.note}`}</span></p>

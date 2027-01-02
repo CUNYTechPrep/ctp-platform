@@ -66,8 +66,6 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   const [mine, setMine] = useState(false);
   /** How many steps this person took. */
   const steps = useRef(0);
-  /** Someone pressed Publish here. What became of it stays on the page, also when no card is left. */
-  const [pressed, setPressed] = useState(false);
   const { cards, suggestions, weeks, members, left } = page;
   useAskBeforeLeaving(() => idea.trim() !== "", "Your idea isn't on the board yet. Leave anyway?");
 
@@ -320,16 +318,16 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
         </div>
       </section>
 
-      {(waiting.length > 0 || pressed) && (
+      {(waiting.length > 0 || publishes) && (
         <AdvancementCard id="to-github" title="Publish" wide>
-          <p>{waiting.length === 0 ? "GitHub has everything on the board." : publishes ? "This is what's on the board and not on GitHub yet. Read it with your team, and then press Publish." : "This is what's on the board and not on GitHub yet. Everything is planned? Then put it there. A card leaves this list once GitHub has it."}</p>
+          <p>{waiting.length === 0 ? "GitHub has everything on the board." : publishes ? "This is what's on the board and not on GitHub yet. Read it with your team before you publish it." : "This is what's on the board and not on GitHub yet. Everything is planned? Then put it there. A card leaves this list once GitHub has it."}</p>
           {publishes && toCheck.length > 0 && (
             <div className="grid gap-2 rounded-lg border-2 border-chart-2 p-4">
               <p id={`${id}-first`} className="font-semibold">Look at these first</p>
               <ul aria-labelledby={`${id}-first`} className="grid gap-3">{toCheck.map(({ card, advice }) => <li key={card.key} className="grid gap-1"><p className="font-medium wrap-anywhere">{card.title}</p><Advice of={advice} about={card.title} /></li>)}</ul>
             </div>
           )}
-          {publishes && <Publish key={sprint} page={page} pending={waiting.length > 0} onPress={() => setPressed(true)} onDone={() => void again()} />}
+          {publishes && <Publish key={sprint} page={page} pending={waiting.length > 0} onDone={() => void again()} />}
           {waiting.length > 0 && (publishes ? <More text="Or put one card at a time on GitHub">{oneByOne}</More> : oneByOne)}
         </AdvancementCard>
       )}
