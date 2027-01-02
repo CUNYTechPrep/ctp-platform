@@ -88,6 +88,9 @@ export function problemWith(answer, given) {
     // A capital in the middle of a sentence is a name, unless the facts have it too.
     if ((text.match(/(?<=[a-z0-9,;:'’)] )[A-Z][A-Za-z]*/g) ?? []).some((word) => !words.has(word))) return `${part} may name someone`;
   }
+  // What's for later has no due week on purpose, so nobody has to say when.
+  const later = new Set(given.backlog.map(({ feature }) => feature));
+  if ((answer.question.match(/#\d+/g) ?? []).some((reference) => later.has(reference)) && /\b(when|which week|due|date|deadline)\b/i.test(answer.question)) return "question asks when something for later is due";
   return answer.question.trim().endsWith("?") ? null : "question isn't a question";
 }
 

@@ -107,6 +107,19 @@ export const FromAnotherTeam: Story = {
   },
 };
 
+/** They never signed in with GitHub, so it gets no name, and it doesn't say that they have it. */
+export const WithoutAGitHubName: Story = {
+  tags: ["!design-system"],
+  args: { shared: theirs },
+  beforeEach: () => { answers(became({ is: "done", number: 36 }), () => jsonResponse({ ...list, rows: [{ ...moves, does: moves.does.slice(0, 2) }], people: [] })); },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /^Take it.*open data$/ }));
+    const asks = await dialog();
+    await asks.findByRole("list", { name: "What changes on GitHub" });
+    await expect(asks.getByText("It moves to the Backlog of Night Owls. Early Birds see that your team took it.")).toBeVisible();
+  },
+};
+
 /** Another team was first. */
 export const TooLate: Story = {
   beforeEach: () => { answers(became({ is: "skipped", note: "A team has it already." })); },

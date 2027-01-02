@@ -178,7 +178,7 @@ export const TakenByAnotherTeam: Story = {
   args: { on: "backlog", teams: [{ ...planning, taken: [{ number: 40, title: "Saved rooms", url: "https://github.com/example-night-owls/study-map/issues/40", by: "Early Birds", who: { names: ["noor-haddad"], more: false }, at: "2027-03-11T20:00:00.000Z" }] }], adds: true, shares: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(rowsOf(canvas, "Taken by another team")).toEqual(["Saved rooms #40noor-haddad, Early BirdsThu, Mar 11"]);
+    await expect(rowsOf(canvas, "Taken by another team")).toEqual(["Saved rooms #40Taken by Early Birdsnow with noor-haddadThu, Mar 11"]);
     await expect(canvas.getByText("One issue left your Backlog.")).toBeVisible();
     await expect(canvas.getByText(/Talk to whoever has it now\.$/)).toBeVisible();
   },

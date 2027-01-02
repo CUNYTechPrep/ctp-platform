@@ -21,10 +21,10 @@ const TWO_WEEKS = 14 * 24 * 60 * 60 * 1000;
 const GITHUB = { where: { providerId: "github" }, select: { accountId: true } } as const;
 const A_PARTNER = { select: { userId: true }, take: 1 } as const;
 
-/** Null while the calendar doesn't have its last class. */
+/** Without a class in its last week, the next one ends it, like in sprintsNow(). Null while the calendar has neither. */
 export function sprintDates(sprints: TeamBadgeSet["sprints"], sprint: number, classes: Classes): SprintDates | null {
   const weeks = sprintWeeks(sprints, sprint);
-  const until = classes.find(({ week }) => week === weeks.at(-1))?.startsAt;
+  const until = classes.find(({ week }) => week >= weeks.at(-1)!)?.startsAt;
   return until ? { weeks, from: classes.filter(({ week }) => week < weeks[0]!).at(-1)?.startsAt ?? new Date(until.getTime() - weeks.length * 7 * 24 * 60 * 60 * 1000), until, classes } : null;
 }
 

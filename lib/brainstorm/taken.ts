@@ -7,7 +7,7 @@ import { holdersIn } from "./holders";
 import type { Holders } from "./shared";
 import { sharingOf } from "./shared-service";
 
-export type TakenIssue = { number: number; title: string; url: string; /** The team that has it now. */ by: string; who: Holders; /** When they took it. */ at: string };
+export type TakenIssue = { number: number; title: string; url: string; /** The team that took it. */ by: string; /** Who has it now, also when it went on to a third team. */ who: Holders; /** When they took it. */ at: string };
 
 /** Nothing for a repo that's private, or that isn't the team's anymore. One that the team has again isn't gone. */
 export async function takenFromTeam(db: Db, team: { id: string; repoUrl: string | null; repoLabels: readonly string[] }, now: Date): Promise<TakenIssue[]> {

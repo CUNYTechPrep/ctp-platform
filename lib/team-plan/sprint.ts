@@ -109,12 +109,12 @@ export const allOf = ({ weeks }: SprintWork) => weeks.flatMap(({ features, other
 export const featuresOf = ({ weeks }: SprintWork) => weeks.flatMap(({ features }) => features);
 
 const DAY = 24 * 60 * 60 * 1000;
-/** From the class before a sprint, or a week before its own first one, to its last class. Null without a class. */
+/** From the class before a sprint, or a week before its own first one, to the class that ends it: without one in its last week, that's the next one, like in sprintsNow(). Null without a class of its own. */
 export function sprintDates(weeks: readonly number[], classes: Classes): { from: Date; until: Date } | null {
   const own = classes.filter(({ week }) => weeks.includes(week));
   if (own.length === 0) return null;
   const before = classes.filter(({ week }) => week < own[0]!.week).at(-1)?.startsAt;
-  return { from: before ?? new Date(own[0]!.startsAt.getTime() - 7 * DAY), until: own.at(-1)!.startsAt };
+  return { from: before ?? new Date(own[0]!.startsAt.getTime() - 7 * DAY), until: (classes.find(({ week }) => week >= weeks.at(-1)!) ?? own.at(-1)!).startsAt };
 }
 
 /** How much is left in a sprint over time, in points by the size of each feature. It's about the team, names nobody, and counts toward nothing. */

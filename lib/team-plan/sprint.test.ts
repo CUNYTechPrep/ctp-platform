@@ -72,6 +72,9 @@ describe("the burndown", () => {
     expect(dates).toEqual({ from: day(0), until: day(14) });
     expect(sprintDates([1], classes)).toEqual({ from: day(-7), until: day(0) });
     expect(sprintDates([8], classes)).toBeNull();
+    // Without a class in its last week, the next one ends it. Without any after it, it's the last one it has.
+    expect(sprintDates([2, 3], classes.filter(({ week }) => week !== 3))).toEqual({ from: day(0), until: day(21) });
+    expect(sprintDates([4, 5], classes)).toEqual({ from: day(14), until: day(21) });
   });
   it("steps down when a feature is done, up when one comes in, and stops now", () => {
     const data = burndownOf([feature(1, 2, { closed: day(3) }), feature(2, 2), feature(3, 3, { opened: day(5) }), feature(4, 3, { closed: day(-2) })], dates, day(7))!;

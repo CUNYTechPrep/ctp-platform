@@ -205,6 +205,31 @@ export const PicksWhileTheListIsOpen: Story = {
   },
 };
 
+/** They open another page while the last pick is saved, so it doesn't take them to the roles after that. */
+export const LeavesWhileItSaves: Story = {
+  tags: ["!design-system"],
+  args: { pick: picked },
+  beforeEach: () => { answers(() => jsonResponse({ is: "pick", page: picked })); },
+  render: function Render(args) {
+    const [gone, setGone] = useState(false);
+    return <><button type="button" onClick={() => setGone(true)}>Another page</button>{!gone && <PlanOf {...args} />}</>;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Save and go on to Roles" }));
+    const on = await canvas.findByRole("button", { name: "Go on without it" });
+    const waiting: ((response: Response) => void)[] = [];
+    post.spy.mockImplementation((() => new Promise<Response>((done) => waiting.push(done))) as never);
+    await userEvent.selectOptions(canvas.getByLabelText("Size: Rooms by floor"), "small");
+    await userEvent.click(on);
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    await userEvent.click(canvas.getByRole("button", { name: "Another page" }));
+    waiting[0]!(jsonResponse({ is: "pick", page: picked }));
+    await new Promise((done) => setTimeout(done, 50));
+    await expect(routerMock.push).not.toHaveBeenCalled();
+  },
+};
+
 /** Anyone on the team can pick, so whoever isn't the TPM sees what goes to GitHub before they go on too. */
 export const SomeoneElsePicks: Story = {
   tags: ["!design-system"],

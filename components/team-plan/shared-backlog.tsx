@@ -140,7 +140,7 @@ function TakeIt({ issue: { number, title, moves, teams }, teamId, team, onClose,
       <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); onClosed(took.current); }}>
         <DialogHeader>
           <DialogTitle>Take “{title}”{from && ` from ${from}`}?</DialogTitle>
-          <DialogDescription>{says ? "What became of it is below." : `It ${from ? "moves" : "goes"} to the Backlog of ${team}${list?.people.length === 0 ? "" : ", with your name on it"}.${from ? ` ${from} see that your team took it, and that you have it.` : ""}`}</DialogDescription>
+          <DialogDescription>{says ? "What became of it is below." : `It ${from ? "moves" : "goes"} to the Backlog of ${team}${list?.people.length === 0 ? "" : ", with your name on it"}.${from ? ` ${from} see that your team took it${list?.people.length === 0 ? "" : ", and that you have it"}.` : ""}`}</DialogDescription>
         </DialogHeader>
         {says ? <p role="alert" className="font-medium wrap-anywhere">{says}</p> : list ? (
           <div className="grid gap-2">
