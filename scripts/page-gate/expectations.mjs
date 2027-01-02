@@ -105,49 +105,52 @@ export const PAGES = {
       { name: "a claim that isn't there", path: "/me/advancement/claims/gate-nothing/collaboration", expect: { ...FELLOW_ONLY_PART, fellow: status(404) } },
     ],
   },
+  "/me/sprint": {
+    variants: [
+      { name: "the sprint of my team", path: "/me/sprint", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "a later sprint of my team", path: "/me/sprint?sprint=4", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+    ],
+  },
+  "/me/sprint/planning": {
+    variants: [
+      { name: "planning the sprint: the goal, the work and the Backlog", path: "/me/sprint/planning", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "planning a later sprint", path: "/me/sprint/planning?sprint=4", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+    ],
+  },
+  "/me/sprint/planning/roles": { variants: [{ name: "planning the sprint: the roles", path: "/me/sprint/planning/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/sprint/planning/start": { variants: [{ name: "planning the sprint: the start", path: "/me/sprint/planning/start", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  // The seeded fellow's team doesn't share its repo. The stories have the page.
+  "/me/sprint/planning/all-teams": { variants: [{ name: "the issues of every team in the repo", path: "/me/sprint/planning/all-teams", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/sprint/planning") } }] },
+  // Without the app's key, as here, it's added on GitHub.
+  "/me/sprint/planning/new": { variants: [{ name: "a new issue for my team", path: "/me/sprint/planning/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/sprint/planning") } }] },
+  "/me/sprint/standup": {
+    variants: [
+      { name: "the standup notes", path: "/me/sprint/standup", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "the standup notes of one week", path: "/me/sprint/standup?week=1", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+    ],
+  },
+  "/me/sprint/finish": { variants: [{ name: "finishing the sprint of my team", path: "/me/sprint/finish", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
+  "/me/sprint/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/sprint/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
   "/me/team": {
     variants: [
-      { name: "my team, with its sprint", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
-      { name: "a later sprint of my team", path: "/me/team?sprint=4", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
-      { name: "the timeline of my app, where it was", path: "/me/team?timeline=open&show=all", expect: { ...everyone(redirect("/me/team/others")), "signed-out": redirect("/sign-in") } },
-      { name: "a week's notes, where they were", path: "/me/team?week=1", expect: { ...everyone(redirect("/me/team/standup")), "signed-out": redirect("/sign-in") } },
+      { name: "who's on my team", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      ...[["a sprint", "/me/team?sprint=4", "/me/sprint"], ["the timeline of my app", "/me/team?timeline=open&show=all", "/me/team/others"], ["a week's notes", "/me/team?week=1", "/me/sprint/standup"]].map(([name, path, to]) => ({ name: `${name}, where it was`, path, expect: { ...everyone(redirect(to)), "signed-out": redirect("/sign-in") } })),
     ],
   },
-  "/me/team/backlog": { variants: [{ name: "the backlog of my team", path: "/me/team/backlog", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }, { name: "the backlog of every team in the repo", path: "/me/team/backlog?show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  // Without the app's key, as here, it's added on GitHub.
-  "/me/team/backlog/new": { variants: [{ name: "a new issue for my team", path: "/me/team/backlog/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/team/backlog") } }] },
-  "/me/team/standup": {
-    variants: [
-      { name: "the standup notes", path: "/me/team/standup", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
-      { name: "the standup notes of one week", path: "/me/team/standup?week=1", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
-    ],
-  },
-  "/me/team/finish": { variants: [{ name: "finishing the sprint of my team", path: "/me/team/finish", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/people": { variants: [{ name: "who's on my team", path: "/me/team/people", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/others": { variants: [{ name: "the teams that mine is connected with", path: "/me/team/others?show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/planning": {
+  // Everything that was under a team's page before.
+  "/me/team/[...old]": {
     variants: [
-      { name: "planning the sprint: the goal", path: "/me/team/planning", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
-      { name: "planning a later sprint", path: "/me/team/planning?sprint=4", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+      ...Object.entries({
+        "people": "/me/team", "timeline?show=all": "/me/team/others", "standup?week=1": "/me/sprint/standup", "finish": "/me/sprint/finish", "roles": "/me/sprint", "roles/tpm": "/me/sprint/roles/tpm",
+        "planning?sprint=4": "/me/sprint/planning", "planning/work": "/me/sprint/planning", "planning/roles": "/me/sprint/planning/roles", "planning/start": "/me/sprint/planning/start", "brainstorm": "/me/sprint/planning",
+        "plan?sprint=4": "/me/sprint/planning", "plan?week=1": "/me/sprint/standup", "plan/roles": "/me/sprint/planning/roles", "plan/start": "/me/sprint/planning/start",
+        "backlog": "/me/sprint/planning", "backlog?show=all": "/me/sprint/planning/all-teams", "backlog/new": "/me/sprint/planning/new",
+      }).map(([path, to]) => ({ name: `${path}, where it was`, path: `/me/team/${path}`, expect: { ...everyone(redirect(to)), "signed-out": redirect("/sign-in") } })),
+      { name: "a page that a team never had", path: "/me/team/gate-nothing", expect: { ...everyone(status(404)), "signed-out": redirect("/sign-in") } },
     ],
   },
-  "/me/team/planning/work": { variants: [{ name: "planning the sprint: the work", path: "/me/team/planning/work", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/planning/roles": { variants: [{ name: "planning the sprint: the roles", path: "/me/team/planning/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/planning/start": { variants: [{ name: "planning the sprint: the start", path: "/me/team/planning/start", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/brainstorm": { variants: [{ name: "the planning board, where it was", path: "/me/team/brainstorm", expect: { ...everyone(redirect("/me/team/planning/work")), "signed-out": redirect("/sign-in") } }] },
-  "/me/team/timeline": { variants: [{ name: "the timeline of my app, where it was", path: "/me/team/timeline?show=all", expect: { ...everyone(redirect("/me/team/others")), "signed-out": redirect("/sign-in") } }] },
-  "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
-  // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
-  "/me/team/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/team/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
-  // A sprint was planned on pages of its own before.
-  "/me/team/plan": {
-    variants: [
-      { name: "the plan of the sprint, where it was", path: "/me/team/plan?sprint=4", expect: { ...everyone(redirect("/me/team/planning")), "signed-out": redirect("/sign-in") } },
-      { name: "a week's notes, where they were", path: "/me/team/plan?week=1", expect: { ...everyone(redirect("/me/team/standup")), "signed-out": redirect("/sign-in") } },
-    ],
-  },
-  "/me/team/plan/roles": { variants: [{ name: "the roles of the plan, where they were", path: "/me/team/plan/roles", expect: { ...everyone(redirect("/me/team/planning/roles")), "signed-out": redirect("/sign-in") } }] },
-  "/me/team/plan/start": { variants: [{ name: "the start of the sprint, where it was", path: "/me/team/plan/start", expect: { ...everyone(redirect("/me/team/planning/start")), "signed-out": redirect("/sign-in") } }] },
   "/me/teams/work/[team]": {
     variants: [
       { name: "the plan of a team I look after", path: "/me/teams/work/seed-night-owls", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },

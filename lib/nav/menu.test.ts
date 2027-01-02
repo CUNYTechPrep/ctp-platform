@@ -9,7 +9,7 @@ import { menuFor, type MenuFacts } from "./menu";
 
 type Place = "FELLOW" | "TA" | "INSTRUCTOR";
 const viewer = (places: [role: Place, track?: TrackName][], droppedOut = false): HomeworkViewer => ({ userId: "me", droppedOut, places: places.map(([role, track = "WEB_DEV"], index) => ({ role, sectionId: `s${index}`, sectionName: "Friday", sectionSlug: "friday", cohortId: "now", semesterId: "now", track })) });
-const OWN = { fellow: ["/me", "/me/team", "/me/advancement", "/me/teams", "/me/ai"], teacher: ["/me", "/me/teams", "/me/ai"], plain: ["/me"] } as const;
+const OWN = { fellow: ["/me", "/me/sprint", "/me/team", "/me/advancement", "/me/teams", "/me/ai"], teacher: ["/me", "/me/teams", "/me/ai"], plain: ["/me"] } as const;
 const own = (urls: readonly string[]) => urls.map((url) => ({ url, title: url })) as unknown as DashboardPages;
 
 const facts = (roles: Role[], more: Partial<Omit<MenuFacts, "who">> & { staff?: StaffRole[]; dropped?: boolean; ownsBackend?: boolean } = {}): MenuFacts => {
@@ -29,7 +29,7 @@ describe("the menu of each role", () => {
     // Without a syllabus for them there's no link to one. A track can also have only the syllabus, as a document somewhere else.
     expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow), syllabus: true })[0]!.slice(-2)).toEqual(["Advancement", "Syllabus"]);
     expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow) })[0]).not.toContain("Class docs");
-    expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow), teams: true, syllabus: true, docs: true })).toEqual([["Dashboard", "Homework", "Your team", "Advancement", "Syllabus", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
+    expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow), teams: true, syllabus: true, docs: true })).toEqual([["Dashboard", "Homework", "Sprint", "Your team", "Advancement", "Syllabus", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
   });
 
   it("has the teaching pages of a TA, and publishing and the fellows for an instructor", () => {

@@ -44,7 +44,7 @@ type Story = StoryObj<typeof meta>;
 export const ToTheEnd: Story = {
   play: async ({ canvas }) => {
     // The board of the team that the tour is about, also for someone on two teams.
-    await expect(canvas.getByRole("link", { name: "Open the board" })).toHaveAttribute("href", "/me/team/planning/work?team=owls");
+    await expect(canvas.getByRole("link", { name: "Open the board" })).toHaveAttribute("href", "/me/sprint/planning?team=owls");
     const answer = async (stop: string, choice: string) => {
       const part = within(canvas.getByRole("region", { name: stop }));
       await userEvent.click(part.getByRole("radio", { name: choice }));

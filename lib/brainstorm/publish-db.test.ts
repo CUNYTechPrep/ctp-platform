@@ -174,8 +174,8 @@ describe("a press", () => {
     const soon = new Date(now.getTime() + GOOD_FOR - 1_000);
     const [hers, his] = [await made(), (await list("ben", soon)) as PublishList];
     expect([his.id, his.rows]).toEqual([hers.id, hers.rows]);
-    // Both looks count for the day.
-    expect(await db.boardPublish.count({ where: { teamId: ids.owls! } })).toBe(2);
+    // Both looks count, each for its own day.
+    expect((await db.boardPublish.findMany({ where: { teamId: ids.owls! }, orderBy: { createdAt: "asc" }, select: { createdAt: true } })).map(({ createdAt }) => createdAt)).toEqual([now, soon]);
     expect(await press(hers.id, "ana", new Date(soon.getTime() + GOOD_FOR))).toMatchObject({ is: "published" });
     expect(await press(his.id, "ben", new Date(soon.getTime() + GOOD_FOR))).toMatchObject({ ok: false });
     expect(repo.issues.filter(({ title }) => title === "Photos")).toHaveLength(1);

@@ -167,7 +167,7 @@ export function NewIssueForm({ page: { teamId, others, form }, back }: { page: N
         </div>
       </fieldset>
       <Publish publishing={null} pending={false} asked={asked} ask={ask} send={send} words={WORDS} onOpen={setOpen} onDone={onDone} onLater={() => { goBack.current = true; }} />
-      {lost && <Button asChild variant="outline" className="w-fit"><a href={`/me/team/backlog?${new URLSearchParams({ team: teamId })}`} target="_blank" rel="noreferrer">Look in the Backlog<span className="sr-only">, in a new tab</span></a></Button>}
+      {lost && <Button asChild variant="outline" className="w-fit"><a href={`/me/sprint/planning?${new URLSearchParams({ team: teamId })}`} target="_blank" rel="noreferrer">Look in the Backlog<span className="sr-only">, in a new tab</span></a></Button>}
       {sent ? (
         <Button asChild className="w-fit"><Link href={back.href}>Go to {back.called}</Link></Button>
       ) : !open && (
