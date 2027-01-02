@@ -12,6 +12,7 @@ const page: TeamPage = {
   done: [],
   turnedIn: null,
   team: "Night Owls",
+  board: "owls",
   people: ["3", "4", "5", "6"].map((id) => ({ id, text: id })),
   sprint: { sprint: 1, weeks: ["Weeks 3 and 4", "Weeks 5 and 6", "Weeks 7 and 8"].map((text, at) => ({ id: String(at + 1), text })) },
   ...TEAM_QUESTIONS,
@@ -42,6 +43,8 @@ type Story = StoryObj<typeof meta>;
 /** Every stop, with a wrong answer in the last one. */
 export const ToTheEnd: Story = {
   play: async ({ canvas }) => {
+    // The board of the team that the tour is about, also for someone on two teams.
+    await expect(canvas.getByRole("link", { name: "Open the board" })).toHaveAttribute("href", "/me/team/planning/work?team=owls");
     const answer = async (stop: string, choice: string) => {
       const part = within(canvas.getByRole("region", { name: stop }));
       await userEvent.click(part.getByRole("radio", { name: choice }));

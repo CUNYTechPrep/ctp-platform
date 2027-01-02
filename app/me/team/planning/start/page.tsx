@@ -10,6 +10,6 @@ export const metadata: Metadata = { title: "Start the sprint | Your team | CTP E
 export const dynamic = "force-dynamic";
 
 export default async function PlanningStartPage({ searchParams }: { searchParams: TeamSearch }) {
-  const { page, loaded } = await openPlanning(searchParams, loadWork);
+  const { page, loaded } = await openPlanning("/start", searchParams, loadWork);
   return <StartPage {...page} unsent={unsentIn(loaded)} />;
 }

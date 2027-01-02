@@ -141,6 +141,13 @@ export function Publish({ publishing, ask, send, words: its, of, asked = 0, pend
   useLayoutEffect(() => onOpen?.(isOpen), [isOpen, onOpen]);
   const box = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
+  // A browser draws nothing by itself when someone comes back to a tab, and a look that was due meanwhile is still due.
+  const [, comeBack] = useState(0);
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === "visible") comeBack((times) => times + 1); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
   const looks = of !== undefined && (pending || list !== null) && publishing === null;
   useEffect(() => {
     if (!looks || !box.current) return;
@@ -194,6 +201,8 @@ export function Publish({ publishing, ask, send, words: its, of, asked = 0, pend
           <div className="flex flex-wrap gap-3">
             {list.rows.length > 0 && <Button type="button" className="aria-disabled:opacity-50" aria-disabled={busy !== null || old || reading || undefined} onClick={() => void press()}>{busy === "publish" ? words.sending : words.send(list.rows.length)}</Button>}
             {busy === null && of === undefined && <Button type="button" variant="outline" onClick={() => { next.current = true; setList(null); onLater?.(); }}>{words.later}</Button>}
+            {/* Someone can change on GitHub what keeps a card here, like a label that isn't there, and this page doesn't hear of that. */}
+            {busy === null && of !== undefined && !old && (list.rows.length === 0 || list.left.length > 0) && <Button type="button" variant="outline" aria-disabled={publishing !== null || undefined} className="aria-disabled:opacity-50" onClick={() => { if (publishing) return; setList(null); void see(); }}>Look again</Button>}
           </div>
         </>
       )}

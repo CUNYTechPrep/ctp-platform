@@ -61,8 +61,9 @@ async function teamTour(db: Tx, { place, userId }: Who, looking: boolean, now: D
   const count = team ? await db.teamMember.count({ where: { teamId: team.id, leftAt: null, user: { AND: [{ status: { not: "CLOSED" } }, notDroppedFrom(team.cohortId)] } } }) : 4;
   const sprints = plans ? await sprintsNow(db as unknown as Db, team ?? { ...place, sectionId: place.sectionId }, now) : [];
   const sprint = sprints.find(({ is }) => is !== "over") ?? sprints.at(-1);
-  const canOpen = async () => canBrainstorm(db as unknown as Db, { userId, roles: rolesOf(await db.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, extraRoles: true } })) }, now);
-  const brainstorm = looking || (plans && (await canOpen()));
+  // The board is the one of this team, and the link opens it.
+  const canOpen = async (teamId: string) => canBrainstorm(db as unknown as Db, { userId, teamId, roles: rolesOf(await db.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, extraRoles: true } })) }, now);
+  const brainstorm = looking || (team !== undefined && plans && (await canOpen(team.id)));
   const has = { people: true, plan: sprint !== undefined, standup: plans, brainstorm, recap: true };
   // So the right one isn't always in the same place.
   const from = Math.max(1, count - (count % 3));
@@ -71,6 +72,7 @@ async function teamTour(db: Tx, { place, userId }: Who, looking: boolean, now: D
       tour: "TEAM",
       steps: team || looking ? TEAM_STEPS.filter((step) => has[step]) : [],
       team: team?.name ?? null,
+      ...(team && brainstorm && { board: team.id }),
       people: [0, 1, 2, 3].map((more) => ({ id: String(from + more), text: String(from + more) })),
       sprint: sprint ? { sprint: sprint.sprint, weeks: sprints.map((one) => ({ id: String(one.sprint), text: weeksInWords(one.weeks) })) } : null,
       ...TEAM_QUESTIONS,
