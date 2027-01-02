@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
 
+import { planned } from "../plan/old-address";
+
 export const dynamic = "force-dynamic";
 
-/** The board is the Planning tab of the team's page now. That page decides who may open it. */
+/** The board is a part of the team's Planning tab now. That page decides who may open it. */
 export default async function OldBoardPage({ searchParams }: { searchParams: Promise<{ team?: string | string[]; sprint?: string | string[] }> }) {
-  const { team, sprint } = await searchParams;
-  const kept = new URLSearchParams({ ...(typeof team === "string" && { team }), ...(typeof sprint === "string" && { sprint }) });
-  redirect(`/me/team/planning${kept.size > 0 ? `?${kept}` : ""}`);
+  redirect(await planned("/work", searchParams));
 }

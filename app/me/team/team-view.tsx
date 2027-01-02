@@ -31,7 +31,7 @@ import { NoApp, Standups } from "./plan/sprint-of-team";
 
 const LINK = "text-link underline underline-offset-4";
 
-export type TeamPageProps = { frame: DashboardFrameProps; /** Every team they're on now. */ teams: { id: string; name: string }[]; /** The one that's open. */ team: TeamProgress; /** This team has a board on Planning. */ planning?: boolean };
+export type TeamPageProps = { frame: DashboardFrameProps; /** Every team they're on now. */ teams: { id: string; name: string }[]; /** The one that's open. */ team: TeamProgress };
 type PageId = "sprint" | "planning" | "backlog" | "standup" | "people" | "others";
 const PAGES: { id: PageId; path: string; title: string }[] = [
   { id: "sprint", path: "/me/team", title: "This sprint" },
@@ -45,30 +45,30 @@ const PAGES: { id: PageId; path: string; title: string }[] = [
 /** It has sprints here. The others plan somewhere else, or have no project. */
 const plans = ({ plansHere, noProject }: TeamProgress) => plansHere && !noProject;
 /** The pages that a team has something on. */
-const pagesOf = (team: TeamProgress, planning: boolean) =>
+const pagesOf = (team: TeamProgress) =>
   PAGES.flatMap((page) => {
-    const has: Record<PageId, boolean> = { sprint: true, planning, backlog: plans(team) && team.onGitHub, standup: plans(team), people: plans(team), others: team.app !== null || team.help.length > 0 };
+    const has: Record<PageId, boolean> = { sprint: true, planning: plans(team), backlog: plans(team) && team.onGitHub, standup: plans(team), people: plans(team), others: team.app !== null || team.help.length > 0 };
     return has[page.id] ? [page.id === "sprint" && !plans(team) ? { ...page, title: "Your team" } : page] : [];
   });
 /** A page of a team. The address only has the team for someone on more than one. */
 const addressOf = (path: string, id: string, several: boolean) => (several ? `${path}?${new URLSearchParams({ team: id })}` : path);
 
 /** The pages of one team have the same frame: its name, the other pages, and who sees this one. */
-export function TeamFrame({ frame, teams, team, planning = false, page, who, wide, children }: TeamPageProps & Pick<DashboardFrameProps, "wide"> & { page: PageId; who: ReactNode; children: ReactNode }) {
+export function TeamFrame({ frame, teams, team, page, at, who, wide, children }: TeamPageProps & Pick<DashboardFrameProps, "wide"> & { page: PageId; /** Where it is, when it's a part of that page. */ at?: string; who: ReactNode; children: ReactNode }) {
   const several = teams.length > 1;
   const { path } = PAGES.find(({ id }) => id === page)!;
   return (
     <div>
-      <PageTabs label={`Pages of ${team.name}`} pages={pagesOf(team, planning).map((one) => ({ url: addressOf(one.path, team.id, several), title: one.title }))} current={addressOf(path, team.id, several)} />
+      <PageTabs label={`Pages of ${team.name}`} pages={pagesOf(team).map((one) => ({ url: addressOf(one.path, team.id, several), title: one.title }))} current={addressOf(path, team.id, several)} />
       <DashboardFrame {...frame} title={team.name} description={[!plans(team) && (team.project || team.from?.title), team.cohort].filter(Boolean).join(". ")} who={who} wide={wide}>
-        {several && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: addressOf(path, id, several), text: name, here: id === team.id }))} />}
+        {several && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: addressOf(at ?? path, id, several), text: name, here: id === team.id }))} />}
         {children}
       </DashboardFrame>
     </div>
   );
 }
 
-const TRACK_SEES = "Your team, and the TAs, instructors and staff of your track.";
+export const TRACK_SEES = "Your team, and the TAs, instructors and staff of your track.";
 const YOU_SEE = (
   <>
     Your team sees your GitHub work and whether your homework is done, never the homework itself.{" "}
@@ -121,7 +121,7 @@ export function BacklogPage({ sprint, adds = false, shares = false, ...page }: T
         <AdvancementCard id="backlog" title="Backlog" help={<HelpIcon about="the Backlog" />} action={<Button asChild>{add}</Button>}>
           {count === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. A feature, bug, chore or docs from GitHub without a week&apos;s milestone shows up here too.</p> : (
             <>
-              <p>{count === 1 ? "1 issue" : `${count} issues`}{!planned && last ? ". The last sprint is over, so there's no next one to plan." : <>, {planned ? <>for this sprint or a later one. <Link href={addressOf("/me/team/plan", page.team.id, several)} className={LINK}>Pick the work</Link> on the plan.</> : "for when you plan the next sprint."}</>} What&apos;s left from an earlier sprint is on top.</p>
+              <p>{count === 1 ? "1 issue" : `${count} issues`}{!planned && last ? ". The last sprint is over, so there's no next one to plan." : <>, {planned ? <>for this sprint or a later one. <Link href={addressOf("/me/team/planning/work", page.team.id, several)} className={LINK}>Pick the work</Link> on the plan.</> : "for when you plan the next sprint."}</>} What&apos;s left from an earlier sprint is on top.</p>
               <BacklogTable work={work} />
             </>
           )}

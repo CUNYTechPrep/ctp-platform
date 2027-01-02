@@ -1,6 +1,6 @@
 # The Planning board
 
-A board where a team plans its sprint, on the **Planning** tab of the team's page. In the code, the database and the audit log it's called `brainstorm`, its first name. They collect ideas, make cards of them, and say who does what in which week. An AI suggests, and the team decides.
+A board where a team plans its sprint, in the **Work** step of the team's Planning tab. In the code, the database and the audit log it's called `brainstorm`, its first name. They collect ideas, make cards of them, and say who does what in which week. An AI suggests, and the team decides.
 The record: [Brainstorm is a board that the team shares](adr/2026-12-30-brainstorm-is-a-team-board.md). What fellows read: [the help page](../content/docs/planning.mdx).
 
 ## Turning it on
@@ -10,11 +10,11 @@ Both have to be on:
 - **For a team:** its staff or instructors tick **It has the Planning board** in the team's form (`teams.brainstorms`). It's off at first. A team with an EPL partner, or one that plans somewhere else, can't have it
 - **For everyone:** the flag `brainstorm` at `/platform/flags`. Turning it off closes every board, and what's on them stays. It's [locked](experiments.md#locked-flags), so it starts off, and only staff who manage locked flags turn it on
 
-While one is off, there's no tab, the page sends them to **This sprint**, and the route answers 404.
+While one is off, the Work step has the [list to pick from](#picking-the-work-on-the-plan) (`loadWork`), and the board's route answers 404.
 
 ## How it works
 
-1. The page shows the board of a sprint that isn't over or finished, at `/me/team/planning?team=&sprint=`. Without a sprint it's the first one, and without a team it's their first one with a board. `/me/team/brainstorm` leads there
+1. The page shows the board of a sprint that isn't over or finished, at `/me/team/planning/work?team=&sprint=`. `/me/team/brainstorm` leads there
 2. Every change is one step: add, edit, move, link, close, undo, accept or skip. `PUT /api/me/brainstorm` takes it while it holds the team's lock, and gives back the whole board
 3. Every page asks `GET` each four seconds whether the board or an issue changed, while someone looks at it
 4. `POST` asks the AI, with an idea or about the board. What it suggests goes on the board's list. An idea isn't saved
@@ -93,10 +93,10 @@ It never finishes, reopens, deletes or moves an issue, and never comments. A tea
 
 ## Picking the work on the plan
 
-The first page of a sprint's plan (`/me/team/plan`) has the same issues as the board, and a team doesn't need the Planning board for it. The record: [Pick the work on the plan](adr/2026-12-31-pick-the-work-on-the-plan.md).
+A team without the Planning board gets a list in the Work step (`/me/team/planning/work`), with the same issues as the board. So each team has one way to pick work, and the same Publish under it. The record: [Pick the work on the plan](adr/2026-12-31-pick-the-work-on-the-plan.md).
 
 - **It's one board.** What's picked is kept in `sprint_boards` like a change on the Planning board, and both pages show it
-- **It has three things:** which week an issue is in, who does it, and its size (`pickStepSchema`). It can't make an issue or change its words, and `onlyPicks` leaves everything else out of what it sends. The page says how many cards wait on the board
+- **It has three things:** which week an issue is in, who does it, and its size (`pickStepSchema`). It can't make an issue or change its words, and `onlyPicks` leaves everything else out of what it sends
 - **Who:** anyone on the team now, while the team plans here, the sprint is open to plan and the team has no EPL partner (`picksOnTeam`). The repo has to be public, with the app. Otherwise the page shows the milestones and the Backlog as before, to read
 - **Turning it on:** the locked flag `pick_work`, apart from `brainstorm`. The app needs its key too
 - **Sending it** is [Publish](#publish), with the same list, checks and limits. A list remembers where it was made (`board_publishes.way`), so a press from the plan goes by the plan's rules, before each change too

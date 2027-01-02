@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
@@ -12,14 +12,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/sonner";
-import type { Published, PublishList, Row } from "@/lib/brainstorm/outgoing";
+import type { Published, PublishList } from "@/lib/brainstorm/outgoing";
 import { firstWeek, type PickCard, type PickPage, type PickStep } from "@/lib/brainstorm/pick";
 import { pointsOf, SIZES, type Size } from "@/lib/team-plan/sizes";
 import { calledOf } from "@/lib/team-plan/ready";
 import { cn } from "@/lib/utils";
 
-import { changes, Publish } from "./publish";
-import { PlanStep, useUnsavedPlan } from "./sprint-writer";
+import { Publish, WaitsForPublish } from "./publish";
 import { canRefresh, talk } from "./talk";
 
 const PATH = "/api/me/team-work";
@@ -32,14 +31,14 @@ const SELECT = "h-9 w-full rounded-md border border-input bg-background px-2 tex
 const FIRST = 12;
 
 const sendStep = ({ teamId, sprint }: PickPage, step: PickStep["step"], heard: (status: number) => void) => talk<{ is: "pick"; page: PickPage }>(PATH, { method: "PUT", body: JSON.stringify({ teamId, sprint, step }) }, undefined, heard);
-const askForList = ({ teamId, sprint }: PickPage) => talk<PublishList>(`${PATH}/publish`, { method: "POST", body: JSON.stringify({ teamId, sprint }) });
+const askForList = ({ teamId, sprint }: PickPage, byItself: boolean) => talk<PublishList>(`${PATH}/publish`, { method: "POST", body: JSON.stringify({ teamId, sprint, ...(byItself && { byItself }) }) });
 /** Can take half a minute, because it's one change a second. */
 const send = (list: string, heard: (status: number) => void) => talk<Published>(`${PATH}/publish`, { method: "PUT", body: JSON.stringify({ list }) }, "We lost the connection, so we can't say what's on GitHub by now. Look there before you try again.", heard);
 
-const WORDS = { label: "What goes to GitHub", nothing: "There's nothing to change on GitHub.", stays: "This doesn't go to GitHub", sending: "Putting it on GitHub…" };
+const WORDS = { label: "Publish the work", nothing: "There's nothing to change on GitHub.", stays: "This doesn't go to GitHub" };
 
-/** The first page of a plan, where the team can pick its work: the goal, and which issues are in the sprint. What's picked goes to GitHub with one press, after a look at the list. */
-export function GoalAndWork({ written, above, pick, next }: { written: Parameters<typeof PlanStep>[0]["written"]; above?: ReactNode; pick: PickPage; next: { href: string; text: string } }) {
+/** The work of a sprint, for a team without the board: a list to pick from, and then what would go to GitHub, with the button that puts it there. */
+export function WorkToPick({ pick }: { pick: PickPage }) {
   const router = useRouter();
   const [page, setPage] = useState(pick);
   const [from, setFrom] = useState(pick);
@@ -47,22 +46,10 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
     setFrom(pick);
     setPage(pick);
   }
-  /** One more with each press of the button that goes on. */
-  const [asked, setAsked] = useState(0);
-  const [goes, setGoes] = useState(false);
-  /** The list is open, and has the buttons that go on. */
-  const [open, setOpen] = useState(false);
   const status = useRef(0);
-  const pending = page.cards.filter(({ changed }) => changed).length;
+  const changed = page.cards.filter((card) => card.changed);
   /** Each change is saved after the one before it, and the list is made once all of them are. */
   const saving = useRef(Promise.resolve());
-  // What they typed since the plan was saved stays, so they don't go on without saving it.
-  const typing = useUnsavedPlan();
-  const typed = useRef(typing);
-  useEffect(() => { typed.current = typing; }, [typing]);
-  /** They can open another team while the last pick is saved. */
-  const here = useRef(true);
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
 
   // Someone else's press takes a while, and this page has no other way to hear that it's done.
   useEffect(() => {
@@ -71,53 +58,25 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
     return () => clearTimeout(timer);
   }, [page, router]);
 
-  /** Once everything they picked meanwhile is saved. */
-  async function goOn() {
-    for (let last: Promise<void> | null = null; last !== saving.current; await last) last = saving.current;
-    if (!here.current) return;
-    if (typed.current) router.refresh();
-    else router.push(next.href);
-  }
-  function done(rows: Row[] | null) {
-    if (goes && rows?.every(({ result }) => result.is === "done")) {
-      toast.success("The work is on GitHub", typed.current ? { description: "Save your goal, and then go on." } : undefined);
-      void goOn();
-    } else if (rows || canRefresh(status.current)) router.refresh();
-  }
   return (
-    <PlanStep
-      written={written}
-      box="goal"
-      above={above}
-      next={next}
-      hold={open}
-      note={pending > 0 ? "First you see what goes to GitHub: the week, the size and who does it." : undefined}
-      waits={() => {
-        if (pending === 0) return false;
-        setGoes(true);
-        setAsked((count) => count + 1);
-        return true;
-      }}
-      after={
-        <AdvancementCard id="work" title="Work" wide help={<HelpIcon about="picking work" />}>
-          <PickWork page={page} onPage={setPage} saving={saving} />
-          {pending > 0 && <p className="font-medium">{pending === 1 ? "1 issue has something that isn't on GitHub yet." : `${pending} issues have something that isn't on GitHub yet.`}</p>}
-          <Publish
-            publishing={page.publishing}
-            pending={pending > 0}
-            asked={asked}
-            ask={() => saving.current.then(() => askForList(page))}
-            send={(list) => { status.current = 0; return send(list, (now) => { status.current = now; }); }}
-            onOpen={setOpen}
-            quiet
-            words={{ ...WORDS, send: (count) => `Put ${changes(count)} on GitHub`, later: goes && !typing ? "Go on without it" : "Not now" }}
-            onDone={done}
-            onLater={() => { if (goes && !typing) void goOn(); }}
-          />
-          {page.waits > 0 && <p className="text-sm text-muted-foreground">{page.waits === 1 ? "1 card on your Planning board has more that isn't on GitHub, and it stays there." : `${page.waits} cards on your Planning board have more that isn't on GitHub, and it stays there.`}</p>}
-        </AdvancementCard>
-      }
-    />
+    <>
+      <WaitsForPublish count={changed.length} what="issue" />
+      <AdvancementCard id="work" title="Work" wide help={<HelpIcon about="picking work" />}>
+        <PickWork page={page} onPage={setPage} saving={saving} />
+      </AdvancementCard>
+      <AdvancementCard id="to-github" title="Publish" wide>
+        <p>{changed.length > 0 ? "This is what you picked and isn't on GitHub yet: the week, the size and who does it. Read it with your team before you publish it." : "GitHub has everything you picked."}</p>
+        <Publish
+          publishing={page.publishing}
+          pending={changed.length > 0}
+          of={JSON.stringify(changed.map(({ key, size, spot }) => [key, size, spot]))}
+          ask={(byItself) => saving.current.then(() => askForList(page, byItself))}
+          send={(list) => { status.current = 0; return send(list, (now) => { status.current = now; }); }}
+          words={WORDS}
+          onDone={(rows) => { if (rows || canRefresh(status.current)) router.refresh(); }}
+        />
+      </AdvancementCard>
+    </>
   );
 }
 

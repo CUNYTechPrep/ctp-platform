@@ -1,13 +1,10 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { openPlan, type PlanAsked } from "../open-plan";
-import { RolesPage } from "../plan-steps";
-
-export const metadata: Metadata = { title: "Roles of the sprint | Your dashboard | CTP Engineering Platform" };
+import { planned } from "../old-address";
 
 export const dynamic = "force-dynamic";
 
-export default async function PlanRolesPage({ searchParams }: { searchParams: PlanAsked }) {
-  const { frame, team, teams } = await openPlan(searchParams);
-  return <RolesPage frame={frame} team={team} teams={teams} />;
+/** It's a part of the team's Planning tab now. */
+export default async function OldPlanRolesPage({ searchParams }: { searchParams: Promise<{ team?: string | string[]; sprint?: string | string[] }> }) {
+  redirect(await planned("/roles", searchParams));
 }

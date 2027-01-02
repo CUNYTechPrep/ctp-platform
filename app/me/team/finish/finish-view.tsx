@@ -9,9 +9,8 @@ import { issuesOf, type SprintIssue } from "@/lib/team-plan/issues";
 import { pointsIn } from "@/lib/team-plan/sizes";
 import type { OwnSprint } from "@/lib/team-plan/sprints";
 
-import { DashboardFrame } from "../../dashboard-frame";
+import { DashboardFrame, type DashboardFrameProps } from "../../dashboard-frame";
 import { Choice } from "../../teams/choice";
-import type { PlanPageProps } from "../plan/plan-steps";
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
 /** Issue, who and size. */
@@ -56,7 +55,7 @@ const notNow = ({ sprint, stage, open, ends }: OwnSprint) =>
   : `You can finish Sprint ${sprint} from an hour before class${ends ? ` on ${DAY.format(ends)}` : ", the last one of the sprint"}.`;
 
 /** The end of a sprint: what's done, what isn't, the retro if it has one here, and the button that locks it. */
-export function FinishPage({ frame, team, teams }: PlanPageProps) {
+export function FinishPage({ frame, team, teams }: { frame: DashboardFrameProps; team: OwnSprint; /** Every team they plan with, this one too. */ teams: { id: string; name: string }[] }) {
   const { id, name, sprint, weeks, ends, tpm, plan, retro, hasRetro, open, before } = team;
   const several = teams.length > 1;
   const query = (of: string, more: Record<string, string> = {}) => new URLSearchParams({ ...more, ...(several && { team: of }) });

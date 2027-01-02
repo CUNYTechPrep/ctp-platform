@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
-import { PlanningPage } from "../../app/me/team/planning/planning-view";
+import { WorkPage, type PlanPageProps } from "../../app/me/team/planning/planning-steps";
 import { EMPTY, suggest, takeStep, viewOf, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "../../lib/brainstorm/board";
 import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../../lib/homework/help-note";
 import type { Row } from "../../lib/brainstorm/outgoing";
@@ -68,11 +68,14 @@ const works = (ask: () => Response = () => reply({ is: "no answer" })) =>
     return reply({ is: "board", page: pageOf(board) });
   }) as never);
 
+/** The Work step of a team that has the board. */
+const BoardOf = ({ board: page, canPublish = false, ...rest }: PlanPageProps & { board: BoardPage; canPublish?: boolean }) => <WorkPage {...rest} work={{ is: "board", page, canPublish }} />;
+
 const meta = {
   title: "Pages/Planning board",
-  component: PlanningPage,
+  component: BoardOf,
   parameters: { layout: "fullscreen", nextjs: { appDirectory: true } },
-  args: { frame: { pages, current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), planning: true, board: pageOf(planned) },
+  args: { frame: { pages, current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), sprint: planning, board: pageOf(planned) },
   beforeEach: () => {
     [board, version, left] = [planned, 0, 12];
     aboutCard = { is: "same" };
@@ -80,7 +83,7 @@ const meta = {
     works();
     return remove;
   },
-} satisfies Meta<typeof PlanningPage>;
+} satisfies Meta<typeof BoardOf>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 type Canvas = ReturnType<typeof within>;
@@ -93,7 +96,10 @@ export const Planning: Story = {
     const tabs = within(canvas.getByRole("navigation", { name: "Pages of Night Owls" }));
     await expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Backlog", "Standup", "People"]);
     await expect(tabs.getByRole("link", { name: "Planning" })).toHaveAttribute("aria-current", "page");
-    await expect(canvas.getByRole("link", { name: "the plan of the sprint" })).toHaveAttribute("href", "/me/team/plan?team=owls&sprint=2");
+    await expect(within(canvas.getByRole("navigation", { name: "Plan of the sprint" })).getByRole("link", { name: "Work" })).toHaveAttribute("aria-current", "page");
+    // Publish is far down on a phone.
+    await expect(canvas.getByText(/^3 cards have something that isn't on GitHub yet\./)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Go to Publish" })).toHaveAttribute("href", "#to-github");
     await expect(lane(canvas, "Maya Okafor (you)").getByText("4 points, and on 1 card with someone")).toBeVisible();
     await expect(lane(canvas, "Ana Lima").getByText("Free")).toBeVisible();
     // A large one spans both weeks.
@@ -107,16 +113,6 @@ export const Planning: Story = {
   },
 };
 export const EmptyBoard: Story = { args: { board: pageOf(EMPTY, { cards: [], warnings: [], points: {}, done: 0, northStar: "", hasIssues: false, repoUrl: null, others: [], shares: [], sprints: [2] }) } };
-export const NoSprintLeft: Story = { args: { board: null } };
-/** Another team of theirs can still have one, so the way there stays. */
-export const NoSprintLeftOnThisTeam: Story = {
-  args: { board: null, teams: [{ id: "owls", name: "Night Owls" }, { id: "larks", name: "Larks" }] },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText("Night Owls has no sprint to plan right now. A team plans each one in the class where it starts.")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Night Owls" })).toHaveAttribute("aria-current", "page");
-    await expect(canvas.getByRole("link", { name: "Larks" })).toHaveAttribute("href", "/me/team/planning?team=larks");
-  },
-};
 /** What someone types while the last one is on its way stays. */
 export const KeepsTheNextIdea: Story = {
   play: async ({ canvas }) => {
@@ -502,6 +498,8 @@ export const CannotPublish: Story = {
     await expect(box.getByRole("alert")).toBeVisible();
   },
 };
+/** What the board says it is when a page looks. */
+let stamp = "newer";
 /** A teammate changes the board while someone reads. The new list says so, marks what's new, and waits a moment before it can be published. */
 export const ListChanged: Story = {
   args: { canPublish: true },
@@ -530,6 +528,32 @@ export const ListChanged: Story = {
     await expect(button).not.toHaveAttribute("aria-disabled");
     await userEvent.click(button);
     await waitFor(() => expect(calls("PUT")).toEqual([{ list: "list-2" }]));
+  },
+};
+/** The board changes twice before someone publishes. What was new the first time is still marked, also once they could have read it. */
+export const ListChangedTwice: Story = {
+  tags: ["!design-system"],
+  args: { canPublish: true },
+  beforeEach: () => {
+    const more = (number: number, title: string) => row({ is: "change", title, url: `https://github.com/example/map/issues/${number}`, does: ["Closes it"] });
+    const lists = [list, { ...list, id: "list-2", rows: [...outgoing, more(1, "Old work")] }, { ...list, id: "list-3", rows: [...outgoing, more(1, "Old work"), more(2, "Older work")] }];
+    stamp = "newer";
+    platform.spy.mockImplementation((async (path: string) => (path.endsWith("/publish") ? jsonResponse(lists[Math.min(calls("POST").length, 3) - 1]) : reply({ is: "board", page: pageOf(planned, { stamp }) }))) as never);
+  },
+  play: async ({ canvas }) => {
+    const box = toPublish(canvas);
+    const marked = () => within(box.getByRole("list", { name: "What goes to GitHub" })).getAllByRole("listitem").filter((one) => within(one).queryByText("New in this list")).length;
+    await box.findByRole("button", { name: "Publish 4 changes" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((done) => setTimeout(done, 3_500));
+    await expect(marked()).toBe(1);
+    await new Promise((done) => setTimeout(done, 4_500));
+    await expect(box.getByRole("button", { name: "Publish 5 changes" })).not.toHaveAttribute("aria-disabled");
+    stamp = "newest";
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((done) => setTimeout(done, 3_500));
+    await expect(box.getByRole("button", { name: "Publish 6 changes" })).toBeVisible();
+    await expect(marked()).toBe(2);
   },
 };
 /** The part stays when nothing waits, so nobody has to wonder where it went. */
