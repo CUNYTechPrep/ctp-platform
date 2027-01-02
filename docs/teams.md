@@ -146,7 +146,7 @@ All of them were under `/me/team` before. `app/me/team/[...old]` and `app/me/tea
 `/me/sprint/teams` has the sprint of one team at a time, and nothing on it changes anything ([why](adr/2027-01-02-every-team-sees-every-sprint.md)). `loadAnySprint()` in `lib/team-plan/sprints.ts` loads it.
 
 - **Who has it** (`sprintPlaces()`): whoever is on a team now, for the teams of that semester and track, and a TA or an instructor for the track they teach. They have the same under **Teams**. So do staff, and they only have this page when they teach or are on a team
-- **Whoever may read the whole plan there anyway** (`mayOpenWork()`) gets what `/me/teams/work/<team>` has, without its buttons
+- **Whoever may read the whole plan there anyway** (`mayOpenWork()`) gets what `/me/teams/work/<team>` has, without its buttons and the notes, and with a link there. While a team plans they get its list of issues too
 - **Everyone else gets a `SprintBoard`:** the goal, the roles, and the issues with who has them, when they're due and whether they're done. `toBoard()` names each part, so something new about a sprint isn't on it by itself. A test holds the list
 - **Not there:** a team with an EPL partner, and the issues of a repo that isn't known to be public. Their own team looks the way others see it
 

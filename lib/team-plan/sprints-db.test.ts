@@ -575,6 +575,7 @@ it("shows another team the goal, the roles and the issues of a sprint, and nothi
   });
   // Without a team in the address, or with one that isn't there, it's their own.
   for (const id of [null, "nobody's"]) expect((await look(id)).open).toMatchObject({ board: { name: "Cats" } });
+  expect([(await look(null)).missing, (await look("nobody's")).missing, (await look(teamId)).missing]).toEqual([undefined, true, undefined]);
   // One that nobody plans yet says nothing about what someone wrote or picked for it.
   await fill(3, ["Bo", "-", "-", "-"]);
   expect((await look(teamId, { sprint: 3 })).open).toMatchObject({ board: { sprint: 3, coming: true, goal: "", roles: [], issues: [] } });
@@ -596,7 +597,10 @@ it("keeps the issues of a private repo with their team", async () => {
 it("has everything for whoever may read the plan there, and nothing to press", async () => {
   await save("Ana", "plan", "Search works");
   const { open } = await look(teamId, { whole: PLACE });
-  expect(open).toMatchObject({ whole: { plan: { text: { goal: "Search works" } }, reopens: false } });
+  expect(open).toMatchObject({ whole: { plan: { text: { goal: "Search works" } }, reopens: false }, issues: null });
+  // The plan only counts the issues, so they come with it until the sprint starts. A private repo's too, because they read those anyway.
+  await withRepo();
+  expect((await look(teamId, { whole: PLACE })).open).toMatchObject({ whole: { stage: "plan" }, issues: [{ number: 3, done: false }, { number: 2, done: true }] });
   expect(await look(teamId, { places: [] })).toEqual({ teams: [], open: null });
 });
 
@@ -605,7 +609,9 @@ it("leaves out a team with an EPL partner for other teams, and one that plans so
   const partner = { userId: ids.Di!, cohortId };
   await db.partnerCohort.create({ data: partner });
   await db.teamPartner.create({ data: { ...partner, teamId } });
-  expect(await look(teamId)).toMatchObject({ teams: [{ id: own }], open: { board: { id: own } } });
+  // The same as for a team that isn't there.
+  expect(await look(teamId)).toEqual(await look("nobody's"));
+  expect(await look(teamId)).toMatchObject({ teams: [{ id: own }], missing: true, open: { board: { id: own } } });
   expect(await look(teamId, { whole: PLACE })).toMatchObject({ teams: [{ id: own }, { id: teamId }], open: { whole: { id: teamId } } });
   await db.partnerCohort.delete({ where: { userId_cohortId: partner } });
   await db.team.update({ where: { id: teamId }, data: { plansHere: false } });

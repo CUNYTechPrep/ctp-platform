@@ -4,7 +4,7 @@ import { expect, within } from "storybook/test";
 import { AnySprintPage } from "../../app/me/sprint/teams/any-sprint-view";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import type { BoardIssue, SprintBoard } from "../../lib/team-plan/sprints";
-import { progress, toRead } from "../sprint-data";
+import { planning, progress, toRead } from "../sprint-data";
 
 const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/sprint/teams", title: "Every team" }, { url: "/me/team", title: "Your team" }];
 const day = (date: string) => new Date(`2027-${date}T20:00:00Z`);
@@ -36,6 +36,7 @@ export const OfAnotherTeam: Story = {
     await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getByRole("link", { name: "Sprint 1" })).toHaveAttribute("href", "/me/sprint/teams?sprint=1&team=larks");
     await expect(canvas.getByText("Anyone can see how loud a room is, without opening the app.")).toBeVisible();
     await expect(canvas.getByLabelText("Roles")).toHaveTextContent("TPMTheo ParkDevOpsIris StoneSecurityOmar ReyesPlatformNobody now");
+    await expect(canvas.getByRole("heading", { level: 1, name: "Sprint of Day Larks" })).toBeVisible();
     await expect(canvas.getByText("1 of 4 done.")).toBeVisible();
     const rows = within(canvas.getByRole("table", { name: "Issues of this sprint" })).getAllByRole("row").slice(1);
     await expect(rows.map((row) => within(row).getAllByRole("cell").map(({ textContent }) => textContent))).toEqual([["Theo Park", "Fri, Mar 5", "Open"], ["Nobody yet", "Fri, Mar 5", "Open"], ["Iris Stone and Omar Reyes", "Fri, Mar 12", "Open"], ["Omar Reyes", "Fri, Mar 5", "Done"]]);
@@ -51,6 +52,8 @@ export const OfYourOwnTeam: Story = {
     await expect(canvas.getByText("This is what other teams see of your sprint.")).toBeVisible();
     await expect(canvas.getByText("The team is still planning it.")).toBeVisible();
     await expect(canvas.getByText("No goal is written down.")).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "Sprint" })).toBeVisible();
+    await expect(canvas.getByLabelText("Roles")).toHaveTextContent("PlatformNobody yet");
   },
 };
 
@@ -64,7 +67,7 @@ export const OfATeamWithAPrivateRepo: Story = {
 
 /** For a TA or an instructor: everything about the sprint, and nothing to press. They have no pages of their own team. */
 export const ForWhoeverTeaches: Story = {
-  args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint/teams", title: "Every team" }], current: "/me/sprint/teams" }, teams: teams.map((team) => ({ ...team, yours: false })), open: { whole: toRead(progress) } },
+  args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint/teams", title: "Every team" }], current: "/me/sprint/teams" }, teams: teams.map((team) => ({ ...team, yours: false })), open: { whole: toRead(progress), issues: null } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("navigation", { name: "Pages of the sprint" })).toBeNull();
@@ -72,7 +75,29 @@ export const ForWhoeverTeaches: Story = {
     await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getByRole("link", { name: "Sprint 1" })).toHaveAttribute("href", "/me/sprint/teams?sprint=1&team=owls");
     await expect(canvas.getByRole("heading", { name: /^Standup notes/ })).toBeVisible();
     await expect(canvas.getByRole("heading", { name: "Points left" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "Sprint of Night Owls" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Notes about Night Owls" })).toHaveAttribute("href", "/me/teams/work/owls");
     for (const role of ["button", "textbox", "combobox"] as const) await expect(canvas.queryByRole(role)).toBeNull();
+  },
+};
+
+/** While the team plans, whoever teaches has the list of issues too. */
+export const PlanForWhoeverTeaches: Story = {
+  args: { ...ForWhoeverTeaches.args, open: { whole: { ...toRead(planning), notesHere: false }, issues: larks.issues } },
+  play: async ({ canvas }) => {
+    await expect(within(canvas.getByRole("table", { name: "Issues of this sprint" })).getAllByRole("row")).toHaveLength(5);
+    await expect(canvas.queryByRole("link", { name: /^Notes about/ })).toBeNull();
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};
+
+/** The link had a team that has no sprint here. It doesn't say why. */
+export const OfATeamThatIsNotHere: Story = {
+  args: { missing: true, picked: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("There's no sprint here for the team in that link, so this is the one of Day Larks.")).toBeVisible();
+    // Another team opens on the sprint that they picked.
+    await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getByRole("link", { name: "Rooftop Signals" }).getAttribute("href")).toMatch(/[?&]sprint=2/);
   },
 };
 

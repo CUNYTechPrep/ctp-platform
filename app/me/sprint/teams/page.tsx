@@ -20,5 +20,5 @@ export default async function AnyTeamsSprintPage({ searchParams }: { searchParam
     const places = await sprintPlaces(db, viewer, now);
     return loadAnySprint(db, { places, whole: places.filter((place) => mayOpenWork(viewer, reader, place)) }, reader, typeof team === "string" ? team : null, asked, now);
   });
-  return <AnySprintPage frame={frame} {...data} />;
+  return <AnySprintPage frame={frame} {...data} picked={asked.sprint !== null} />;
 }

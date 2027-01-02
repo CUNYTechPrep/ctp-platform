@@ -233,17 +233,20 @@ export type SprintBoard = Pick<TeamSprintPage, "id" | "name" | "project" | "coho
 };
 export type BoardIssue = { number: number; title: string; url: string; kind: string | null; week: number; due: Date | null; done: boolean; who: string[] };
 export type TeamToPick = { id: string; name: string; /** They're on it now. */ yours: boolean };
-export type AnySprint = { teams: TeamToPick[]; /** For whoever may read the whole plan: all of it, to read. For everyone else the board. Null without a team. */ open: { whole: SprintToRead } | { board: SprintBoard } | null };
+export type AnySprint = { teams: TeamToPick[]; /** The team they asked for isn't one of these. The page never says why. */ missing?: boolean; /** For whoever may read the whole plan: all of it, to read. For everyone else the board. Null without a team. */ open: { whole: SprintToRead; /** While they plan it, because the plan only counts them. */ issues: BoardIssue[] | null } | { board: SprintBoard } | null };
+
+/** The issues of a sprint, open ones first. */
+const issuesIn = ({ coming, work }: Pick<TeamSprintPage, "coming" | "work">): BoardIssue[] =>
+  (coming ? [] : (work?.weeks ?? []).flatMap(({ due, features, others }) => [...features, ...others].map((one): BoardIssue => ({ number: one.number, title: one.title, url: one.url, kind: one.kind ?? null, week: one.week, due, done: one.done, who: one.who.map((who) => who.name) })))).sort((a, b) => Number(a.done) - Number(b.done) || a.week - b.week || a.number - b.number);
 
 function toBoard(page: TeamSprintPage, isPublic: boolean): SprintBoard {
   const { id, name, project, cohort, sprints, sprint, weeks, stage, coming, plan, roles, work } = page;
-  const issues = coming ? [] : (work?.weeks ?? []).flatMap(({ due, features, others }) => [...features, ...others].map((one): BoardIssue => ({ number: one.number, title: one.title, url: one.url, kind: one.kind ?? null, week: one.week, due, done: one.done, who: one.who.map((who) => who.name) })));
   return {
     id, name, project, cohort, sprints, sprint, weeks, stage,
     coming: coming !== null,
     goal: coming ? "" : (plan?.text.goal ?? ""),
     roles: coming ? [] : roles.map((role) => ({ id: role.id, name: role.name, holder: role.holder?.member ? role.holder.name : null })),
-    issues: work && isPublic ? issues.sort((a, b) => Number(a.done) - Number(b.done) || a.week - b.week || a.number - b.number) : null,
+    issues: work && isPublic ? issuesIn(page) : null,
     isPrivate: work !== null && !isPublic,
   };
 }
@@ -261,15 +264,17 @@ export async function loadAnySprint(db: Db, { places, whole }: { places: readonl
   const teams = all.map(({ id, name }) => ({ id, name, yours: own.has(id) })).sort((a, b) => Number(b.yours) - Number(a.yours));
   const team = all.find(({ id }) => id === teamId) ?? all.find(({ id }) => id === teams[0]?.id);
   if (!team) return { teams, open: null };
+  // It says the same about a team that isn't there, one that plans somewhere else and one with a partner.
+  const missing = teamId !== null && teamId !== team.id && { missing: true };
   if (readsAll(team)) {
     const sprint = await loadSprintToRead(db, [team], who, team.id, asked, now);
-    return { teams, open: sprint && { whole: { ...sprint, reopens: false } } };
+    return { teams, ...missing, open: sprint && { whole: { ...sprint, reopens: false }, issues: sprint.stage === "plan" && !sprint.coming && sprint.work ? issuesIn(sprint) : null } };
   }
   const [row] = await teamsFor(db, { id: team.id, plansHere: true, noProject: false, partners: { none: {} } });
   if (!row) return { teams, open: null };
   // Until GitHub said that it's public, it counts as private.
   const isPublic = row.repoUrl !== null && (await db.gitHubRepo.count({ where: { fullName: repoOf(row.repoUrl), private: false } })) > 0;
-  return { teams, open: { board: toBoard(await toPage(db, row, asked, null, now), isPublic) } };
+  return { teams, ...missing, open: { board: toBoard(await toPage(db, row, asked, null, now), isPublic) } };
 }
 
 export type SprintResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
