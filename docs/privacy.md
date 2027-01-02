@@ -113,7 +113,7 @@ up to 30 days, and so are a [claim that they're changing to send again](../conte
   instructors of their track. For someone whose camera can be off there's none ([homework.md](homework.md#attendance), [class attendance](../content/docs/class-attendance.mdx))
 - **Whether someone spoke up in class, or is excused from speaking,** is only for their own TA and the instructors of their track, to know who to call on. It counts for nothing, no reason is asked for, and
   it's not in the audit log ([homework.md](homework.md#attendance))
-- **The class docs** are for the fellows, TAs, instructors and staff of the track. A draft is only for its instructors. The view for a screen in class has nothing about
+- **The syllabus and the class docs** are for the fellows, TAs, instructors and staff of the track. A draft is only for its instructors. The view for a screen in class has nothing about
   any one fellow, not even how many turned something in. A note for a section is read by that whole section, so it isn't the place to write about someone.
   The text of the web dev syllabus is in this public repo, so anyone can read it there, and nobody's name goes in it ([class-docs.md](class-docs.md))
 - **A note on an answer that's picked for class** is for that fellow, their TA and their instructors ([homework.md](homework.md#the-pages))

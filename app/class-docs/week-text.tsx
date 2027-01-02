@@ -7,8 +7,6 @@ import type { SyllabusWeek } from "@/lib/class-docs/service";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
-export const weekTitle = ({ week, text }: Pick<SyllabusWeek, "week" | "text">) => (text?.title ? `Week ${week}: ${text.title}` : `Week ${week}`);
-
 /** Only instructors get a draft at all (lib/class-docs/service.ts). */
 export const DraftNotice = ({ children }: { children?: ReactNode }) => (
   <div className="flex flex-wrap items-center gap-2 text-sm">

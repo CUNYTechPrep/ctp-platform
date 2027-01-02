@@ -1,4 +1,4 @@
-// Who reads the class docs, and as what. Every page and the route ask here.
+// Who reads the syllabus and the class docs, and as what. Every page asks here.
 //
 // - A fellow reads the ones of their own section, in the semester that the homework pages show.
 // - A TA reads them for every section of their track in that semester.
@@ -11,7 +11,7 @@ import type { Db } from "../auth/store";
 import { canPublish, canReadSection, fellowPlace, newestPlaces, reviewSections, type HomeworkViewer } from "../homework/access";
 import { can, fellowsOf, isOnStaff, TRACKS, type TrackName, type Who } from "../permissions";
 import { isGoingOn } from "../going-on";
-import { hasSyllabus, inMenu } from "./files";
+import { fileOf, hasSyllabus, inMenu } from "./files";
 import { isPast, runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 
 export type DocsPlace = {
@@ -76,10 +76,13 @@ export function docsTracks(viewer: HomeworkViewer, who: Who): TrackName[] {
   return TRACKS.filter((track) => can(who, fellowsOf(track)) || places.some((place) => place.track === track));
 }
 
-/** Whether someone gets a link to them: not while there's no syllabus for them. A fellow without a track gets a page that says what's missing. Staff don't need homework of their own for it. */
-export function linksToDocs(viewer: HomeworkViewer, who: Who, homework: boolean): boolean {
+/**
+ * Which of the two someone gets a link to. The syllabus: not while there's none for them, and a fellow without a track gets a page that says
+ * what's missing. The class docs: only of a track whose file is here. Staff don't need homework of their own for either.
+ */
+export function linksToDocs(viewer: HomeworkViewer, who: Who, homework: boolean): { syllabus: boolean; docs: boolean } {
   const tracks = docsTracks(viewer, who);
-  return homework ? inMenu(tracks) : isOnStaff(who) && tracks.some(hasSyllabus);
+  return { syllabus: homework ? inMenu(tracks) : isOnStaff(who) && tracks.some(hasSyllabus), docs: (homework || isOnStaff(who)) && tracks.some((track) => fileOf(track) !== null) };
 }
 
 /** What a page or a link asks for: the slug of a semester and of a section in it. Null when it isn't theirs. */

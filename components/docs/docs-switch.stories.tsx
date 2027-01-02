@@ -10,7 +10,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/docs", "/dev-help", "/class-docs"]);
+    await expect(canvas.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/docs", "/dev-help", "/class-docs/homework-guide"]);
     await expect(canvas.getByRole("link", { name: "Class docs" })).toHaveAttribute("aria-current", "page");
   },
 };

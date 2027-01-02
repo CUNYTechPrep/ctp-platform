@@ -4,11 +4,13 @@ import { AppLink } from "@/components/ctp/app-link";
 import { BackendNotice } from "@/components/ctp/partner-notice";
 import type { BackendNotices } from "@/lib/ai/partner-account";
 import type { ClassDay } from "@/lib/class-day/service";
+import type { OwnClass } from "@/lib/class-docs/own-classes";
 import type { OwnPages, PageLink } from "@/lib/dashboard/own-pages";
 import type { HomeworkWeek } from "@/lib/homework/fellow";
 import type { OwnTeam } from "@/lib/teams/service";
 
 import { ClassDayCards } from "./class-day";
+import { OwnClasses } from "./own-class";
 import { OwnTeams } from "./own-teams";
 import { ThisWeek } from "./this-week";
 
@@ -23,6 +25,8 @@ export type OverviewProps = {
   partner?: ReactNode;
   /** A fellow's homework. Null for everyone else. */
   weeks?: HomeworkWeek[] | null;
+  /** What the classes are about that they're a fellow in. */
+  ownClasses?: OwnClass[];
   /** The teams they're on. */
   teams?: OwnTeam[];
   /** They have the page about their team. */
@@ -53,8 +57,8 @@ function Pages({ id, title, links }: { id: string; title: string; links: PageLin
   );
 }
 
-/** The first page of the dashboard, in the same order for everyone: what needs them, their team, and their pages on a phone. */
-export function Overview({ own: { notes, waiting }, classes = [], now, pages = [], partner = null, weeks = null, teams = [], hasTeamPage = false, backendNotices }: OverviewProps) {
+/** The first page of the dashboard, in the same order for everyone: what needs them, their class, their team, and their pages on a phone. */
+export function Overview({ own: { notes, waiting }, classes = [], now, pages = [], partner = null, weeks = null, ownClasses = [], teams = [], hasTeamPage = false, backendNotices }: OverviewProps) {
   const [current, before] = [teams.filter(({ past }) => !past), teams.filter(({ past }) => past)];
   return (
     <>
@@ -62,6 +66,7 @@ export function Overview({ own: { notes, waiting }, classes = [], now, pages = [
       {classes.length > 0 && now && <ClassDayCards classes={classes} now={now} />}
       {weeks && <ThisWeek weeks={weeks} />}
       {waiting.length > 0 && <Pages id="waiting" title="Waiting for you" links={waiting} />}
+      <OwnClasses classes={ownClasses} />
       {partner}
       {current.length > 0 && <OwnTeams teams={current} hasPage={hasTeamPage} />}
       {before.length > 0 && <OwnTeams teams={before} past />}

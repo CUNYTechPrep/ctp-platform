@@ -2,36 +2,25 @@ import { CalendarDays, Presentation } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/ctp/empty-state";
+import { PageHeader } from "@/components/ctp/page-header";
 import { WeekLine } from "@/components/ctp/week-line";
 import { WeekItems, weekSummary } from "@/components/homework/week-list";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { shortDay, weeksOffWords, type ClassLine } from "@/lib/class-docs/line";
-import { SYLLABUS } from "@/lib/class-docs/parts";
+import { nextInWords, shortDay, weeksOffWords, weekTitle, type ClassLine } from "@/lib/class-docs/line";
 import type { Syllabus } from "@/lib/class-docs/service";
 import type { SyllabusProblem } from "@/lib/class-docs/syllabus-file";
 import type { HomeworkWeek } from "@/lib/homework/fellow";
-import { formatClassTime } from "@/lib/homework/weeks";
 
-import { DocsFrame, type FrameProps } from "./docs-frame";
-import { DraftNotice, weekTitle, WeekText } from "./week-text";
+import { Picked, type Picks } from "../class-docs/docs-frame";
+import { DraftNotice, WeekText } from "../class-docs/week-text";
 
 /** The stops, as the line draws them. */
 export const stopsOf = ({ stops }: ClassLine, hrefOf: (week: number) => string, drafts: readonly number[] = []) =>
   stops.map(({ week, at, is, weeksOff }) => ({ week, href: hrefOf(week), date: at && shortDay(at), is, breakAfter: weeksOff > 0 ? weeksOffWords(weeksOff) : null, ...(drafts.includes(week) ? { mark: "Draft" } : {}) }));
 
-/** What comes next, in one line. */
-export function nextInWords({ stops, phase }: ClassLine, now: Date): string {
-  if (phase === "none") return "There are no class dates yet.";
-  if (phase === "over") return "The last class was " + formatClassTime(stops.filter(({ at }) => at !== null).at(-1)!.at!) + ".";
-  const next = stops.find(({ at }) => at !== null && at > now);
-  if (!next) return "This is the last week.";
-  const weeksOff = phase === "before" ? 0 : (stops.filter(({ week, at }) => at !== null && week < next.week).at(-1)?.weeksOff ?? 0);
-  return `${phase === "before" ? "The first class" : "The next class"} is Week ${next.week}, ${formatClassTime(next.at!)}${weeksOff > 0 ? `, after ${weeksOffWords(weeksOff)}` : ""}.`;
-}
-
 type Props = {
-  frame: FrameProps;
+  picks: Picks;
   description: string;
   syllabus: Syllabus;
   /** What the file has wrong. Empty for everyone who isn't an instructor of the track. */
@@ -49,7 +38,7 @@ type Props = {
   now: Date;
 };
 
-export function SyllabusView({ frame, description, syllabus: { line, drafts, open }, problems = [], homework, showProgress, inHomework, hrefOf, showHref, now }: Props) {
+export function SyllabusView({ picks, description, syllabus: { line, drafts, open }, problems = [], homework, showProgress, inHomework, hrefOf, showHref, now }: Props) {
   const show = showHref && open && (
     <Button asChild variant="outline">
       <Link href={showHref}>
@@ -58,7 +47,9 @@ export function SyllabusView({ frame, description, syllabus: { line, drafts, ope
     </Button>
   );
   return (
-    <DocsFrame {...frame} current={SYLLABUS} title="Syllabus" description={description} actions={show}>
+    <div>
+      <PageHeader title="Syllabus" description={description} actions={show} />
+      <Picked picks={picks} />
       {problems.length > 0 && (
         <Alert className="mb-6 max-w-3xl">
           <p className="mb-1 font-medium">{problems.length === 1 ? "A line of the syllabus file needs a look" : `${problems.length} lines of the syllabus file need a look`}</p>
@@ -100,6 +91,6 @@ export function SyllabusView({ frame, description, syllabus: { line, drafts, ope
           </article>
         </>
       )}
-    </DocsFrame>
+    </div>
   );
 }
