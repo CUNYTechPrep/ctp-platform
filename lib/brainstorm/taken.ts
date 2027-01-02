@@ -19,7 +19,8 @@ export async function takenFromTeam(db: Db, team: { id: string; repoUrl: string 
   if (takes.length === 0) return [];
   const own = team.repoLabels.map((label) => label.toLowerCase());
   const sharing = await sharingOf(db, team.repoUrl, now);
-  const holdersOf = sharing ? await holdersIn(db, sharing) : () => ({ names: [], more: false });
+  // When no other team has the repo anymore, we know nobody by name. Someone can still have it.
+  const holdersOf = sharing ? await holdersIn(db, sharing) : (assigneeIds: readonly string[]) => ({ names: [], more: assigneeIds.length > 0 });
   // The title is what it's called now.
   const issues = await db.gitHubIssue.findMany({ where: { repoId: repo.id, number: { in: takes.map(({ number }) => number) } }, select: { number: true, title: true, labels: true, assigneeIds: true } });
   return takes.flatMap((take, at) => {
