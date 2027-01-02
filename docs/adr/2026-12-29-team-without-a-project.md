@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
+- **Changed since:** there are no best three anymore, by [A sprint recap instead of a ranking of teams](2026-12-30-sprint-recap-instead-of-a-ranking.md)
 
 ## Context
 

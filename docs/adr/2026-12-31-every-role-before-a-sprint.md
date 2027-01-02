@@ -5,7 +5,7 @@
 
 ## Context
 
-A team could start a sprint without a TPM, and one person could have DevOps all semester. Ryan: "when picking a role for a sprint, it should rule out people who have held that role in a past sprint", "it shouldn't let a sprint start without all roles selected", and "sitting out is another role" that someone has only once.
+A team could start a sprint without a TPM, and one person could have DevOps all semester. Everyone should get a turn at each role. So picking one leaves out whoever had it in an earlier sprint, a sprint doesn't start while a role is empty, and sitting out is like a role, which someone has only once.
 
 ## Decision
 
