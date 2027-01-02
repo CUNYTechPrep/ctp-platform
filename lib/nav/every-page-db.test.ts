@@ -81,7 +81,7 @@ beforeAll(async () => {
   // Only someone who's enrolled in the cohort has a team.
   for (const name of ["a fellow", "a fellow whose team plans somewhere else"]) await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(cohortId, { SPRING: "WEB_DEV" }) } });
   ({ id: owls } = await team("Owls", ["a fellow"]));
-  ({ id: elsewhere } = await team("Partners", ["a fellow whose team plans somewhere else", "a fellow"], false));
+  ({ id: elsewhere } = await team("Apart", ["a fellow whose team plans somewhere else", "a fellow"], false));
 });
 afterAll(async () => {
   await db.cohort.deleteMany({ where: { id: cohortId } });
@@ -127,6 +127,8 @@ describe("Sprint", () => {
       expect([url, await open(url), await open(url, { team: owls })]).toEqual([url, "open", "open"]);
       expect([url, await open(url, { team: elsewhere })]).toEqual([url, `to /me/team?team=${elsewhere}`]);
     }
+    // Without the app's key it goes back to Planning, of the team that plans here, and not of the first one from A to Z.
+    expect(await open("/me/sprint/planning/new")).toBe(`to /me/sprint/planning?team=${owls}`);
   }, 60_000);
 
   it("is where the old addresses lead, with the team, the sprint and the week", async () => {
