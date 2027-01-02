@@ -28,6 +28,9 @@ async function setTheme(tab, scheme) {
 
 /** Every problem on an open page: all of axe in the light, and the colours once more in the dark. `scheme` is the one it was opened in, and has again afterwards. */
 export async function findProblems(tab, scheme) {
+  // Before the theme changes, because afterwards the gate can't tell that it opened in the wrong one.
+  const opened = await tab.evaluate(() => (document.documentElement.classList.contains("dark") ? "dark" : "light"));
+  if (opened !== scheme) throw new Error(`theme not applied: it opened in the ${opened}, and should be in the ${scheme}`);
   await tab.evaluate(axe.source);
   await setTheme(tab, "light");
   const light = await run(tab);

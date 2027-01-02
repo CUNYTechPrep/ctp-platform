@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { axeReasons } from "./axe.mjs";
+import { axeReasons, findProblems } from "./axe.mjs";
+
+describe("findProblems", () => {
+  it.each([["dark", "light"], ["light", "dark"]])("refuses a page that opened in the %s instead of the %s, before it changes the theme", async (opened, scheme) => {
+    const changed = [];
+    const tab = { evaluate: async () => opened, emulateMedia: async (to) => changed.push(to) };
+    await expect(findProblems(tab, scheme)).rejects.toThrow(`theme not applied: it opened in the ${opened}`);
+    expect(changed).toEqual([]);
+  });
+});
 
 describe("axeReasons", () => {
   const place = { target: "#a > h3", html: "<h3>Rules</h3>", why: "Heading order invalid" };
