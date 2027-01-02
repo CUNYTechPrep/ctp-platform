@@ -904,6 +904,11 @@ describe("everything in a repo that teams share", () => {
       await has([]);
       expect(await hers()).toEqual([{ ...seen[0], who: { names: [], more: false } }]);
       await has([account("ana")]);
+      // The team that took it went on with another repo, so nobody is known by name here. Someone still has it.
+      const owlsHave = (repoUrl: string) => db.team.update({ where: { id: ids.owls! }, data: { repoUrl } });
+      await owlsHave("https://github.com/someone/else");
+      expect(await hers()).toEqual([{ ...seen[0], who: { names: [], more: true } }]);
+      await owlsHave(`https://github.com/${repo.name}`);
       expect((await loadOwnSprints(db, ids.larry!, { sprint: null, week: null }, now)).map(({ taken }) => taken)).toEqual([seen]);
       expect((await loadOwnSprints(db, ids.ana!, { sprint: null, week: null }, now)).map(({ taken }) => taken)).toEqual([[]]);
       expect(await hers(at("03-20"))).toEqual([]);
