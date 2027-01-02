@@ -18,6 +18,17 @@ export const isOnTeam = async (db: Db, userId: string, now: Date) => (await db.t
 /** Whether a team of theirs plans its sprints here now. */
 export const hasSprints = async (db: Db, userId: string, now: Date) => (await db.team.count({ where: plansOnTeam(userId, now) })) > 0;
 
+/** Where someone may look at the sprint of any team: whoever is on a team there now, and its TAs and instructors. */
+export async function sprintPlaces(db: Db, viewer: HomeworkViewer, now: Date): Promise<Place[]> {
+  const teaches = viewer.places.filter(({ role, dropped, track }) => role !== "FELLOW" && !dropped && (TRACKS_WITH_BADGES as readonly TrackName[]).includes(track));
+  const [own, running] = await Promise.all([
+    db.team.findMany({ where: onTeam(viewer.userId, now), select: { semesterId: true, track: true } }),
+    teaches.length > 0 ? db.semester.findMany({ where: { ...semesterNow(now), id: { in: teaches.map(({ semesterId }) => semesterId) } }, select: { id: true } }) : [],
+  ]);
+  const places = [...own, ...teaches.filter(({ semesterId }) => running.some(({ id }) => id === semesterId))];
+  return [...new Map(places.map(({ semesterId, track }) => [`${semesterId}.${track}`, { semesterId, track }])).values()];
+}
+
 /** One board: the teams of a track in a semester that's running. */
 export type BoardPlace = Place & { /** Its part of the address. */ id: string; name: string };
 

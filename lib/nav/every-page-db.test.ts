@@ -116,9 +116,17 @@ describe("Sprint", () => {
   it("is only for teams that plan here", async () => {
     reader = ids["a fellow whose team plans somewhere else"]!;
     expect((await siteMenu()).main.map(({ title }) => title)).toContain("Your team");
-    expect((await siteMenu()).main.map(({ title }) => title)).not.toContain("Sprint");
+    // Sprint opens on the other teams then.
+    expect((await siteMenu()).main.find(({ title }) => title === "Sprint")?.url).toBe("/me/sprint/teams");
     for (const url of PAGES) expect([url, await open(url)]).toEqual([url, "to /me/team"]);
     expect(await open("/me/team")).toBe("open");
+  }, 60_000);
+
+  it("has every team's sprint for someone on a team, and for a TA and an instructor, and for nobody else", async () => {
+    for (const [name, answer] of [["a fellow", "open"], ["a fellow whose team plans somewhere else", "open"], ["an instructor", "open"], ["a fellow without a section", "to /me"], ["a TA", "open"], ["a data science TA", "to /me"], ["a data science instructor", "to /me"], ["web dev staff", "to /me"], ["a partner", "to /me"], ["a mentor", "to /me"]] as const) {
+      reader = ids[name]!;
+      expect([name, await open("/me/sprint/teams", { team: owls })]).toEqual([name, answer]);
+    }
   }, 60_000);
 
   it("opens the team that plans here for someone on two, and leads to the other one's own page", async () => {

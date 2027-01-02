@@ -1,6 +1,6 @@
 # Sprint has its own entry in the menu
 
-- **Status:** Proposed
+- **Status:** Proposed. [Every team sees every sprint](2027-01-02-every-team-sees-every-sprint.md) changes who has the entry
 - **Date:** 2027-01-02
 
 ## Context

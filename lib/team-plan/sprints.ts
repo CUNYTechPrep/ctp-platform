@@ -11,10 +11,10 @@ import { notDroppedFrom } from "../cohorts/dropped";
 import { repoOf } from "../github/repo-name";
 import { can, fellowsOf, type Who } from "../permissions";
 import { NO_NAME } from "../profiles/name";
-import { SEMESTER_NAME, semesterName } from "../semesters";
+import { SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 import { isFilledIn, type Standup } from "../standup/notes";
 import { loadTeamStandups, openWeeks, standupsOf, type TeamStandup } from "../standup/service";
-import { plansOnTeam, type Place } from "../team-badges/access";
+import { onTeam, plansOnTeam, type Place } from "../team-badges/access";
 import { hasRetro, sprintOf, sprintOfNotes } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
@@ -218,6 +218,63 @@ export async function loadSprintToRead(db: Db, places: readonly Place[], who: Wh
   const [{ people: _pick, roles, out, work, ...page }, own] = await Promise.all([toPage(db, team, asked, null, now), db.teamMember.count({ where: { teamId, userId: who.id } })]);
   const hideWho = ({ who: on, ...feature }: SprintFeature): SprintFeature => ({ ...feature, who: on.map((one) => ({ ...one, member: null })) });
   return { ...page, work: work && { ...work, weeks: work.weeks.map((week) => ({ ...week, features: week.features.map(hideWho), others: week.others.map(hideWho) })), also: work.also.map((one) => ({ ...one, by: one.by && { ...one.by, member: null } })) }, roles: roles.map((role) => ({ ...role, not: [], holder: hideMember(role.holder) })), out: out.map((seat) => ({ ...seat, not: [], holder: hideMember(seat.holder) })), reopens: can(who, fellowsOf(team.track)), notesHere: own === 0 };
+}
+
+/** What anyone on a team sees of another team's sprint. Each part is here by name, so something new about a sprint stays with its team until someone adds it. */
+export type SprintBoard = Pick<TeamSprintPage, "id" | "name" | "project" | "cohort" | "sprints" | "sprint" | "weeks" | "stage"> & {
+  /** Nobody plans it yet. */
+  coming: boolean;
+  goal: string;
+  /** `name` is null while nobody has it, or when they aren't on the team now. */
+  roles: { id: string; name: string; holder: string | null }[];
+  /** Open ones first. Null when they aren't here: the repo is private, or it doesn't have the app. */
+  issues: BoardIssue[] | null;
+  isPrivate: boolean;
+};
+export type BoardIssue = { number: number; title: string; url: string; kind: string | null; week: number; due: Date | null; done: boolean; who: string[] };
+export type TeamToPick = { id: string; name: string; /** They're on it now. */ yours: boolean };
+export type AnySprint = { teams: TeamToPick[]; /** The team they asked for isn't one of these. The page never says why. */ missing?: boolean; /** For whoever may read the whole plan: all of it, to read. For everyone else the board. Null without a team. */ open: { whole: SprintToRead; /** While they plan it, because the plan only counts them. */ issues: BoardIssue[] | null } | { board: SprintBoard } | null };
+
+/** The issues of a sprint, open ones first. */
+const issuesIn = ({ coming, work }: Pick<TeamSprintPage, "coming" | "work">): BoardIssue[] =>
+  (coming ? [] : (work?.weeks ?? []).flatMap(({ due, features, others }) => [...features, ...others].map((one): BoardIssue => ({ number: one.number, title: one.title, url: one.url, kind: one.kind ?? null, week: one.week, due, done: one.done, who: one.who.map((who) => who.name) })))).sort((a, b) => Number(a.done) - Number(b.done) || a.week - b.week || a.number - b.number);
+
+function toBoard(page: TeamSprintPage, isPublic: boolean): SprintBoard {
+  const { id, name, project, cohort, sprints, sprint, weeks, stage, coming, plan, roles, work } = page;
+  return {
+    id, name, project, cohort, sprints, sprint, weeks, stage,
+    coming: coming !== null,
+    goal: coming ? "" : (plan?.text.goal ?? ""),
+    roles: coming ? [] : roles.map((role) => ({ id: role.id, name: role.name, holder: role.holder?.member ? role.holder.name : null })),
+    issues: work && isPublic ? issuesIn(page) : null,
+    isPrivate: work !== null && !isPublic,
+  };
+}
+
+/** The sprint of one team, and the teams to pick from: theirs first, and the rest from A to Z. `places` is where they may look (sprintPlaces), and `whole` the ones of those where they may read everything (workPlaces). A team with an EPL partner is only there for the latter. */
+export async function loadAnySprint(db: Db, { places, whole }: { places: readonly Place[]; whole: readonly Place[] }, who: Who & { id: string }, teamId: string | null, asked: Asked, now: Date): Promise<AnySprint> {
+  const at = (some: readonly Place[]) => some.map(({ semesterId, track }) => ({ semesterId, track }));
+  const readsAll = ({ semesterId, track }: Place) => whole.some((place) => place.semesterId === semesterId && place.track === track);
+  const all = places.length === 0 ? [] : await db.team.findMany({
+    where: { plansHere: true, noProject: false, semester: semesterNow(now), OR: [...at(places.filter(readsAll)), ...at(places.filter((place) => !readsAll(place))).map((place) => ({ ...place, partners: { none: {} } }))] },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    select: { id: true, name: true, semesterId: true, track: true, repoUrl: true },
+  });
+  const own = new Set((await db.team.findMany({ where: onTeam(who.id, now), select: { id: true } })).map(({ id }) => id));
+  const teams = all.map(({ id, name }) => ({ id, name, yours: own.has(id) })).sort((a, b) => Number(b.yours) - Number(a.yours));
+  const team = all.find(({ id }) => id === teamId) ?? all.find(({ id }) => id === teams[0]?.id);
+  if (!team) return { teams, open: null };
+  // It says the same about a team that isn't there, one that plans somewhere else and one with a partner.
+  const missing = teamId !== null && teamId !== team.id && { missing: true };
+  if (readsAll(team)) {
+    const sprint = await loadSprintToRead(db, [team], who, team.id, asked, now);
+    return { teams, ...missing, open: sprint && { whole: { ...sprint, reopens: false }, issues: sprint.stage === "plan" && !sprint.coming && sprint.work ? issuesIn(sprint) : null } };
+  }
+  const [row] = await teamsFor(db, { id: team.id, plansHere: true, noProject: false, partners: { none: {} } });
+  if (!row) return { teams, open: null };
+  // Until GitHub said that it's public, it counts as private.
+  const isPublic = row.repoUrl !== null && (await db.gitHubRepo.count({ where: { fullName: repoOf(row.repoUrl), private: false } })) > 0;
+  return { teams, ...missing, open: { board: toBoard(await toPage(db, row, asked, null, now), isPublic) } };
 }
 
 export type SprintResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };

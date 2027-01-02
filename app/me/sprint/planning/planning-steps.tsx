@@ -22,7 +22,7 @@ import { largeIn } from "@/lib/team-plan/sprint";
 import type { OwnSprint } from "@/lib/team-plan/sprints";
 
 import type { DashboardFrameProps } from "../../dashboard-frame";
-import { TRACK_SEES } from "../../team/team-view";
+import { othersSee, TRACK_SEES } from "../../team/team-view";
 import { Sprints } from "../plan-view";
 import { Milestones, NoApp, RolesInWords } from "../sprint-of-team";
 import { SprintFrame, type SprintPageProps } from "../sprint-view";
@@ -65,7 +65,7 @@ function PlanFrame({ step, who, wide, backlog, children, ...page }: PlanPageProp
   const classes = starts && ends && (starts.getTime() === ends.getTime() ? ` The class is on ${DAY.format(starts)}.` : weeks.length === 2 ? ` The classes are on ${DAY.format(starts)} and ${DAY.format(ends)}.` : ` The first class is on ${DAY.format(starts)}, and the last on ${DAY.format(ends)}.`);
   const steps = <div data-wide="" className={`grid min-w-0 gap-8 ${wide ? "" : READING}`}>{children}</div>;
   return (
-    <SprintFrame {...page} page="planning" at={path} wide={wide} who={who ?? `${TRACK_SEES}${step === "roles" ? " CTP staff can see in the audit log who changed a role." : step === "work" && page.shares ? ` ${OTHERS_SEE}` : ""}`}>
+    <SprintFrame {...page} page="planning" at={path} wide={wide} who={who ?? `${TRACK_SEES}${step === "start" ? "" : othersSee(team)}${step === "roles" ? " CTP staff can see in the audit log who changed a role." : step === "work" && page.shares ? ` ${OTHERS_SEE}` : ""}`}>
       <KeepSprint sprint={sprint} />
       <Sprints base={path} team={team} kept={teams.length > 1 ? { team: id } : {}} />
       <div className="grid gap-4">
@@ -144,7 +144,7 @@ export function WorkPage({ work, adds = false, ...props }: PlanPageProps & { wor
       backlog={backlog}
       who={board ? (
         <>
-          Everyone on {board.name} sees this board. CTP staff have no page with it. The goal is part of the plan, so the TAs, instructors and staff of your track can read that. The AI gets the board and your ideas, without names, and CTP may be able to read that in the account of its AI.{" "}
+          Everyone on {board.name} sees this board. CTP staff have no page with it. The goal is part of the plan, so the TAs, instructors and staff of your track can read that, and so can other teams. The AI gets the board and your ideas, without names, and CTP may be able to read that in the account of its AI.{" "}
           {props.shares && `${OTHERS_SEE} `}
           {board.shares.length > 0 && `You and the AI also get the titles of issues that ${new Intl.ListFormat("en").format(board.shares)} planned. `}
           <Link href="/docs/planning#who-sees-it" className={LINK}>Who sees what</Link>

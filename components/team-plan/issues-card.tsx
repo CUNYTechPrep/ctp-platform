@@ -52,12 +52,12 @@ export function notesOf({ is, live, pulls, waitsFor, holdsUp }: SprintIssue, for
 const who = ({ who: people, nobody }: SprintIssue) => (people.length > 0 ? LIST.format(people.map(({ name }) => name)) : nobody ? "Nobody yet" : "Someone else");
 
 /** Every issue of a sprint in one table. On a phone each is a block, with the same parts in it. */
-export function IssuesTable({ issues, label, notes, columns = COLUMNS, isDue = true }: { issues: readonly SprintIssue[]; label: string; notes: (issue: SprintIssue) => ReactNode[]; columns?: string; /** When it's due and how it stands. */ isDue?: boolean }) {
+export function IssuesTable({ issues, label, notes, columns = COLUMNS, isDue = true, hasSizes = true }: { issues: readonly SprintIssue[]; label: string; notes: (issue: SprintIssue) => ReactNode[]; columns?: string; /** When it's due and how it stands. */ isDue?: boolean; /** How big each one is. */ hasSizes?: boolean }) {
   const head = (text: string) => <span role="columnheader">{text}</span>;
   return (
     <div role="table" aria-label={label}>
       <div role="rowgroup" className="max-md:sr-only">
-        <div role="row" className={cn("grid pb-2 text-sm font-medium text-muted-foreground", columns)}>{head("Issue")}{head("Who")}{head("Size")}{isDue && <>{head("Due")}{head("Status")}</>}</div>
+        <div role="row" className={cn("grid pb-2 text-sm font-medium text-muted-foreground", columns)}>{head("Issue")}{head("Who")}{hasSizes && head("Size")}{isDue && <>{head("Due")}{head("Status")}</>}</div>
       </div>
       <div role="rowgroup" className="divide-y divide-border border-t border-border">
         {issues.map((issue) => {
@@ -71,7 +71,7 @@ export function IssuesTable({ issues, label, notes, columns = COLUMNS, isDue = t
               </div>
               <div className="order-3 col-span-2 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground md:contents md:text-base">
                 <span role="cell" className="min-w-0 wrap-anywhere md:text-foreground">{who(issue)}</span>
-                <span role="cell" className="max-md:before:content-['·_'] md:text-foreground">{issue.size ? SIZES[issue.size].name : "No size"}</span>
+                {hasSizes && <span role="cell" className="max-md:before:content-['·_'] md:text-foreground">{issue.size ? SIZES[issue.size].name : "No size"}</span>}
                 {isDue && <span role="cell" className="max-md:before:content-['·_'] md:text-foreground">{issue.due ? DAY.format(issue.due) : `Week ${issue.week}`}</span>}
               </div>
               {isDue && <span role="cell" className="order-2 md:order-none"><Status is={issue.is} /></span>}

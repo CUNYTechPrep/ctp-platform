@@ -46,6 +46,8 @@ function TeamFrame({ frame, teams, team, page, who, children }: TeamPageProps & 
   );
 }
 
+/** For the pages with a part that's also on other teams' page of this sprint. A partner's team isn't there. */
+export const othersSee = ({ partner }: { partner: boolean }) => (partner ? "" : " Other teams see the goal, the roles and, in a public repo, the issues of the sprint.");
 export const TRACK_SEES = "Your team, and the TAs, instructors and staff of your track.";
 const YOU_SEE = (
   <>

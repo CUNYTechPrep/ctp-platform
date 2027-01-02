@@ -8,7 +8,7 @@ import { can, fellowsOf, isOnStaff } from "../permissions";
 import type { Standup } from "../standup/notes";
 import { standupIsOpen, standupsOf } from "../standup/service";
 import type { Role } from "../roles";
-import { boardPlaces, type BoardPlace } from "./access";
+import { boardPlaces, type BoardPlace, type Place } from "./access";
 import { sprintOf, sprintWeeks } from "./board";
 import { classesOf } from "./classes";
 import { doneWeeks } from "./homework";
@@ -23,7 +23,7 @@ export async function workPlaces(db: Db, viewer: HomeworkViewer, who: Parameters
   return places.filter((place) => mayOpenWork(viewer, who, place));
 }
 /** The same question for one board that someone may open. */
-export const mayOpenWork = (viewer: HomeworkViewer, who: Parameters<typeof can>[0], place: BoardPlace) => canReadSection(viewer, place) || can(who, fellowsOf(place.track));
+export const mayOpenWork = (viewer: HomeworkViewer, who: Parameters<typeof can>[0], place: Place) => canReadSection(viewer, place) || can(who, fellowsOf(place.track));
 
 export type WorkRow = { name: string; roles: string[]; /** Null when nothing says which GitHub account is theirs. */ work: PersonsWork | null; /** Whether they're done with that week's homework. Null without any, or for someone who may not read it. */ homework: boolean | null; /** What they said at the team's standup. */ standup: Standup };
 export type WorkTeam = { id: string; name: string; noProject: boolean; /** It has a plan here to open. */ plansHere: boolean; project: string; hasRepo: boolean; /** Null without the app on its repo. */ plan: { done: number; all: number; finished: boolean } | null; /** The week of the standup below: this week's, or the one before until an hour before its class. Null before the first. */ standup: number | null; people: WorkRow[] };

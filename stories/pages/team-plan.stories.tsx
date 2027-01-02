@@ -37,7 +37,7 @@ export const Planning: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Sprint 1", "Sprint 2"]);
-    await expect(within(canvas.getByRole("navigation", { name: "Pages of the sprint" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Standup"]);
+    await expect(within(canvas.getByRole("navigation", { name: "Pages of the sprint" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Standup", "Every team"]);
     await expect(canvas.getByText(/Is it still true\?/)).toBeVisible();
     await expect(canvas.getByText("Search works for every campus.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Plan the sprint" })).toHaveAttribute("href", "/me/sprint/planning?sprint=2");

@@ -99,7 +99,7 @@ export const Planning: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/Under All teams, the teams that share your repo see which issues you have\./)).toBeVisible();
     const tabs = within(canvas.getByRole("navigation", { name: "Pages of the sprint" }));
-    await expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Standup"]);
+    await expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual(["This sprint", "Planning", "Standup", "Every team"]);
     await expect(tabs.getByRole("link", { name: "Planning" })).toHaveAttribute("aria-current", "page");
     await expect(within(canvas.getByRole("navigation", { name: "Pages of Planning" })).getByRole("link", { name: "Goal and work" })).toHaveAttribute("aria-current", "page");
     // Publish is far down on a phone.

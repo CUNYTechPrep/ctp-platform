@@ -29,7 +29,7 @@ export function TeamView({ section: cameFrom, from, worried = false, sprint, not
       title={(sprint ?? notes)!.name}
       description={sprint?.cohort}
       back={{ href: `/me/teams/work?${new URLSearchParams({ ...about, ...(from && { week: from }), ...way })}#team-${encodeURIComponent((sprint ?? notes)!.id)}`, text: "Teams this week" }}
-      who={sprint ? "The team sees its sprints too, and so do the TAs, instructors and staff of its track." : NOTES_ARE_FOR}
+      who={sprint ? "The team sees its sprints too, and so do the TAs, instructors and staff of its track. Other teams only see the goal, the roles and, in a public repo, the issues." : NOTES_ARE_FOR}
     >
       {sprint && notes && (
         <AdvancementCard id="notes" title="Team notes" who={NOTES_ARE_FOR}>
