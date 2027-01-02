@@ -13,6 +13,7 @@ import { chromium } from "playwright";
 import { COMBOS, SEEDED_WORK, VIEWERS, REQUIRED_PROFILES } from "./config.mjs";
 import { buildApiJobs, buildPageJobs, discoverRoutes, takePart, validateExpectations } from "./discover.mjs";
 import { UNKNOWN_URL } from "./expect.mjs";
+import { axeReasons, findProblems } from "./axe.mjs";
 import { judgeApi, judgePage } from "./checks.mjs";
 import { judgeCrowd, openAtOnce } from "./crowd.mjs";
 import { launchChromium, visit } from "./browse.mjs";
@@ -174,6 +175,7 @@ export async function runGate(options) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(job);
     }
+    const axeMs = [];
     const tasks = [...groups.values()].map((group) => async () => {
       const combo = group[0].combo;
       const scheme = COMBOS[combo].scheme;
@@ -188,10 +190,17 @@ export async function runGate(options) {
             continue;
           }
           const shot = join(screenshotDir, `${safeName(`${job.route}-${job.name}-${job.viewer}-${combo}`)}.png`);
+          let problems = [];
           const { ok, reasons, obs } = await visit(context, {
             origin: worker.origin,
             path: job.path,
-            judge: (o) => judgePage({ expect: job.expect, scheme, obs: o }),
+            act: job.expect.kind === "page" && combo === "desktop-light" ? async (tab) => { const from = Date.now(); problems = await findProblems(tab); axeMs.push(Date.now() - from); } : undefined,
+            judge: (o) => {
+              const { reasons } = judgePage({ expect: job.expect, scheme, obs: o });
+              if (o.actError) reasons.push(`the accessibility check couldn't run: ${o.actError}`);
+              reasons.push(...axeReasons(problems));
+              return { ok: reasons.length === 0, reasons };
+            },
             screenshotPath: shot,
           });
           results.push({
@@ -213,6 +222,7 @@ export async function runGate(options) {
       }
     });
     await runPool(tasks, concurrency);
+    log(`axe: ${axeMs.length} pages, ${axeMs.reduce((a, b) => a + b, 0)} ms, slowest ${Math.max(0, ...axeMs)} ms`);
 
     // Last, and alone, so the number of people is the only thing it depends on.
     if (crowdJob) {
