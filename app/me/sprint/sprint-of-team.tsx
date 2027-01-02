@@ -91,7 +91,7 @@ export const PointsLeft = ({ team: { id, work, stage } }: { team: TeamSprintPage
   work && stage !== "plan" && (work.burndown || featuresOf(work).length > 0) ? (
     <AdvancementCard id={`points-${id}`} title="Points left" wide>
       {work.burndown ? <Burndown data={work.burndown} /> : <p>Every feature of this sprint was done before it started.</p>}
-      {work.weeks.some(({ others }) => others.length > 0) && <p className="text-sm text-muted-foreground">Only features count here. This sprint also has bugs, chores or docs.</p>}
+      {work.weeks.some(({ others }) => others.length > 0) && <p className="text-sm text-muted-foreground">Only features count here. This sprint also has bugs, chores, docs or live coding.</p>}
     </AdvancementCard>
   ) : null;
 

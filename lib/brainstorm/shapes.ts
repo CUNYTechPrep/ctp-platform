@@ -45,6 +45,8 @@ export type BoardPage = BoardView & {
   repoUrl: string | null;
   /** Its repo has CTP's GitHub app, so its issues are on the board. */
   hasIssues: boolean;
+  /** The team can give a card to the instructor of its class. */
+  canLive: boolean;
   /** The team's own labels in a repo it shares. */
   labels: string[];
   /** Open issues that a card can wait for, also of the other teams of its app. */

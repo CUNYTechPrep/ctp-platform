@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MAX_IDEA, MAX_TITLE, samePlace, spotOf, writtenIn, type Card, type Place, type Step, type SuggestionView } from "@/lib/brainstorm/board";
 import { adviceOn, formUrl } from "@/lib/brainstorm/draft";
 import { PAUSE, type BoardAnswer, type BoardPage } from "@/lib/brainstorm/shapes";
+import { INSTRUCTOR, LIVE_NAME } from "@/lib/team-plan/live";
 import { cn } from "@/lib/utils";
 
 import { CardForm } from "./card-form";
@@ -230,9 +231,9 @@ export function Board({ first, canPublish, newIssue, onward }: { first: BoardPag
       </ul>
     );
   const spot = (place: Place, name: string, children: ReactNode, className?: string) => (
-    <Spot key={name} name={name} takes={held !== null && !samePlace(held.place, place) && (place !== null || held.unsorted)} asks={dragged === null} onPut={() => void put(place, name)} className={className}>{children}</Spot>
+    <Spot key={name} name={name} takes={held !== null && (!samePlace(held.place, place) || (place === "backlog" && held.live)) && (place !== null || held.unsorted)} asks={dragged === null} onPut={() => void put(place, name)} className={className}>{children}</Spot>
   );
-  const lanes = [...members.map(({ id: member, name, you }) => ({ member: member as string | null, name: you ? `${name} (you)` : name, load: points(page.points[member] ?? 0, cards.filter((card) => card.with.includes(name)).length) })), { member: null, name: "Nobody yet", load: "" }];
+  const lanes = [...members.map(({ id: member, name, you }) => ({ member: member as string | null, name: you ? `${name} (you)` : name, load: points(page.points[member] ?? 0, cards.filter((card) => card.with.includes(name)).length) })), { member: null, name: "Nobody yet", load: "" }, ...(page.canLive ? [{ member: INSTRUCTOR, name: LIVE_NAME, load: "Your instructor codes it in class. It counts for no points." }] : [])];
   const tray = cards.filter(({ place }) => place === null);
   const backlog = cards.filter(({ place }) => place === "backlog");
   const waiting = cards.filter(({ url, changes }) => url === null || changes.length > 0);

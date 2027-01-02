@@ -12,6 +12,8 @@
     { "name": "size: medium", "color": "7fc98a", "description": "2 points. A few days, and what an issue without a size counts as" },
     { "name": "size: large", "color": "2f8f46", "description": "4 points. The whole sprint. See whether it can be split" },
 
+    { "name": "live coding", "color": "bfdadc", "description": "For the instructor to code live in class" },
+
     { "name": "carried over: sprint 1", "color": "fbca04", "description": "Planned for that sprint and not done in it" },
     { "name": "carried over: sprint 2", "color": "fbca04", "description": "Planned for that sprint and not done in it" },
     { "name": "carried over: sprint 3", "color": "fbca04", "description": "Planned for that sprint and not done in it" },

@@ -82,7 +82,7 @@ describe("the menu of each role", () => {
   it("keeps voting and placing about teams under one entry, and only what each may open", () => {
     const tabs = (more: object) => titles(menuFor(facts(["TA"], { viewer: viewer([["TA"]]), ...more })).teams);
     expect(tabs(TEACHER)).toEqual(["This week", "Pitches"]);
-    expect(tabs({ ...TEACHER, teaches: true })).toEqual(["This week", "Pitches", "Placing"]);
+    expect(tabs({ ...TEACHER, teaches: true })).toEqual(["This week", "Pitches", "Live coding", "Placing"]);
   });
 });
 
