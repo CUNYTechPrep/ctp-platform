@@ -1,6 +1,6 @@
 # Observability on Cloudflare, without who opened what
 
-- **Status:** Proposed
+- **Status:** Proposed. That there's no script in the browser is changed by [Browsers send how long a page took, by kind of page](2027-01-02-page-speed-from-the-browser.md)
 - **Date:** 2026-12-27
 
 ## Context

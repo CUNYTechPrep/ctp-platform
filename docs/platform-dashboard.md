@@ -48,6 +48,7 @@ A feature can have cards, a view, or both.
 | --- | --- | --- |
 | `read.uses("/events")` | How often each page under `/events` opened and each change was sent, by day and result | Cloudflare's counts |
 | `read.speeds("/events")` | How long they took: `middle` is P50, the usual time. `slow` is P95: 19 of 20 were faster | Cloudflare's counts |
+| `read.browserSpeeds("mainContent", "/events")` | The same two times, for what [the browser measured](observability.md#how-long-pages-take-in-the-browser): `firstContent`, `mainContent` or `response` | Cloudflare's counts |
 | `read.problems("events.")` | How often each problem was logged with `logError()`, always the last seven days | Cloudflare's logs |
 | `read.events("events.rsvp.")` | Your [product events](events.md), by day | Our database |
 | `read.db` | Your own tables | Our database |
@@ -87,7 +88,7 @@ has traces, which show the slow step ([observability.md](observability.md#where-
 
 ## Sample data
 
-On your own computer nothing is counted, so `uses`, `speeds` and `problems` are made up, and each card with them says **Sample data**.
+On your own computer nothing is counted, so `uses`, `speeds`, `browserSpeeds` and `problems` are made up, and each card with them says **Sample data**.
 They're in `lib/observability/sample.ts`. Product events and your tables are what's in your own database.
 
 A deployed site never has sample data. Without its settings a card says it's not connected.
