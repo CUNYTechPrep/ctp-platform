@@ -38,6 +38,7 @@ Every cohort has both, and `lib/semesters.ts` has every rule about them.
 
 `droppedAt` and `droppedById` on the place say that a fellow was dropped. `lib/cohorts/drop.ts` sets them, and
 `lib/cohorts/dropped.ts` has every query about what that means. Nothing is deleted, so undoing it brings everything back.
+Fellows read about it in [their help](../content/docs/your-account.mdx#when-you-stop-during-a-cohort).
 
 | What | While they're dropped |
 | --- | --- |

@@ -185,7 +185,7 @@ staff give the role ([permissions.md](permissions.md#instructors-and-tas)). The 
 
 Someone whose account was removed stays out, also when they're still in the file. The script says who it left out.
 
-In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair and Jonah Weiss are its
+In the made-up data for development, Maya Okafor is a fellow in the Friday section, Priya Nair and Jonah Weiss are its
 TAs, and Carlos Benitez and Ines Duarte are the instructors. The class dates move with the day you
 seed, so Week 2 is always open.
 

@@ -2,6 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-27
+- **Changed since:** finishing a cohort pauses its fellows' keys, by [Finishing a cohort pauses its fellows' keys, except a team's](2026-12-27-finishing-a-cohort-pauses-keys.md)
 
 ## Context
 
