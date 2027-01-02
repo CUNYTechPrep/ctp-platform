@@ -151,7 +151,7 @@ If teams keep needing the same thing, that's a sign it should have an open funct
 
 It only answers for PRs into `main`. A stacked PR gets its answer when its base becomes `main`. The approval has to be for the
 newest commit, and from after the last time the PR's base changed. Ryan's own PRs pass without one, as long as nobody else pushed to the
-branch or changed the base, and the comment is there all the same.
+branch and Ryan was the last to change the base, if it changed. The comment is there all the same.
 
 Didn't get an answer? **Actions → Protected code → Run workflow**, with the PR's number.
 
