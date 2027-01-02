@@ -9,6 +9,7 @@ import { DocsSwitch } from "@/components/docs/docs-switch";
 import { docsComponents } from "@/components/docs/docs-text";
 import { requireUser } from "@/lib/auth/session";
 import { loadMenu } from "@/lib/docs/load-menu";
+import { mayOpen } from "@/lib/docs/menu";
 import { loadDocSets } from "@/lib/docs/sets";
 import { source } from "@/lib/docs/source";
 
@@ -16,19 +17,25 @@ export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug?: string[] }> };
 
+/** The page at this address, or undefined when there's none for this reader. */
+async function pageAt(slug: string[] | undefined) {
+  const page = source.getPage(slug);
+  return page && mayOpen({ url: page.url, for: page.data.for }, await loadMenu()) ? page : undefined;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const page = source.getPage((await params).slug);
+  const page = await pageAt((await params).slug);
   return { title: `${page?.data.title ?? "Page not found"} | CTP Engineering Platform` };
 }
 
-// The help pages, from content/docs. Everyone signed in can open each one. The
-// menu and the search show the ones for them (lib/docs/audience.ts).
+// The help pages, from content/docs. Everyone signed in can open each one, except
+// the ones for `program`. The menu and the search show the ones for them (lib/docs/audience.ts).
 export default async function DocsPage({ params }: Props) {
   const { slug } = await params;
   await requireUser(["/docs", ...(slug ?? [])].join("/"));
   // It was called Brainstorm before.
   if (slug?.join("/") === "brainstorm") redirect("/docs/planning");
-  const page = source.getPage(slug);
+  const page = await pageAt(slug);
   if (!page) notFound();
   const [{ body: Body, toc }, menu, sets] = await Promise.all([page.data.load(), loadMenu(), loadDocSets()]);
   const groups = menu ?? [];

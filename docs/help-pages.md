@@ -16,6 +16,7 @@ one MDX file each. Why it's built this way:
 | `for` | Who gets it in their menu and search |
 | --- | --- |
 | `members` | Everyone signed in |
+| `program` | Fellows, TAs, instructors and CTP staff. Nobody else can open it |
 | `homework` | Fellows, TAs and instructors in a section |
 | `reviewers` | TAs and instructors in a section now |
 | `instructors` | Instructors |
@@ -23,8 +24,8 @@ one MDX file each. Why it's built this way:
 
 A page for two of them names both: `for: [staff, instructors]`.
 
-This is a filter and not a lock. The files are public, and a link to a page opens for
-anyone signed in. Never put a real person, a real homework problem, a hint or a secret in one.
+This is a filter and not a lock: a link to a page opens for anyone signed in. Only `program` is a lock too. Someone else gets
+"not found", also with a link. It doesn't hide the words, because every file here is public on GitHub. So never put a real person, a real homework problem, a hint or a secret in one.
 The help icon next to a key action (`components/ctp/help-icon.tsx`) goes to the part named in `lib/docs/help-for.ts`. Change it there when you change a heading.
 
 Link only to pages that the same readers have in their menu. A test checks that.
@@ -33,7 +34,7 @@ Running text is `max-w-reading` wide (`app/globals.css`), about 68 characters a 
 
 ## Policies
 
-The pages under **Policies** in the menu are a list: [policies](../content/docs/policies.mdx) for everyone, and two for
+The pages under **Policies** in the menu are a list: [policies](../content/docs/policies.mdx) for everyone, and two for the program:
 [class and homework](../content/docs/class-policies.mdx) and [using AI](../content/docs/ai-policies.mdx). **Policies** in the menu under your name opens the first one.
 
 - **A rule lives on the page that explains it.** Here it's a line or two with a link to that page. A test checks that each line has one, and that

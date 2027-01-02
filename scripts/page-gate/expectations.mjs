@@ -26,6 +26,9 @@ const PLATFORM_DASHBOARD = { "signed-out": redirect("/sign-in"), fellow: page(),
 /** The code runner's own pages: fellows and staff, and TAs and instructors (lib/auth/program.ts has tests for those). */
 const PROGRAM_ONLY = { "signed-out": redirect("/sign-in"), fellow: page(), partner: status(403), staff: page() };
 
+/** The help pages for the program only. Someone else gets the page for an address that isn't there. */
+const PROGRAM_HELP = { ...PROGRAM_ONLY, partner: status(404) };
+
 /** Homework: for people in a section (the seeded fellow and staff are). Nobody else learns that it exists. */
 const SECTION_ONLY = {
   "signed-out": redirect("/sign-in"),
@@ -497,8 +500,8 @@ export const PAGES = {
       { name: "help, with demos", path: "/docs/interview-problems", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
       { name: "help, the levels", path: "/docs/levels", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
       { name: "help, policies", path: "/docs/policies", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
-      { name: "help, policies for class and homework", path: "/docs/class-policies", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
-      { name: "help, policies for using AI", path: "/docs/ai-policies", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
+      { name: "help, policies for class and homework", path: "/docs/class-policies", matrix: ["desktop-light", "mobile-dark"], expect: PROGRAM_HELP },
+      { name: "help, policies for using AI", path: "/docs/ai-policies", matrix: ["desktop-dark", "mobile-light"], expect: PROGRAM_HELP },
       { name: "help, drawing", path: "/docs/drawings", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
       { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
