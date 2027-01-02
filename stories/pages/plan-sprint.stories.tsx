@@ -128,6 +128,7 @@ export const SharesItsRepo: Story = {
     await expect(within(canvas.getByRole("navigation", { name: "Pages of Planning" })).getByRole("link", { name: "All teams" })).toHaveAttribute("href", "/me/sprint/planning/all-teams?sprint=2");
     await expect(rowsOf(canvas, "Taken by another team")).toEqual(["Saved rooms #40Taken by Early Birdsnow with noor-haddadThu, Mar 11"]);
     await expect(canvas.getByText("One issue left your Backlog.")).toBeVisible();
+    await expect(canvas.getByText(/Under All teams, the teams that share your repo see which issues you have\./)).toBeVisible();
     await expect(canvas.getByText(/Talk to whoever has it now\.$/)).toBeVisible();
   },
 };

@@ -54,6 +54,9 @@ const Tabs = ({ of, current }: { of: PlanPageProps; current: PageId }) => (
   <PageTabs label="Pages of Planning" pages={PAGES.filter(({ id }) => id !== "all" || of.shares).map(({ id }) => ({ url: addressIn(of)(id), title: textOf(id, of.sprint) }))} current={addressIn(of)(current)} />
 );
 
+/** For a team that shares its repo. */
+const OTHERS_SEE = "Under All teams, the teams that share your repo see which issues you have.";
+
 /** The steps of planning a sprint have the same frame: which sprint, its classes, and the other steps. */
 function PlanFrame({ step, who, wide, backlog, children, ...page }: PlanPageProps & Pick<DashboardFrameProps, "wide"> & { step: PlanStepId; /** When it isn't who sees the rest of the plan. */ who?: ReactNode; /** What's for later, for a sprint that they can't plan yet. */ backlog?: ReactNode; children: ReactNode }) {
   const { sprint: team, teams } = page;
@@ -62,7 +65,7 @@ function PlanFrame({ step, who, wide, backlog, children, ...page }: PlanPageProp
   const classes = starts && ends && (starts.getTime() === ends.getTime() ? ` The class is on ${DAY.format(starts)}.` : weeks.length === 2 ? ` The classes are on ${DAY.format(starts)} and ${DAY.format(ends)}.` : ` The first class is on ${DAY.format(starts)}, and the last on ${DAY.format(ends)}.`);
   const steps = <div data-wide="" className={`grid min-w-0 gap-8 ${wide ? "" : READING}`}>{children}</div>;
   return (
-    <SprintFrame {...page} page="planning" at={path} wide={wide} who={who ?? `${TRACK_SEES}${step === "roles" ? " CTP staff can see in the audit log who changed a role." : ""}`}>
+    <SprintFrame {...page} page="planning" at={path} wide={wide} who={who ?? `${TRACK_SEES}${step === "roles" ? " CTP staff can see in the audit log who changed a role." : step === "work" && page.shares ? ` ${OTHERS_SEE}` : ""}`}>
       <KeepSprint sprint={sprint} />
       <Sprints base={path} team={team} kept={teams.length > 1 ? { team: id } : {}} />
       <div className="grid gap-4">
@@ -105,6 +108,7 @@ export function WorkPage({ work, adds = false, ...props }: PlanPageProps & { wor
   const { sprint: team, teams, team: { id, repoLabels = [] } } = props;
   const { work: has, open, coming, plan, tryNow, taken, partner } = team;
   const next = stepOf(props, "roles");
+  const onward = <Button asChild className="w-fit"><Link href={next.href}>Go on to {next.text}</Link></Button>;
   const board = work?.is === "board" ? work.page : null;
   /** They plan it on this page, and the Backlog is in the same list. */
   const plansHere = work !== null;
@@ -141,6 +145,7 @@ export function WorkPage({ work, adds = false, ...props }: PlanPageProps & { wor
       who={board ? (
         <>
           Everyone on {board.name} sees this board. CTP staff have no page with it. The goal is part of the plan, so the TAs, instructors and staff of your track can read that. The AI gets the board and your ideas, without names, and CTP may be able to read that in the account of its AI.{" "}
+          {props.shares && `${OTHERS_SEE} `}
           {board.shares.length > 0 && `You and the AI also get the titles of issues that ${new Intl.ListFormat("en").format(board.shares)} planned. `}
           <Link href="/docs/planning#who-sees-it" className={LINK}>Who sees what</Link>
         </>
@@ -154,7 +159,7 @@ export function WorkPage({ work, adds = false, ...props }: PlanPageProps & { wor
       )}
       {backlog}
       {board && <p className="max-w-3xl">Collect ideas together, turn them into cards, and say who does what by when.</p>}
-      {work?.is === "board" ? <Board key={`${team.id} ${team.sprint}`} first={work.page} canPublish={work.canPublish} newIssue={newIssue} />
+      {work?.is === "board" ? <Board key={`${team.id} ${team.sprint}`} first={work.page} canPublish={work.canPublish} newIssue={newIssue} onward={open.plan && onward} />
         : work?.is === "pick" ? <WorkToPick key={`${team.id} ${team.sprint}`} pick={work.page} newIssue={newIssue} /> : null}
       {has && others.length > 0 && (
         <AdvancementCard id="also" title="Also in the Backlog">
@@ -164,7 +169,7 @@ export function WorkPage({ work, adds = false, ...props }: PlanPageProps & { wor
       )}
       {has && plansHere && <p className="text-sm text-muted-foreground">Change an issue on GitHub, and it changes here. <GitHubLink href={`${has.url}/issues`} /></p>}
       {!has && !partner && <NoApp team={team} />}
-      {open.plan && <Button asChild className="w-fit"><Link href={next.href}>Go on to {next.text}</Link></Button>}
+      {open.plan && !board && onward}
     </PlanFrame>
   );
 }
