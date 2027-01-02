@@ -42,7 +42,8 @@ export const Fellow: Story = {
     await waitFor(() => expect(item).toBeVisible());
     // Seeing it, changing it and how they sign in are one page.
     await expect(item).toHaveAttribute("href", "/me/profile");
-    await expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+    await expect(screen.getByRole("menuitem", { name: "Policies" })).toHaveAttribute("href", "/docs/policies");
+    await expect(screen.getAllByRole("menuitem")).toHaveLength(3);
     // The dashboard is the first of the menu on the left.
     await expect(screen.queryByRole("menuitem", { name: "Your dashboard" })).toBeNull();
     await expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
@@ -61,6 +62,8 @@ export const Staff: Story = {
     const screen = within(document.body);
     await userEvent.click(canvas.getByRole("button", { name: "Account menu for CB Carlos Benitez" }));
     await waitFor(() => expect(screen.getByRole("menu")).toBeVisible());
+    // The policies are for everyone.
+    await expect(screen.getByRole("menuitem", { name: "Policies" })).toBeVisible();
     // What staff do is all in the menu on the left.
     await expect(screen.queryByRole("menuitem", { name: "Admin" })).toBeNull();
     await userEvent.keyboard("{Escape}");
