@@ -106,7 +106,7 @@
 /lib/auth/                        @shiftyp
 #   open: withAuth withViewer viewerOf authClient AFTER_SIGN_IN DASHBOARD OWN_PROFILE signInHref HUMAN_CHECK_MESSAGE RATE_LIMIT_MESSAGE
 #   checks: getSession loadSession requireUser requireRole requirePermission
-#   checks: requireDevelopmentHelp requireDevelopmentHelpOrChecks isInProgram
+#   checks: requireRunnerPages isInProgram
 #   rules: safeNextPath
 /lib/permissions.*                @shiftyp
 #   open: PERMISSIONS ALL_PERMISSIONS isPermission STAFF_ROLES STAFF_ROLE_LABELS TRACKS TRACK_LABELS

@@ -3,8 +3,9 @@
 
 import { z } from "zod";
 
+import { INSTRUCTOR } from "../team-plan/live";
 import { pointsOf, type Size } from "../team-plan/sizes";
-import { placeOnGitHub, settle, spotOf, viewOf, type Board, type Facts, type Step } from "./board";
+import { isWithInstructor, placeOnGitHub, settle, spotOf, viewOf, type Board, type Facts, type Step } from "./board";
 import type { BoardPage, Week } from "./shapes";
 
 /** GitHub's number of the repo, and the issue's own. A card that isn't on GitHub has no such name. */
@@ -28,10 +29,12 @@ export type PickCard = {
   title: string;
   url: string;
   size: Size | null;
-  /** Null in the Backlog. */
+  /** Null in the Backlog. The member can be INSTRUCTOR. */
   spot: { member: string | null; week: number } | null;
   /** Others on the team that GitHub has on it. */
   with: string[];
+  /** It's in the Backlog, and still has the label for live coding. */
+  live: boolean;
   /** The sprint it's left from. */
   left: number | null;
   /** Something here isn't on GitHub yet. */
@@ -44,13 +47,13 @@ export type PickPage = {
   sprint: number;
   weeks: Week[];
   members: { id: string; name: string; you: boolean }[];
+  /** The team can give an issue to the instructor of its class. */
+  canLive: boolean;
   cards: PickCard[];
   /** By person. */
   points: Record<string, number>;
   /** Issues of this sprint that are done already. */
   done: number;
-  /** Cards on the team's board in Brainstorm with something that this doesn't put on GitHub. */
-  waits: number;
   publishing: BoardPage["publishing"];
 };
 
@@ -74,9 +77,7 @@ export function picksToSend(board: Board, facts: Facts): Board {
   return { ...picks, changes: Object.fromEntries(Object.entries(picks.changes).filter(([key, change]) => !onlyName(key, change, facts))) };
 }
 
-const isMore = ({ title, add, close, blockedBy }: Board["changes"][string]) => title !== undefined || add !== undefined || close === true || (blockedBy?.length ?? 0) > 0;
-
-export function pickOf(before: Board, facts: Facts): Pick<PickPage, "cards" | "points" | "done" | "waits"> {
+export function pickOf(before: Board, facts: Facts): Pick<PickPage, "canLive" | "cards" | "points" | "done"> {
   const all = settle(before, facts);
   const board = onlyPicks(all);
   const sends = picksToSend(all, facts).changes;
@@ -86,20 +87,20 @@ export function pickOf(before: Board, facts: Facts): Pick<PickPage, "cards" | "p
   const closes = new Set(Object.entries(all.changes).flatMap(([key, { close }]) => (close ? [key] : [])));
   const cards = view.cards.filter(({ key }) => !closes.has(key));
   const points: PickPage["points"] = {};
-  for (const { place, size } of cards) { const member = spotOf(place)?.member; if (member) points[member] = (points[member] ?? 0) + pointsOf(size); }
+  for (const { place, size } of cards) { const member = spotOf(place)?.member; if (member && member !== INSTRUCTOR) points[member] = (points[member] ?? 0) + pointsOf(size); }
   return {
-    cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried }) => (number === null || url === null ? [] : [{ key, ...(kinds.get(key) && { kind: kinds.get(key)! }), number, title, url, size, spot: spotOf(place), with: others, left: carried, changed: sends[key] !== undefined, noAccount: board.changes[key] !== undefined && sends[key] === undefined }])),
+    canLive: facts.canLive === true,
+    cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried, live }) => (number === null || url === null ? [] : [{ key, ...(kinds.get(key) && { kind: kinds.get(key)! }), number, title, url, size, spot: spotOf(place), with: others, live, left: carried, changed: sends[key] !== undefined, noAccount: board.changes[key] !== undefined && sends[key] === undefined }])),
     points,
     done: view.done,
-    waits: all.drafts.length + Object.values(all.changes).filter(isMore).length,
   };
 }
 
 /** Where a ticked issue goes: the first of these weeks whose class is still to come. */
 export const firstWeek = (weeks: readonly Week[], now: Date): number => (weeks.find(({ due }) => new Date(due) > now) ?? weeks.at(-1)!).week;
 
-/** The step on the board. One that's left from an earlier sprint goes back to where it was when it's unticked, so nothing about it goes to GitHub. */
+/** The step on the board. One that's left from an earlier sprint goes back to where it was when it's unticked, so nothing about it goes to GitHub. One from live coding goes to the Backlog, because its label has to go. */
 export function toStep(step: PickStep["step"], facts: Facts): Step {
   const issue = step.is === "move" && step.place === "backlog" ? facts.issues.find(({ key }) => key === step.card) : undefined;
-  return step.is === "move" && issue && placeOnGitHub(issue, facts) === null ? { ...step, place: null } : step;
+  return step.is === "move" && issue && !isWithInstructor(issue, facts) && placeOnGitHub(issue, facts) === null ? { ...step, place: null } : step;
 }

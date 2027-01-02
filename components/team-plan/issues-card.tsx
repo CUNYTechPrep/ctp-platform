@@ -40,8 +40,9 @@ const when = ({ is, due }: PlanClash) => ({ late: `, which was due ${due ? DAY.f
 const WaysOut = () => <Link href="/docs/your-team#two-features-in-each-others-way" className={LINK}>Three ways out</Link>;
 
 /** What's in the way of one issue, a line each. */
-export function notesOf({ is, pulls, waitsFor, holdsUp }: SprintIssue, forTeam: boolean): ReactNode[] {
+export function notesOf({ is, live, pulls, waitsFor, holdsUp }: SprintIssue, forTeam: boolean): ReactNode[] {
   return [
+    ...(live && forTeam && is === "late" ? [<span key="live">Your instructor didn&apos;t finish it in class. Put it back in the Backlog on Planning, or give it another class there.</span>] : []),
     ...pulls.map(({ number, url, waits }) => <span key={`pull ${number}`}><AppLink href={url} className={LINK}>Pull request #{number}</AppLink>: {lower(waits)}{forTeam && is === "late" && /no review yet/i.test(waits) && ". Who can look today?"}</span>),
     ...waitsFor.map((clash) => <span key={clash.line.id}>Waits for <Outside href={clash.by.url}>{clash.by.title}</Outside>{clash.by.team && ` of ${clash.by.team}`}{when(clash)}.{forTeam && <> {clash.by.team && "Talk to them. "}<WaysOut /></>}</span>),
     ...holdsUp.map((clash) => <span key={clash.line.id}>{clash.blocked.team} waits for it, for <Outside href={clash.blocked.url}>{clash.blocked.title}</Outside>.{forTeam && <> <WaysOut /></>}</span>),

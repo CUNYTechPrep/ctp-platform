@@ -1,8 +1,9 @@
 // What's worth a look on a new card, and GitHub's own form with the card in it. Advice only: nothing here stops anyone. Pure.
 
+import { INSTRUCTOR, LIVE } from "../team-plan/live";
 import { sizeLabel } from "../team-plan/sizes";
 import { mostAlike, wordsOf } from "./alike";
-import type { Card, CardLink } from "./board";
+import { spotOf, type Card, type CardLink } from "./board";
 
 /** One line for each thing it says has to be true. */
 const parts = (done: string) => done.split(/\n|(?<=[.;])\s+/).filter((part) => wordsOf(part).size > 0);
@@ -27,7 +28,7 @@ export function issueBody({ text, blockedBy }: Pick<Card, "text" | "blockedBy">)
 }
 /** GitHub's form for a new issue, filled in. Nothing is sent until someone presses the button there. */
 export function formUrl(repoUrl: string, card: Pick<Card, "title" | "text" | "blockedBy" | "type" | "size" | "place">, own: readonly string[]): string {
-  const labels = [card.type, card.size && sizeLabel(card.size), ...own].filter(Boolean);
+  const labels = [card.type, card.size && sizeLabel(card.size), spotOf(card.place)?.member === INSTRUCTOR && LIVE, ...own].filter(Boolean);
   const fields = new URLSearchParams({ title: card.title, body: issueBody(card), ...(labels.length > 0 && { labels: labels.join(",") }), ...(card.place && card.place !== "backlog" && { milestone: `Week ${card.place.week}` }) });
   return `${repoUrl.replace(/\/+$/, "")}/issues/new?${fields}`;
 }

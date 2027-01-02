@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { DocsNav } from "@/components/docs/docs-nav";
@@ -26,6 +26,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function DocsPage({ params }: Props) {
   const { slug } = await params;
   await requireUser(["/docs", ...(slug ?? [])].join("/"));
+  // It was called Brainstorm before.
+  if (slug?.join("/") === "brainstorm") redirect("/docs/planning");
   const page = source.getPage(slug);
   if (!page) notFound();
   const [{ body: Body, toc }, menu, sets] = await Promise.all([page.data.load(), loadMenu(), loadDocSets()]);
@@ -33,7 +35,7 @@ export default async function DocsPage({ params }: Props) {
   const isStart = page.url === "/docs";
   return (
     <>
-    <DocsSwitch sets={sets} current="platform" />
+    <DocsSwitch sets={sets} current="help" />
     <div data-folds-menu className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <div className="grid content-start gap-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:p-1">
         <DocsSearch />

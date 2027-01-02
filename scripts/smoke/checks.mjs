@@ -28,15 +28,15 @@ export const CHECKS = [
 
   { who: "fellow", route: "/me", path: "/me", expect: page(), sees: [heading("Your dashboard"), seen("heading", "This week")] },
   { who: "fellow", route: "/homework", path: "/homework", expect: page(), sees: [heading("Homework"), seen("link", /Coat check/)] },
-  { who: "fellow", route: "/me/team", path: "/me/team", expect: page(), sees: [heading("Night Owls")] },
-  { who: "fellow", route: "/class-docs", path: "/class-docs", expect: page(), sees: [heading("Syllabus")] },
+  { who: "fellow", route: "/me/sprint", path: "/me/sprint", expect: page(), sees: [heading("Sprint"), seen("link", "Planning")] },
+  { who: "fellow", route: "/syllabus", path: "/syllabus", expect: page(), sees: [heading("Syllabus")] },
   { who: "fellow", route: "/admin/people", path: "/admin/people", expect: status(403), sees: [] },
 
   { who: "ta", route: "/homework/review", path: "/homework/review", expect: page(), sees: [heading("Who turned in what")] },
   { who: "ta", route: "/homework/review/[id]", path: "/homework/review/{work:maya}", expect: page(), sees: [heading("Maya Okafor"), seen("heading", "Their work")] },
   { who: "ta", route: "/teaching/attendance/[id]", path: "/teaching/attendance/{class:friday 2}", expect: page(), sees: [heading(/^Week 2, /)] },
 
-  { who: "instructor", route: "/class-docs/show", path: "/class-docs/show?week=2", expect: page(), sees: [heading(/^Week 2: /)] },
+  { who: "instructor", route: "/syllabus/show", path: "/syllabus/show?week=2", expect: page(), sees: [heading(/^Week 2: /)] },
   { who: "instructor", route: "/teaching/attendance/[id]/wheel", path: "/teaching/attendance/{class:friday 2}/wheel", expect: page(), sees: [heading("Who's next?")] },
   { who: "instructor", route: "/me/teams/work", path: "/me/teams/work", expect: page(), sees: [heading("Teams this week"), seen("heading", "Night Owls")] },
 

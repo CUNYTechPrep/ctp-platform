@@ -12,6 +12,7 @@ const page: TeamPage = {
   done: [],
   turnedIn: null,
   team: "Night Owls",
+  board: "owls",
   people: ["3", "4", "5", "6"].map((id) => ({ id, text: id })),
   sprint: { sprint: 1, weeks: ["Weeks 3 and 4", "Weeks 5 and 6", "Weeks 7 and 8"].map((text, at) => ({ id: String(at + 1), text })) },
   ...TEAM_QUESTIONS,
@@ -42,13 +43,15 @@ type Story = StoryObj<typeof meta>;
 /** Every stop, with a wrong answer in the last one. */
 export const ToTheEnd: Story = {
   play: async ({ canvas }) => {
+    // The board of the team that the tour is about, also for someone on two teams.
+    await expect(canvas.getByRole("link", { name: "Open the board" })).toHaveAttribute("href", "/me/sprint/planning?team=owls");
     const answer = async (stop: string, choice: string) => {
       const part = within(canvas.getByRole("region", { name: stop }));
       await userEvent.click(part.getByRole("radio", { name: choice }));
       await userEvent.click(part.getByRole("button", { name: "Check" }));
       return part;
     };
-    for (const [stop, choice] of [["Who's on it", "5"], ["The sprint", "Weeks 3 and 4"], ["Standup notes", "The TPM of the sprint, for all of us"], ["Brainstorm", "Someone on the team"]] as const) {
+    for (const [stop, choice] of [["Who's on it", "5"], ["The sprint", "Weeks 3 and 4"], ["Standup notes", "The TPM of the sprint, for all of us"], ["Planning", "Someone on the team"]] as const) {
       await answer(stop, choice);
       await waitFor(() => expect(canvas.getByRole("region", { name: `${stop} , done` })).toBeVisible());
     }
@@ -86,7 +89,7 @@ export const NotTurnedIn: Story = {
 export const MoreStopsLater: Story = {
   args: { first: { ...page, done: ["people", "recap"], turnedIn: "Friday, February 12 at 1:00 PM" } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("region", { name: "Brainstorm" })).toBeVisible();
+    await expect(canvas.getByRole("region", { name: "Planning" })).toBeVisible();
     await expect(canvas.queryByRole("radio")).toBeNull();
   },
 };

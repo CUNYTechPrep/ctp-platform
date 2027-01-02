@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
+- **Changed since:** staff also see their notes about the fellow's team next to it, by [Staff take notes on teams, apart from everything fellows see](2026-12-29-staff-notes-on-teams.md). The fellow reads that they exist, and not what they say
 
 ## Context
 

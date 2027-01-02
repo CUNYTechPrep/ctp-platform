@@ -181,12 +181,13 @@ function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typ
     },
     blockers: async (number: number) => (await all(z.array(z.object({ id: z.number() })), `${at}/issues/${number}/dependencies/blocked_by`)).map((one) => one.id),
     block: async (number: number, byId: number) => void (await ask(`${at}/issues/${number}/dependencies/blocked_by`, { method: "POST", body: { issue_id: byId } })),
-    /** The issue with this mark in its text, among the newest ones. */
+    /** The issue with this mark in its text, among the newest ones. With more of them, the oldest. GitHub's list has pull requests too, and none of them is it. */
     async withMark(mark: string): Promise<Saved | null> {
       const raw = await read(z.array(z.unknown()), `${at}/issues?state=all&sort=created&direction=desc&per_page=100`);
-      for (const one of raw) {
-        const issue = issueAnswer.safeParse(one);
-        if (issue.success && issue.data.body.includes(mark)) return { issue: toNow(issue.data), event: eventOf(one) };
+      for (const one of raw.reverse()) {
+        const parsed = issueAnswer.safeParse(one);
+        const issue = parsed.success ? toNow(parsed.data) : null;
+        if (issue && !issue.pull && issue.body.includes(mark)) return { issue, event: eventOf(one) };
       }
       return null;
     },

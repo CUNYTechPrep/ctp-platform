@@ -31,7 +31,7 @@ labels). To add one, change the file in a PR.
 | Section | `section: tuesday`, `section: friday` |
 | Priority | `priority: high` (blocks another team or a deadline), `medium`, `low` |
 | Status | `status: blocked`, `status: needs stakeholder` |
-| Flags | `schema change`, `cross-team` (bring to the TPM sync), `rotation: devops`, `rotation: security`, `good first issue` |
+| Flags | `schema change`, `cross-team` (bring to the TPM sync), `rotation: devops`, `rotation: security`, `good first issue`, `live coding` (the instructor codes it in class) |
 
 ## Pull requests
 
@@ -48,7 +48,7 @@ about: [protected-code.md](protected-code.md).
 
 Each platform team has its own GitHub Project in the CUNYTechPrep organization. The team
 picks who has which role each sprint (TPM, DevOps, Security, Platform) on its own page of
-the platform, `/me/team`. That's where role badges will go by, so don't keep a second list.
+the platform, `/me/sprint`. That's where role badges will go by, so don't keep a second list.
 
 | Field | Values |
 | --- | --- |

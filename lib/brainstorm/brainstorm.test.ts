@@ -9,7 +9,7 @@ import { acrossTeams, byWords, examplesSchema, score } from "./score";
 import examples from "../../examples/brainstorm/issues.json";
 
 const link = (number: number, title: string, team: string | null = null): CardLink => ({ key: `r#${number}`, title, url: `https://github.com/example/map/issues/${number}`, team, here: false });
-const card = (key: string, title: string, more: Partial<Card> = {}): Card => ({ key, title, url: null, number: null, text: "Someone types a campus and sees only its places.", type: "type: feature", size: null, place: { member: null, week: 5 }, whole: false, with: [], blockedBy: [], carried: null, changes: [], unsorted: true, closes: false, clash: false, rev: 1, ...more });
+const card = (key: string, title: string, more: Partial<Card> = {}): Card => ({ key, title, url: null, number: null, text: "Someone types a campus and sees only its places.", type: "type: feature", size: null, place: { member: null, week: 5 }, whole: false, with: [], live: false, blockedBy: [], carried: null, changes: [], unsorted: true, closes: false, clash: false, rev: 1, ...more });
 
 describe("likeness", () => {
   it("goes by the words that say something, in any form", () => {

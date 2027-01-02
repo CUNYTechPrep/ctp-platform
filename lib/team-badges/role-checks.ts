@@ -13,7 +13,7 @@ export const SHARED_CODE = "shared code";
 export type Pull = { number: number; sharedCode: boolean; /** It has one of the team's labels. */ own: boolean; authorId: string | null; mergedAt: Date | null; isOpen: boolean; reverts: number | null };
 export type Review = { pull: number; reviewerId: string; approved: boolean; submittedAt: Date };
 export type RoleRepo = Pick<RepoWork, "plans"> & { pulls: Pull[]; reviews: Review[]; /** On GitHub. */ url: string; builds: Build[]; alerts: Alert[]; /** Teams share this repo, so not everything in it is theirs. */ shared: boolean; /** Commits on main from a pull request with one of the team's labels. */ ownCommits: ReadonlySet<string> };
-export type SprintDates = { weeks: number[]; /** The last class of the sprint before. */ from: Date; /** Its own last class. */ until: Date; classes: readonly { week: number; startsAt: Date }[] };
+export type SprintDates = { weeks: number[]; /** The last class of the sprint before. */ from: Date; /** Its own last class, or the next one when its last week has none. */ until: Date; classes: readonly { week: number; startsAt: Date }[] };
 
 /** "open" can still be made good, and "missed" can't. */
 export type RoleCheck = { goal: string; now: string; is: "done" | "so far" | "open" | "missed" };
@@ -80,7 +80,9 @@ export function mainAt({ builds, shared, ownCommits }: Pick<RoleRepo, "builds" |
 /** The classes that count for DevOps: those of the sprint that start after the team picked them. With only one left, the next sprint's first class counts too, so everyone has two chances. */
 export function devOpsClasses(dates: SprintDates, pickedAt: Date | null): Class[] {
   const own = weeksOf(dates).filter(({ startsAt }) => pickedAt === null || startsAt > pickedAt).map(({ week, startsAt }) => ({ week, startsAt }));
-  const next = [...dates.classes].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()).find(({ startsAt }) => startsAt > dates.until);
+  const after = own.at(-1)?.startsAt ?? pickedAt ?? dates.from;
+  // By its week, because without a class in the sprint's last week it's also the one that ends this sprint.
+  const next = [...dates.classes].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()).find(({ week, startsAt }) => week > dates.weeks.at(-1)! && startsAt > after);
   return own.length < 2 && next ? [...own, next] : own;
 }
 

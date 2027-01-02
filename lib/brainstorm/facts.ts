@@ -9,6 +9,7 @@ import { repoOf } from "../github/repo-name";
 import { countsFrom, kindOf, loadRepoWork, type RepoTeam } from "../team-badges/milestones";
 import type { TeamBadgeSet } from "../team-badges/sets";
 import { fromOutside } from "../team-badges/writers";
+import { isLive } from "../team-plan/live";
 import { sizeOf } from "../team-plan/sizes";
 import type { TrackName } from "../permissions";
 import { TYPES, type BoardIssue, type Facts } from "./board";
@@ -59,6 +60,7 @@ export async function loadFacts(db: Db, own: Own, others: readonly FactTeam[], s
         team: { id: team.id, name: team.name },
         size: sizeOf(labels),
         carried: carriedFrom(labels),
+        ...(isLive(labels) && { live: true }),
         ...(kindOf(labels) !== null && { kind: kindOf(labels)! }),
         week,
         due: classes.get(team.id)?.find((one) => one.week === week)?.startsAt ?? null,
@@ -79,6 +81,8 @@ export async function loadFacts(db: Db, own: Own, others: readonly FactTeam[], s
     issues: [...issues.values()],
     now,
     hasIssues: ours !== undefined,
+    // The list is for the instructor of its class, and the repo is one where anyone can read what they do.
+    canLive: ours !== undefined && !ours.isPrivate && own.sectionId !== null,
     fromTeams,
     outside: new Set([...outside].map((number) => `${ours!.repoId}#${number}`)),
   };

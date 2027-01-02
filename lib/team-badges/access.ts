@@ -15,6 +15,8 @@ export const onTeam = (userId: string, now: Date) => ({ track: { in: TRACKS_WITH
 export const plansOnTeam = (userId: string, now: Date) => ({ ...onTeam(userId, now), plansHere: true, noProject: false });
 /** Whether someone has a team page now. */
 export const isOnTeam = async (db: Db, userId: string, now: Date) => (await db.team.count({ where: onTeam(userId, now) })) > 0;
+/** Whether a team of theirs plans its sprints here now. */
+export const hasSprints = async (db: Db, userId: string, now: Date) => (await db.team.count({ where: plansOnTeam(userId, now) })) > 0;
 
 /** One board: the teams of a track in a semester that's running. */
 export type BoardPlace = Place & { /** Its part of the address. */ id: string; name: string };

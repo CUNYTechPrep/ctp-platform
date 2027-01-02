@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { lineOf, sprintWords, weeksOffWords } from "./line";
+import { formatClassTime } from "../homework/weeks";
+import { lineOf, nextInWords, sprintWords, weeksOffWords } from "./line";
 
 const day = (days: number, hours = 0) => new Date(Date.UTC(2095, 1, 4 + days, 20 + hours));
 /** Weeks 1 to 5, with two weeks off after Week 3. */
@@ -55,5 +56,22 @@ describe("the line of a semester", () => {
   it("knows the sprint of a week on a track that has them", () => {
     expect([2, 3, 4, 5, 12, 13].map((week) => sprintWords("WEB_DEV", week))).toEqual([null, "Sprint 1, week 1 of 2", "Sprint 1, week 2 of 2", "Sprint 2, week 1 of 2", "Sprint 5, week 2 of 2", null]);
     expect(sprintWords("DATA_SCIENCE", 3)).toBeNull();
+  });
+});
+
+describe("what comes next", () => {
+  const says = (dates: typeof classes, now: Date) => nextInWords(lineOf(dates, [], now), now);
+  it("is the next class, and how long the break before it is", () => {
+    expect(says(classes, day(-1))).toBe(`The first class is Week 1, ${formatClassTime(day(0))}.`);
+    expect(says(classes, day(8))).toBe(`The next class is Week 3, ${formatClassTime(day(14))}.`);
+    expect(says(classes, day(20))).toBe(`The next class is Week 4, ${formatClassTime(day(35))}, after 2 weeks off.`);
+    expect(says(classes, day(43))).toBe("This is the last week.");
+    expect(says(classes, day(50))).toBe(`The last class was ${formatClassTime(day(42))}.`);
+  });
+  it("goes by the date when a class moved to after the one of the next week", () => {
+    const moved = [{ week: 1, startsAt: day(9) }, { week: 2, startsAt: day(7) }];
+    expect(says(moved, day(0))).toBe(`The first class is Week 2, ${formatClassTime(day(7))}.`);
+    expect(says(moved, day(8))).toBe(`The next class is Week 1, ${formatClassTime(day(9))}.`);
+    expect(says(moved, day(20))).toBe(`The last class was ${formatClassTime(day(9))}.`);
   });
 });

@@ -3,6 +3,7 @@
 // A new page that isn't part of one of these goes in here.
 
 import { canAny, COHORT_PEOPLE, TRACK_FELLOWS } from "../admin/scope";
+import { CLASS_DOCS, CLASS_DOCS_START, SYLLABUS } from "../class-docs/parts";
 import { hasPage, type DashboardPages } from "../dashboard/pages";
 import { canPublish, fellowPlace, hasHomework, newestPlaces, type HomeworkViewer } from "../homework/access";
 import { can, type Who } from "../permissions";
@@ -23,7 +24,8 @@ export type MenuFacts = {
   teaches: boolean;
   /** A TA or an instructor of a semester that isn't over. */
   looksAfter: boolean;
-  /** They get a link to the class docs (linksToDocs). */
+  /** They get a link to the syllabus, and to the class docs (linksToDocs). */
+  syllabus: boolean;
   docs: boolean;
   /** They're on a team, or were. */
   teams: boolean;
@@ -32,7 +34,7 @@ export type MenuFacts = {
 /** They have nothing of their own here yet, so the directory is what they come for. */
 const LOOKS_AROUND: readonly Role[] = ["MENTOR", "ALUMNI"];
 
-export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, docs, teams: onTeams }: MenuFacts): SiteMenu {
+export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, syllabus, docs, teams: onTeams }: MenuFacts): SiteMenu {
   const { roles } = who;
   const fellow = fellowPlace(viewer) !== null;
   const reviews = !fellow && viewer.places.length > 0 && newestPlaces(viewer).some(({ role }) => role !== "FELLOW");
@@ -47,7 +49,7 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
   const teams: NavLink[] = [
     ...(work || notes ? [{ url: "/me/teams/work", title: "This week" }] : []),
     ...(marks ? [{ url: "/teaching/projects", title: "Pitches" }] : []),
-    ...(teaches ? [{ url: "/teaching/teams", title: "Placing" }] : []),
+    ...(teaches ? [{ url: "/teaching/live-coding", title: "Live coding" }, { url: "/teaching/teams", title: "Placing" }] : []),
   ];
   const platform = { url: "/platform", title: "Platform" };
   const main: (NavLink | false | undefined)[] = [
@@ -56,6 +58,7 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
     marks && { url: "/teaching/attendance", title: "Attendance" },
     publishes && { url: "/admin/homework", title: "Publish homework" },
     can(who, "people.view") && { url: "/admin/people", title: "People", also: ["/admin/invitations", "/admin/tracks"] },
+    hasPage(own, "/me/sprint") && { url: "/me/sprint", title: "Sprint" },
     hasPage(own, "/me/team") && { url: "/me/team", title: "Your team" },
     hasPage(own, "/me/advancement") && { url: "/me/advancement", title: "Advancement" },
     (staffFellows || teaches) && { url: "/fellows", title: "Fellows" },
@@ -66,7 +69,8 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
     can(who, "audit.view") && { url: "/admin/audit", title: "Audit log" },
     partner && { url: "/partner/models", title: "Your models" },
     partner && { url: "/partner/history", title: "History" },
-    docs && { url: "/class-docs", title: "Class docs" },
+    syllabus && { url: SYLLABUS, title: "Syllabus" },
+    docs && { url: CLASS_DOCS_START, title: "Class docs", also: [CLASS_DOCS] },
   ];
   const more: (NavLink | false | undefined)[] = [
     hasPage(own, "/me/teams") && { url: "/me/teams", title: "Sprint recap" },

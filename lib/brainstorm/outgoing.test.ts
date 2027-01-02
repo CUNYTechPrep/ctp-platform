@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bodyWith, carriedFrom, isMade, newLabel, problemIn, rowsOf, writeOf, type ChangeItem } from "./outgoing";
+import { bodyWith, carriedFrom, isMade, newLabel, problemIn, rowsOf, sameList, writeOf, type ChangeItem, type NewItem } from "./outgoing";
 import type { IssueNow } from "../github/write";
 
 describe("the words that go out", () => {
@@ -22,12 +22,34 @@ const issue: IssueNow = { id: 1, number: 7, title: "Map", body: "Old words", sta
 const item = (set: ChangeItem["set"]): ChangeItem => ({ is: "change", card: "r#7", number: 7, title: "Map", seen: { title: "", labels: [], milestone: null, assignees: [], body: "" }, set, result: { is: "waiting" } });
 const to = { sprint: 2, milestone: 3, login: null };
 
+describe("the same list", () => {
+  const photos = (mark: string, body = "It shows a photo"): NewItem => ({ is: "new", card: "d1", title: "Photos", body: `${body}\n\n(${mark})`, mark, labels: ["type: feature"], week: 5, who: null, result: { is: "waiting" } });
+  it("is one that does the same, also with another mark, and however the database kept it", () => {
+    expect(sameList([photos("aaaa"), item({ title: "New" })], [photos("bbbb"), item({ title: "New" })])).toBe(true);
+    const { is, ...rest } = photos("aaaa");
+    expect(sameList([{ ...rest, is } as NewItem], [photos("aaaa")])).toBe(true);
+  });
+  it("isn't one with other words, more in it, or an issue that's different on GitHub now", () => {
+    expect(sameList([photos("aaaa")], [photos("bbbb", "It shows two")])).toBe(false);
+    expect(sameList([photos("aaaa")], [photos("aaaa"), item({ title: "New" })])).toBe(false);
+    const before = item({ title: "New" });
+    expect(sameList([before], [{ ...before, seen: { ...before.seen, labels: ["help wanted"] } }])).toBe(false);
+  });
+});
+
 describe("what a change sends", () => {
   it("is only what's different, and leaves every other label and person", () => {
     expect(writeOf(item({ size: "large", carried: 1 }), issue, to)).toEqual({ labels: ["type: feature", "Module: Owls", "size: large", "carried over: sprint 1"] });
     expect(writeOf(item({ week: 5, instead: ["1"], who: { member: "m", name: "Ben", accountId: "2" } }), issue, { ...to, login: "ben" })).toEqual({ milestone: 3, assignees: ["guest", "ben"] });
     expect(writeOf(item({ add: "More" }), issue, to)).toEqual({ body: "Old words\n\n## Added in the planning for Sprint 2\n\nMore" });
     expect(writeOf(item({ close: true, title: "Never both" }), issue, to)).toEqual({ state: "closed", state_reason: "not_planned" });
+  });
+  it("puts the label for live coding on and takes it off, and assigns nobody", () => {
+    const given = item({ live: true, instead: ["1"], off: ["Ana"] });
+    expect(writeOf(given, issue, to)).toEqual({ labels: ["type: feature", "Module: Owls", "size: small", "live coding"], assignees: ["guest"] });
+    expect(rowsOf([given], 2, "")[0]!.does).toEqual(["Label: live coding. Your instructor codes it in class", "Takes Ana off it"]);
+    expect(writeOf(item({ live: false, week: null }), { ...issue, labels: ["type: feature", "Live coding"] }, { ...to, milestone: null })).toEqual({ labels: ["type: feature"], milestone: null });
+    expect(newLabel("live coding")).toMatchObject({ name: "live coding", description: "For the instructor to code live in class" });
   });
   it("can be found again on the issue", () => {
     const write = writeOf(item({ title: "New map", add: "More" }), issue, to);

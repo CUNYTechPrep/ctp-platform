@@ -51,6 +51,10 @@ describe("problemWith", () => {
     for (const text of ["What about #999?", "What about #2?"]) expect(reject("question", text)).toMatch(/points at an issue/);
     expect(reject("summary", "You have 112 features left.")).toMatch(/number/);
     expect(reject("question", "Can Maya finish #112?")).toMatch(/may name someone/);
+    // What's for later has no due week on purpose.
+    const later = { ...given, backlog: [{ feature: "#109" }] };
+    for (const text of ["When is #109 due?", "Which week does #109 go in?"]) expect(problemWith({ ...good, question: text }, later)).toMatch(/for later is due/);
+    for (const text of ["Should #109 go in the next sprint?", "When is #112 due?"]) expect(problemWith({ ...good, question: text }, later)).toBe(null);
     expect(reject("summary", "Two are left, and CodeRabbit has 2 comments on #131 to fix by Friday.")).toBe(null);
   });
 });

@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import { clashLine, inOrder, onFeature } from "../team-plan/clashes";
+import { INSTRUCTOR } from "../team-plan/live";
 import { pointsOf, SIZES, type Size } from "../team-plan/sizes";
 import type { Line, Wait } from "../team-plan/timeline";
 import { likeness } from "./alike";
@@ -22,7 +23,7 @@ export const TYPES = ["type: feature", "type: bug", "type: chore", "type: docs"]
 /** "d3" is a new card, and "123#7" an issue: GitHub's number of the repo, and its own. */
 const ref = z.string().regex(/^(d\d{1,6}|[\w-]{1,60}#\d{1,9})$/);
 const size = z.enum(Object.keys(SIZES) as [Size, ...Size[]]).nullable();
-/** Who does it, by their place on the team, and the week it's due. The Backlog is for later, so it has neither. Null is a card that nobody sorted yet. */
+/** Who does it, by their place on the team or INSTRUCTOR for live coding, and the week it's due. The Backlog is for later, so it has neither. Null is a card that nobody sorted yet. */
 const place = z.union([z.strictObject({ member: z.string().min(1).max(64).nullable(), week: z.number().int().min(1).max(60) }), z.literal("backlog")]).nullable();
 /** Where the AI says a week, this is the Backlog. */
 export const BACKLOG_WEEK = 0;
@@ -107,6 +108,8 @@ export type BoardIssue = {
   /** The class of its own team that it's due by. */
   due: Date | null;
   assigneeIds: string[];
+  /** It has the label for live coding. */
+  live?: boolean;
   blockedBy: string[];
   /** The sprint that its label "carried over: sprint 1" names. */
   carried?: number | null;
@@ -119,6 +122,8 @@ export type Facts = {
   sprintOf: (week: number) => number;
   members: { id: string; name: string; gitHubIds: string[] }[];
   issues: BoardIssue[];
+  /** The team can give an issue to the instructor of its class. */
+  canLive?: boolean;
   now: Date;
 };
 
@@ -134,8 +139,11 @@ const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().
 
 /** The people on the team that GitHub has on an issue. */
 const doers = ({ assigneeIds }: BoardIssue, { members }: Facts) => members.filter(({ gitHubIds }) => gitHubIds.some((one) => assigneeIds.includes(one)));
+/** Someone on the team, or its instructor. */
+const canHave = (member: string | null, { members, canLive }: Facts) => members.some(({ id: one }) => one === member) || (member === INSTRUCTOR && canLive === true);
+export const isWithInstructor = ({ live }: BoardIssue, { canLive }: Facts): boolean => live === true && canLive === true;
 /** Where GitHub says it goes. An issue without a week is in the Backlog, and so is one with a week after this sprint, because nobody plans that yet. One left from an earlier sprint has to be sorted. */
-export const placeOnGitHub = (issue: BoardIssue, facts: Facts): Place => (issue.week === null || issue.week > lastWeek(facts) ? "backlog" : facts.weeks.some(({ week }) => week === issue.week) ? { member: doers(issue, facts)[0]?.id ?? null, week: issue.week! } : null);
+export const placeOnGitHub = (issue: BoardIssue, facts: Facts): Place => (issue.week === null || issue.week > lastWeek(facts) ? "backlog" : facts.weeks.some(({ week }) => week === issue.week) ? { member: isWithInstructor(issue, facts) ? INSTRUCTOR : (doers(issue, facts)[0]?.id ?? null), week: issue.week! } : null);
 
 /** An open one of theirs: in this sprint, left from an earlier one, or in the Backlog. */
 const isOnBoard = ({ own, open }: BoardIssue) => own && open;
@@ -181,11 +189,11 @@ export function settle(board: Board, facts: Facts): Board {
     if (!issue) continue;
     const { title: name, size: how, place: at, blockedBy, add, close } = change;
     const links = known(blockedBy ?? [], key).filter((by) => !issue.blockedBy.includes(by));
-    const placed = at && at !== "backlog" ? { ...at, member: facts.members.some(({ id: one }) => one === at.member) ? at.member : null } : at;
+    const placed = at && at !== "backlog" ? { ...at, member: canHave(at.member, facts) ? at.member : null } : at;
     const left = {
       ...(name !== undefined && !sameTitle(name, issue.title) && { title: name }),
       ...(how !== undefined && how !== issue.size && { size: how }),
-      ...(placed !== undefined && !samePlace(placed, placeOnGitHub(issue, facts)) && { place: placed }),
+      ...(placed !== undefined && (!samePlace(placed, placeOnGitHub(issue, facts)) || (placed === "backlog" && isWithInstructor(issue, facts))) && { place: placed }),
       ...(links.length > 0 && { blockedBy: links }),
       ...(add && { add }),
       ...(close && { close }),
@@ -201,10 +209,9 @@ export function settle(board: Board, facts: Facts): Board {
     if (one.kind === "link") return there.has(now(one.by)) ? [{ ...one, card: now(one.card), by: now(one.by) }] : [];
     return [{ ...one, card: now(one.card!) } as Suggestion];
   });
-  const isMember = (member: string | null) => facts.members.some(({ id: one }) => one === member);
   return {
     ...board,
-    drafts: drafts.map((draft) => ({ ...draft, blockedBy: known(draft.blockedBy, draftKey(draft)), place: draft.place && draft.place !== "backlog" ? { ...draft.place, member: isMember(draft.place.member) ? draft.place.member : null } : draft.place })),
+    drafts: drafts.map((draft) => ({ ...draft, blockedBy: known(draft.blockedBy, draftKey(draft)), place: draft.place && draft.place !== "backlog" ? { ...draft.place, member: canHave(draft.place.member, facts) ? draft.place.member : null } : draft.place })),
     changes,
     suggestions,
     skipped: made.size === 0 ? board.skipped : board.skipped.map((sign) => signNow(sign, now)),
@@ -237,15 +244,15 @@ function stepOf(one: Extract<Suggestion, { kind: "change" | "link" }>, facts: Fa
   }
 }
 
-type CardNow = { rev: number; title: string; text: string; size: Size | null; place: Place };
+type CardNow = { rev: number; title: string; text: string; size: Size | null; place: Place; /** The instructor still has it, though it isn't in this sprint. */ live: boolean };
 function cardNow(board: Board, facts: Facts, key: string): CardNow | null {
   const draft = board.drafts.find((one) => draftKey(one) === key);
-  if (draft) return { ...draft, text: draft.done };
+  if (draft) return { ...draft, text: draft.done, live: false };
   const issue = facts.issues.find((one) => one.key === key);
   if (!issue || !isOnBoard(issue)) return null;
   const change = board.changes[key];
   const words = { title: change?.title ?? issue.title, text: change?.add ?? "", size: change?.size !== undefined ? change.size : issue.size };
-  return { rev: digest(words), ...words, place: change?.place !== undefined ? change.place : placeOnGitHub(issue, facts) };
+  return { rev: digest(words), ...words, place: change?.place !== undefined ? change.place : placeOnGitHub(issue, facts), live: change?.place === undefined && isWithInstructor(issue, facts) && spotOf(placeOnGitHub(issue, facts)) === null };
 }
 
 /** The title on GitHub, and the one that it gets. */
@@ -270,7 +277,7 @@ export function takeStep(before: Board, step: Step, facts: Facts): { ok: true; b
     if (words !== undefined && words.length > MAX_DONE) return no("There's no room for that on the card. Shorten what's there first.");
     const size_ = how === undefined ? card.size : how;
     const next = fits(at === undefined ? card.place : at, size_, facts);
-    const moves = !samePlace(next, card.place);
+    const moves = !samePlace(next, card.place) || (at === "backlog" && card.live);
     if (isDraft(key)) {
       // Moving a card, or what it waits for, doesn't get in the way of someone who's writing on it.
       const written = name !== undefined || words !== undefined || how !== undefined || type !== undefined ? 1 : 0;
@@ -299,7 +306,7 @@ export function takeStep(before: Board, step: Step, facts: Facts): { ok: true; b
       if (issue && placeOnGitHub(issue, facts) !== null) return no("That one is on GitHub, so it has a week or it's in the Backlog.");
       if (to === "backlog") return change(step.card, { place: to });
       if (to && !facts.weeks.some(({ week }) => week === to.week)) return no("That week isn't in this sprint.");
-      if (to?.member && !facts.members.some(({ id: one }) => one === to.member)) return no("They aren't on the team anymore.");
+      if (to?.member && !canHave(to.member, facts)) return no(to.member === INSTRUCTOR ? "Live coding isn't there for your team. It takes a class, and a public repo with CTP's GitHub app." : "They aren't on the team anymore.");
       return change(step.card, { place: to });
     }
     case "size": return change(step.card, { size: step.size });
@@ -401,6 +408,8 @@ export type Card = {
   /** Others on the team that GitHub has on it. */
   with: string[];
   blockedBy: CardLink[];
+  /** It was for live coding, and isn't in this sprint. */
+  live: boolean;
   /** The sprint it's left from. */
   carried: number | null;
   /** What isn't on GitHub yet, in words. */
@@ -416,7 +425,7 @@ export type BoardView = { cards: Card[]; suggestions: SuggestionView[]; warnings
 const sizeName = (how: Size | null) => (how ? SIZES[how].name.toLowerCase() : "no size");
 export function viewOf(before: Board, facts: Facts): BoardView {
   const board = settle(before, facts);
-  const nameOf = (member: string | null) => facts.members.find(({ id: one }) => one === member)?.name ?? "nobody yet";
+  const nameOf = (member: string | null) => member === INSTRUCTOR ? "live coding" : facts.members.find(({ id: one }) => one === member)?.name ?? "nobody yet";
   const last = lastWeek(facts);
   const issueOf = (key: string) => facts.issues.find((one) => one.key === key);
   const titleOf = (key: string) => board.drafts.find((one) => draftKey(one) === key)?.title ?? board.changes[key]?.title ?? issueOf(key)?.title ?? "a card";
@@ -425,7 +434,7 @@ export function viewOf(before: Board, facts: Facts): BoardView {
     return { key, title: titleOf(key), url: issue?.url ?? null, team: issue && issue.team.id !== facts.team.id ? issue.team.name : null, here };
   };
   const base = [
-    ...board.drafts.map((draft) => ({ key: draftKey(draft), title: draft.title, url: null, number: null, text: draft.done, type: draft.type, size: draft.size, place: draft.place, unsorted: true, with: [] as string[], blockedBy: draft.blockedBy.map((by) => link(by, true)), carried: null, changes: [] as string[], closes: false, rev: draft.rev })),
+    ...board.drafts.map((draft) => ({ key: draftKey(draft), title: draft.title, url: null, number: null, text: draft.done, type: draft.type, size: draft.size, place: draft.place, unsorted: true, with: [] as string[], live: false, blockedBy: draft.blockedBy.map((by) => link(by, true)), carried: null, changes: [] as string[], closes: false, rev: draft.rev })),
     ...facts.issues.filter(isOnBoard).map((issue) => {
       const change = board.changes[issue.key];
       const now = cardNow(board, facts, issue.key)!;
@@ -443,7 +452,8 @@ export function viewOf(before: Board, facts: Facts): BoardView {
         size: now.size,
         place: now.place,
         unsorted: home === null,
-        with: toBacklog ? [] : doers(issue, facts).filter(({ id: one }) => one !== at?.member && one !== gone).map(({ name }) => name),
+        with: toBacklog || at?.member === INSTRUCTOR ? [] : doers(issue, facts).filter(({ id: one }) => one !== at?.member && one !== gone).map(({ name }) => name),
+        live: now.live,
         blockedBy: [...issue.blockedBy.map((by) => link(by, false)), ...(change?.blockedBy ?? []).map((by) => link(by, true))],
         carried: issue.week !== null && issue.week < facts.weeks[0]!.week ? facts.sprintOf(issue.week) : (issue.carried ?? null),
         changes: change
@@ -451,7 +461,7 @@ export function viewOf(before: Board, facts: Facts): BoardView {
               change.close && "Close it as not planned",
               change.title !== undefined && `Title: it's “${issue.title}” now`,
               change.size !== undefined && `Size: from ${sizeName(issue.size)} to ${sizeName(change.size)}`,
-              toBacklog && "Into the Backlog, without a week or a person",
+              toBacklog && (isWithInstructor(issue, facts) ? "Into the Backlog, and not for live coding anymore" : "Into the Backlog, without a week or a person"),
               change.place !== undefined && at && at.week !== was?.week && `Week ${at.week}`,
               change.place !== undefined && at && at.member !== (was?.member ?? doers(issue, facts)[0]?.id ?? null) && `For ${nameOf(at.member)}`,
               change.add !== undefined && "Add words at the end",
@@ -482,7 +492,7 @@ export function viewOf(before: Board, facts: Facts): BoardView {
   const points: Record<string, number> = {};
   for (const { place, size: how, closes } of base) {
     const member = spotOf(place)?.member;
-    if (member && !closes) points[member] = (points[member] ?? 0) + pointsOf(how);
+    if (member && member !== INSTRUCTOR && !closes) points[member] = (points[member] ?? 0) + pointsOf(how);
   }
   return {
     // What's left from before comes first, so nobody forgets it.

@@ -106,12 +106,12 @@ export const APartnersTeamPlansHere: Story = {
 };
 
 /** It's off until someone turns it on. A partner's team can't have it, and the box says so. */
-export const GivesBrainstorm: Story = {
+export const GivesPlanningBoard: Story = {
   render: () => <TeamsView page={{ ...page, teams: [{ ...owls, partners: [], plansHere: true }] }} actor={actor} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Night Owls" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    const box = dialog.getByRole("checkbox", { name: "It has Brainstorm" });
+    const box = dialog.getByRole("checkbox", { name: "It has the Planning board" });
     await expect(box).not.toBeChecked();
     await userEvent.click(box);
     await userEvent.click(dialog.getByRole("checkbox", { name: "Tomas Reyes" }));

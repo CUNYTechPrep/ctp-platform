@@ -11,9 +11,11 @@ import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { readEvent } from "../github/events";
 import { keepEvent } from "../github/store";
 import type { HomeworkViewer } from "../homework/access";
-import { loadRolePage, loadRoleResults, toDecide } from "./role-badges";
+import { loadRolePage, loadRoleResults, sprintDates, toDecide } from "./role-badges";
+import { roleOutcome, roleProgress } from "./role-checks";
 import { decideRoleBadge } from "./role-decision";
 import { pickRole } from "./roles";
+import { TEAM_BADGES } from "./sets";
 import { loadTeamWork, workPlaces } from "./work";
 
 const url = process.env.DATABASE_URL;
@@ -170,6 +172,16 @@ it("has the sprint that's on only for their own page", async () => {
   expect(await results("Ana", at(6))).toEqual([]);
   // Not before it starts.
   expect(await own(new Date("2094-02-20T20:00:00Z"))).toBeUndefined();
+});
+
+it("ends at the next class when its last week has none", async () => {
+  const classes = [{ week: 2, startsAt: at(-3) }, { week: 3, startsAt: at(5) }, { week: 5, startsAt: at(19) }];
+  expect(sprintDates(TEAM_BADGES.WEB_DEV!.sprints, 1, classes)).toMatchObject({ weeks: [3, 4], until: at(19) });
+  expect(sprintDates(TEAM_BADGES.WEB_DEV!.sprints, 1, classes.slice(0, 2))).toBeNull();
+  // It's the second chance for DevOps too. Main was red in Week 3 and green in Week 5.
+  const builds = [[4, false], [18, true]].map(([day, passed]) => ({ workflow: "7", sha: `sha-${day}`, passed: passed as boolean, scan: false, endedAt: at(day as number) }));
+  const repo = { plans: new Map(), url: "https://github.com/owls/map", builds, alerts: [], pulls: [], reviews: [], shared: false, ownCommits: new Set<string>() };
+  expect(roleOutcome(roleProgress("DEVOPS", repo, sprintDates(TEAM_BADGES.WEB_DEV!.sprints, 1, classes)!, at(20))!)).toBe("met");
 });
 
 it("waits for the next sprint's first class when only one was left", async () => {

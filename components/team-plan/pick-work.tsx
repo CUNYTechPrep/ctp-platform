@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { AdvancementCard, More } from "@/components/advancement/card";
+import { AdvancementCard } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
 import { HelpIcon } from "@/components/ctp/help-icon";
 import { SizeKey } from "@/components/team-plan/burndown";
@@ -12,14 +11,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/sonner";
-import type { Published, PublishList, Row } from "@/lib/brainstorm/outgoing";
+import type { Published, PublishList } from "@/lib/brainstorm/outgoing";
 import { firstWeek, type PickCard, type PickPage, type PickStep } from "@/lib/brainstorm/pick";
-import { pointsOf, SIZES, type Size } from "@/lib/team-plan/sizes";
+import { INSTRUCTOR, LIVE_NAME } from "@/lib/team-plan/live";
+import { pointsIn, SIZES, type Size } from "@/lib/team-plan/sizes";
 import { calledOf } from "@/lib/team-plan/ready";
 import { cn } from "@/lib/utils";
 
-import { changes, Publish } from "./publish";
-import { PlanStep, useUnsavedPlan } from "./sprint-writer";
+import { Publish, WaitsForPublish } from "./publish";
 import { canRefresh, talk } from "./talk";
 
 const PATH = "/api/me/team-work";
@@ -28,18 +27,16 @@ const some = (count: number, one: string) => `${count} ${one}${count === 1 ? "" 
 /** Check, issue, who, size and due, in a row where there's room. */
 const COLUMNS = "md:grid-cols-[1.5rem_minmax(0,1fr)_12.5rem_8rem_11rem]";
 const SELECT = "h-9 w-full rounded-md border border-input bg-background px-2 text-base disabled:opacity-50 sm:text-sm";
-/** How much of a long Backlog is open. */
-const FIRST = 12;
 
 const sendStep = ({ teamId, sprint }: PickPage, step: PickStep["step"], heard: (status: number) => void) => talk<{ is: "pick"; page: PickPage }>(PATH, { method: "PUT", body: JSON.stringify({ teamId, sprint, step }) }, undefined, heard);
-const askForList = ({ teamId, sprint }: PickPage) => talk<PublishList>(`${PATH}/publish`, { method: "POST", body: JSON.stringify({ teamId, sprint }) });
+const askForList = ({ teamId, sprint }: PickPage, byItself: boolean) => talk<PublishList>(`${PATH}/publish`, { method: "POST", body: JSON.stringify({ teamId, sprint, ...(byItself && { byItself }) }) });
 /** Can take half a minute, because it's one change a second. */
 const send = (list: string, heard: (status: number) => void) => talk<Published>(`${PATH}/publish`, { method: "PUT", body: JSON.stringify({ list }) }, "We lost the connection, so we can't say what's on GitHub by now. Look there before you try again.", heard);
 
-const WORDS = { label: "What goes to GitHub", nothing: "There's nothing to change on GitHub.", stays: "This doesn't go to GitHub", sending: "Putting it on GitHub…" };
+const WORDS = { label: "Publish the work", nothing: "There's nothing to change on GitHub.", stays: "This doesn't go to GitHub" };
 
-/** The first page of a plan, where the team can pick its work: the goal, and which issues are in the sprint. What's picked goes to GitHub with one press, after a look at the list. */
-export function GoalAndWork({ written, above, pick, next }: { written: Parameters<typeof PlanStep>[0]["written"]; above?: ReactNode; pick: PickPage; next: { href: string; text: string } }) {
+/** The work of a sprint, for a team without the board: a list to pick from, and then what would go to GitHub, with the button that puts it there. */
+export function WorkToPick({ pick, newIssue }: { pick: PickPage; /** The way to add one to the Backlog. */ newIssue?: ReactNode }) {
   const router = useRouter();
   const [page, setPage] = useState(pick);
   const [from, setFrom] = useState(pick);
@@ -47,19 +44,10 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
     setFrom(pick);
     setPage(pick);
   }
-  /** One more with each press of the button that goes on. */
-  const [asked, setAsked] = useState(0);
-  const [goes, setGoes] = useState(false);
-  /** The list is open, and has the buttons that go on. */
-  const [open, setOpen] = useState(false);
   const status = useRef(0);
-  const pending = page.cards.filter(({ changed }) => changed).length;
+  const changed = page.cards.filter((card) => card.changed);
   /** Each change is saved after the one before it, and the list is made once all of them are. */
   const saving = useRef(Promise.resolve());
-  // What they typed since the plan was saved stays, so they don't go on without saving it.
-  const typing = useUnsavedPlan();
-  const typed = useRef(typing);
-  useEffect(() => { typed.current = typing; }, [typing]);
 
   // Someone else's press takes a while, and this page has no other way to hear that it's done.
   useEffect(() => {
@@ -68,57 +56,30 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
     return () => clearTimeout(timer);
   }, [page, router]);
 
-  /** Once everything they picked meanwhile is saved. */
-  async function goOn() {
-    for (let last: Promise<void> | null = null; last !== saving.current; await last) last = saving.current;
-    if (typed.current) router.refresh();
-    else router.push(next.href);
-  }
-  function done(rows: Row[] | null) {
-    if (goes && rows?.every(({ result }) => result.is === "done")) {
-      toast.success("The work is on GitHub", typed.current ? { description: "Save your goal, and then go on." } : undefined);
-      void goOn();
-    } else if (rows || canRefresh(status.current)) router.refresh();
-  }
   return (
-    <PlanStep
-      written={written}
-      box="goal"
-      above={above}
-      next={next}
-      hold={open}
-      note={pending > 0 ? "First you see what goes to GitHub: the week, the size and who does it." : undefined}
-      waits={() => {
-        if (pending === 0) return false;
-        setGoes(true);
-        setAsked((count) => count + 1);
-        return true;
-      }}
-      after={
-        <AdvancementCard id="work" title="Work" wide help={<HelpIcon about="picking work" />}>
-          <PickWork page={page} onPage={setPage} saving={saving} />
-          {pending > 0 && <p className="font-medium">{pending === 1 ? "1 issue has something that isn't on GitHub yet." : `${pending} issues have something that isn't on GitHub yet.`}</p>}
-          <Publish
-            publishing={page.publishing}
-            pending={pending > 0}
-            asked={asked}
-            ask={() => saving.current.then(() => askForList(page))}
-            send={(list) => { status.current = 0; return send(list, (now) => { status.current = now; }); }}
-            onOpen={setOpen}
-            quiet
-            words={{ ...WORDS, send: (count) => `Put ${changes(count)} on GitHub`, later: goes && !typing ? "Go on without it" : "Not now" }}
-            onDone={done}
-            onLater={() => { if (goes && !typing) void goOn(); }}
-          />
-          {page.waits > 0 && <p className="text-sm text-muted-foreground">{page.waits === 1 ? "1 card on your board in Brainstorm has more that isn't on GitHub, and it stays there." : `${page.waits} cards on your board in Brainstorm have more that isn't on GitHub, and it stays there.`}</p>}
-        </AdvancementCard>
-      }
-    />
+    <>
+      <WaitsForPublish count={changed.length} what="issue" />
+      <AdvancementCard id="work" title="Work" wide help={<HelpIcon about="picking work" />}>
+        <PickWork page={page} onPage={setPage} saving={saving} newIssue={newIssue} />
+      </AdvancementCard>
+      <AdvancementCard id="to-github" title="Publish" wide>
+        <p>{changed.length > 0 ? "This is what you picked and isn't on GitHub yet: the week, the size and who does it. Read it with your team before you publish it." : "GitHub has everything you picked."}</p>
+        <Publish
+          publishing={page.publishing}
+          pending={changed.length > 0}
+          of={JSON.stringify(changed.map(({ key, size, spot }) => [key, size, spot]))}
+          ask={(byItself) => saving.current.then(() => askForList(page, byItself))}
+          send={(list) => { status.current = 0; return send(list, (now) => { status.current = now; }); }}
+          words={WORDS}
+          onDone={(rows) => { if (rows || canRefresh(status.current)) router.refresh(); }}
+        />
+      </AdvancementCard>
+    </>
   );
 }
 
 /** Which issues are in the sprint, with who, how big and by when, and the Backlog to pick from. Each change is kept right away. */
-export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (page: PickPage) => void; saving: RefObject<Promise<void>> }) {
+export function PickWork({ page, onPage, saving, newIssue }: { page: PickPage; newIssue?: ReactNode; onPage: (page: PickPage) => void; saving: RefObject<Promise<void>> }) {
   const router = useRouter();
   const id = useId();
   const [said, setSaid] = useState("");
@@ -128,6 +89,14 @@ export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (pa
   const saved = useRef(page);
   const unsaved = useRef<{ key: string; next: Partial<PickCard> }[]>([]);
   const box = (key: string) => `${id}-${key}`;
+  /** They can go on to the next step while a pick is still being saved. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (moved.current === null) return;
     document.getElementById(box(moved.current))?.focus();
@@ -151,11 +120,13 @@ export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (pa
       } else {
         saved.current = answer.page;
         setSaid(words);
+        // The page they're on now was made without this pick.
+        if (!here.current && unsaved.current.length === 0) router.refresh();
       }
       show();
     });
   }
-  const move = (card: PickCard, spot: PickCard["spot"], words: string) => change(card, { is: "move", card: card.key, place: spot ?? "backlog" }, { spot }, words);
+  const move = (card: PickCard, spot: PickCard["spot"], words: string) => change(card, { is: "move", card: card.key, place: spot ?? "backlog" }, { spot, live: false }, words);
   /** Who has it on GitHub already, when that's one of them. */
   const onIt = (card: PickCard) => { const its = page.members.filter(({ name }) => card.with.includes(name)); return its.length === 1 ? its[0]!.id : null; };
   const tick = (card: PickCard) => {
@@ -167,11 +138,12 @@ export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (pa
   const inSprint = page.cards.filter(({ spot }) => spot !== null).sort((a, b) => a.spot!.week - b.spot!.week || a.number - b.number);
   const backlog = page.cards.filter(({ spot }) => spot === null);
   const called = calledOf(page.members.map(({ id: member, name }) => ({ member, name })));
-  const nameOf = (member: string) => page.members.find((one) => one.id === member)?.name ?? "";
+  const nameOf = (member: string) => member === INSTRUCTOR ? "Your instructor" : page.members.find((one) => one.id === member)?.name ?? "";
   const titleOf = (card: PickCard) => (
     <span className="grid min-w-0 gap-0.5">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="min-w-0 wrap-anywhere"><AppLink href={card.url} className="text-link underline underline-offset-4">{card.title}</AppLink> <span className="text-muted-foreground">#{card.number}{card.kind && `, ${card.kind}`}</span></span>
+        {card.live && <Badge variant="secondary">{LIVE_NAME}</Badge>}
         {card.left !== null && <Badge variant="secondary">Left from Sprint {card.left}</Badge>}
       </span>
       {(card.changed || card.noAccount || card.with.length > 0) && <span className="text-sm text-muted-foreground">{[card.with.length > 0 && `With ${new Intl.ListFormat("en").format(card.with)}`, card.changed && "Not on GitHub yet", card.noAccount && `${nameOf(card.spot?.member ?? "")} has no GitHub account here, so GitHub shows nobody`].filter(Boolean).join(". ")}</span>}
@@ -185,6 +157,7 @@ export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (pa
           {tickOf(card)}
           {titleOf(card)}
           <span className="col-start-2 text-sm md:col-start-4 md:text-base">{card.size ? SIZES[card.size].name : "No size"}</span>
+          {card.live && <Button type="button" size="sm" variant="outline" className="col-start-2 w-fit" onClick={() => { moved.current = card.key; move(card, null, `${card.title} is back in the Backlog.`); }}>Put it back in the Backlog<span className="sr-only">: {card.title}</span></Button>}
         </li>
       ))}
     </ul>
@@ -196,7 +169,7 @@ export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (pa
       <p role="status" className="sr-only">{said}</p>
       <div className="flex flex-wrap items-baseline gap-x-2">
         <h3 className="font-heading text-lg font-semibold">In this sprint</h3>
-        <p className="text-sm text-muted-foreground">{some(inSprint.length, "issue")}, {some(inSprint.reduce((sum, { size }) => sum + pointsOf(size), 0), "point")}{page.done > 0 && `. ${page.done === 1 ? "1 more is" : `${page.done} more are`} done already`}</p>
+        <p className="text-sm text-muted-foreground">{some(inSprint.length, "issue")}, {some(pointsIn(inSprint.map(({ size, spot }) => ({ size, live: spot?.member === INSTRUCTOR }))), "point")}{page.done > 0 && `. ${page.done === 1 ? "1 more is" : `${page.done} more are`} done already`}</p>
       </div>
       {inSprint.length === 0 ? <p className="text-muted-foreground">Nothing yet. Tick something in the Backlog.</p> : (
         <div>
@@ -217,6 +190,7 @@ export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (pa
                       <select id={field("who")} className={SELECT} value={spot.member ?? ""} onChange={({ target }) => { const member = target.value || null; move(card, { ...spot, member }, `${member ? nameOf(member) : "Nobody"} has ${card.title} now.`); }}>
                         <option value="">Nobody yet</option>
                         {page.members.map(({ id: member, name, you }) => <option key={member} value={member}>{name}{you && " (you)"}</option>)}
+                        {(page.canLive || spot.member === INSTRUCTOR) && <option value={INSTRUCTOR}>{LIVE_NAME}</option>}
                       </select>
                     </div>
                     <div className="grid min-w-0 gap-1">
@@ -243,6 +217,7 @@ export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (pa
       <div className="grid gap-1">
         {page.members.length > 0 && <p className="text-sm text-muted-foreground">Points each: {page.members.map(({ id: member, name }) => `${called(member, name)} ${page.points[member] ?? 0}`).join(", ")}.</p>}
         <SizeKey />
+        {page.canLive && <p className="text-sm text-muted-foreground">Live coding is for your instructor to code in class. It counts for no points, and toward no badge.</p>}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -250,15 +225,14 @@ export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (pa
           <h3 className="font-heading text-lg font-semibold">Backlog</h3>
           <p className="text-sm text-muted-foreground">{some(backlog.length, "issue")}</p>
         </div>
-        <Button asChild size="sm" variant="outline"><Link href={`/me/team/backlog/new?${new URLSearchParams({ from: "plan", sprint: String(page.sprint), team: page.teamId })}`}>New issue</Link></Button>
+        {newIssue}
       </div>
       {backlog.length === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. A feature, bug, chore or docs from GitHub without a week&apos;s milestone shows up here too.</p> : (
         <div className="grid gap-4">
           <div>
             <div aria-hidden="true" className={cn("hidden gap-x-4 pb-2 text-sm font-medium text-muted-foreground md:grid", COLUMNS)}><span /><span>Issue</span><span /><span>Size</span></div>
-            {rows(backlog.slice(0, FIRST), "Backlog")}
+            {rows(backlog, "Backlog")}
           </div>
-          {backlog.length > FIRST && <More text={`Show the ${backlog.length - FIRST} others`}>{rows(backlog.slice(FIRST), "The rest of the Backlog")}</More>}
         </div>
       )}
     </div>

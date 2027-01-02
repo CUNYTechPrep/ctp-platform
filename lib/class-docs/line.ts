@@ -3,9 +3,11 @@
 import { sprintOf, sprintWeeks } from "../team-badges/board";
 import { TEAM_BADGES } from "../team-badges/sets";
 import type { TrackName } from "../permissions";
-import { currentWeek, type ClassDate } from "../homework/weeks";
+import { currentWeek, formatClassTime, type ClassDate } from "../homework/weeks";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/** How many weeks without a class are between two classes. */
+const weeksBetween = (one: Date, next: Date) => Math.max(0, Math.round((next.getTime() - one.getTime()) / WEEK_MS) - 1);
 
 export type Stop = {
   week: number;
@@ -48,7 +50,7 @@ export function lineOf(classes: readonly ClassDate[], others: readonly number[],
   const stops = weeks.map((week): Stop => {
     const mine = dateOf.get(week);
     const next = dated.find((one) => one.week > week);
-    return { week, at: mine ?? null, is: stateOf(week), weeksOff: mine && next ? Math.max(0, Math.round((next.startsAt.getTime() - mine.getTime()) / WEEK_MS) - 1) : 0 };
+    return { week, at: mine ?? null, is: stateOf(week), weeksOff: mine && next ? weeksBetween(mine, next.startsAt) : 0 };
   });
   return { stops, phase, opensOn: here ?? (phase === "over" ? last!.week : (first?.week ?? weeks[0] ?? null)) };
 }
@@ -67,3 +69,19 @@ const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", mon
 /** "Feb 5", in New York. */
 export const shortDay = (date: Date) => DAY.format(date);
 export const weeksOffWords = (weeks: number) => `${weeks} ${weeks === 1 ? "week" : "weeks"} off`;
+
+/** "Week 3: Queues". Only the number for a week that isn't written yet. */
+export const weekTitle = ({ week, text }: { week: number; text: { title: string } | null }) => (text?.title ? `Week ${week}: ${text.title}` : `Week ${week}`);
+
+/** What comes next, in one line. */
+export function nextInWords({ stops, phase }: ClassLine, now: Date): string {
+  if (phase === "none") return "There are no class dates yet.";
+  // By date, because a class can move to after the one of the next week.
+  const byDate = stops.flatMap(({ week, at }) => (at ? [{ week, at }] : [])).sort((a, b) => a.at.getTime() - b.at.getTime());
+  if (phase === "over") return `The last class was ${formatClassTime(byDate.at(-1)!.at)}.`;
+  const next = byDate.find(({ at }) => at > now);
+  if (!next) return "This is the last week.";
+  const before = phase === "before" ? undefined : byDate[byDate.indexOf(next) - 1];
+  const weeksOff = before ? weeksBetween(before.at, next.at) : 0;
+  return `${phase === "before" ? "The first class" : "The next class"} is Week ${next.week}, ${formatClassTime(next.at)}${weeksOff > 0 ? `, after ${weeksOffWords(weeksOff)}` : ""}.`;
+}

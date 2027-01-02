@@ -1,13 +1,9 @@
 import { cache } from "react";
 
-import { classPages, isInProgram } from "@/lib/auth/program";
-import { runsLocally } from "@/lib/auth/sign-in-options";
+import { classPages } from "@/lib/auth/program";
 
-/** The docs, in three sets. How to use the platform is for everyone signed in. */
-export type DocSet = "platform" | "development" | "class";
+/** What there is to read, in three sets. How to use the platform and how it's built are for everyone signed in. */
+export type DocSet = "help" | "docs" | "class";
 
 /** Which sets someone gets a link to. It's only the menu: the pages of each set check who opens them. */
-export const loadDocSets = cache(async (): Promise<DocSet[]> => {
-  const [inProgram, { docs }] = await Promise.all([isInProgram(), classPages()]);
-  return ["platform", ...(inProgram && (await runsLocally()) ? (["development"] as const) : []), ...(docs ? (["class"] as const) : [])];
-});
+export const loadDocSets = cache(async (): Promise<DocSet[]> => ["help", "docs", ...((await classPages()).docs ? (["class"] as const) : [])]);

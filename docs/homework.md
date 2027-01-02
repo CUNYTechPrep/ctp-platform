@@ -185,7 +185,7 @@ staff give the role ([permissions.md](permissions.md#instructors-and-tas)). The 
 
 Someone whose account was removed stays out, also when they're still in the file. The script says who it left out.
 
-In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair and Jonah Weiss are its
+In the made-up data for development, Maya Okafor is a fellow in the Friday section, Priya Nair and Jonah Weiss are its
 TAs, and Carlos Benitez and Ines Duarte are the instructors. The class dates move with the day you
 seed, so Week 2 is always open.
 
@@ -790,7 +790,7 @@ Position `0` puts it before the rest of its week, without changing the other num
 | Who's on the team | They pick how many people there are | Everyone on a team |
 | The sprint | They pick its weeks | Teams that plan here |
 | Standup notes | They pick who writes them | Teams that plan here |
-| Brainstorm | They pick what a lane is | Teams with Brainstorm on |
+| Planning | They pick what a lane is | Teams with the Planning board |
 | Sprint recap | They pick which team is on top | Everyone on a team |
 
 - It's only there once they're on a team, and it isn't optional then. Without a team it's never late or missing

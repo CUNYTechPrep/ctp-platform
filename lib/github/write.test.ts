@@ -74,6 +74,13 @@ describe("what GitHub answers", () => {
       await expect(opened.issue(1)).rejects.toThrow(NotDone);
     }
   });
+  it("gives the oldest issue with the mark, of the newest ones, and never a pull request", async () => {
+    const one = (number: number, body: string, more: object = {}) => ({ id: number, number, title: `Issue ${number}`, body, state: "open", labels: [], assignees: [], html_url: `https://github.com/example/map/issues/${number}`, created_at: "2027-03-01T15:00:00Z", updated_at: "2027-03-01T15:00:00Z", user: { id: 1, login: "someone" }, ...more });
+    const pull = { pull_request: { url: "https://api.github.com/repos/example/map/pulls/5" } };
+    const { opened } = await open(() => Response.json([one(9, "mark-1"), one(8, "other"), one(7, "mark-1"), one(6, "other"), one(5, "mark-1", pull), one(4, "mark-3", pull)]));
+    expect((await opened.withMark("mark-1"))?.issue.number).toBe(7);
+    expect([await opened.withMark("mark-2"), await opened.withMark("mark-3")]).toEqual([null, null]);
+  });
   it("can ask for a break, of at least a minute", async () => {
     for (const [response, ms] of [[() => new Response("", { status: 429 }), 60_000], [() => new Response("", { status: 403, headers: { "retry-after": "300" } }), 300_000], [() => new Response("You have exceeded a secondary rate limit", { status: 403 }), 60_000]] as const) {
       const error = await (await open(response)).opened.makeIssue({ title: "One" }).catch((one: unknown) => one);

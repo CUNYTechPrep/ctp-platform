@@ -37,7 +37,7 @@ soon as one team with that repo has a partner. When a team gets its partner late
 
 ## Publish writes issues
 
-A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it, and the [work that it picks](brainstorm.md#picking-the-work-on-the-plan) for a sprint. So do [a new issue](brainstorm.md#a-new-issue-for-the-backlog) and one that a team [takes](brainstorm.md#every-issue-of-a-shared-repo). That page has the rules. For the app:
+A team puts its [Planning board](brainstorm.md#publish) on GitHub with it, and the [work that it picks](brainstorm.md#picking-the-work-on-the-plan) for a sprint. So do [a new issue](brainstorm.md#a-new-issue-for-the-backlog) and one that a team [takes](brainstorm.md#every-issue-of-a-shared-repo). That page has the rules. For the app:
 
 - **The key** is a secret of the Worker. `lib/github/write.ts` is the only file that reads it, and a test fails for another one. It never goes into a log, an error, the audit log or the database, and neither does what GitHub answers
 - **Each press gets a token of its own,** for one repo by its number, with **Issues** and nothing else. The platform checks that it is, and gives it back at the end
@@ -92,7 +92,7 @@ closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whethe
 
 ## Role badges
 
-`lib/team-badges/role-checks.ts` has the rules, and `/me/team/roles/devops` and its neighbors show them. For the fellow who
+`lib/team-badges/role-checks.ts` has the rules, and `/me/sprint/roles/devops` and its neighbors show them. For the fellow who
 the team picked, the platform counts whether the sprint had one good week ([record](adr/2026-12-30-one-good-week-for-a-role-badge.md)). A bad week never undoes a good one. Once the sprint is over, staff and instructors give the badge ([record](adr/2026-12-29-staff-give-role-badges.md)).
 
 | Badge | A good week |
@@ -103,9 +103,9 @@ the team picked, the platform counts whether the sprint had one good week ([reco
 | Platform | They reviewed every one of their team's pull requests that touch shared code and merged that week, before it merged. Nothing they approved that week was reverted before the sprint ended |
 
 - **The pick has to be from before the sprint's last class.** An empty role can still be filled after it, and that isn't counted (`team_roles.pickedAt`)
-- **Two chances for DevOps.** A class from before the pick doesn't count. When that leaves one, the next sprint's first class counts too, and the outcome says that one more class counts
+- **Two chances for DevOps.** A class from before the pick doesn't count. When that leaves one, or a week of the sprint has none, the next sprint's first class counts too. Until it starts, the outcome says that one more class counts
 - **A week** goes from the class before it to its own class, so one without a class makes the next one longer
-- **A sprint** goes from the last class of the one before to its own last class
+- **A sprint** goes from the last class of the one before to its own last class. Without a class in its last week, the next one ends it
 - **Every workflow counts by its newest run** on main. Runs of pull requests, and ones that were skipped or stopped, don't
 - **Teams that share a repo:** a red build counts for the team whose label is on the pull request it came from. Security isn't counted for them yet
 - **Shared code** is any file with an owner in [`CODEOWNERS`](../.github/CODEOWNERS): the shared part and the protected one. GitHub's events don't say which files
@@ -119,7 +119,7 @@ the team picked, the platform counts whether the sprint had one good week ([reco
 
 ## What helps with a role
 
-`lib/team-badges/role-helpers.ts` reads the same builds, alerts and pull requests for the pages under `/me/team/roles`. Everyone on the team can open them, so they
+`lib/team-badges/role-helpers.ts` reads the same builds, alerts and pull requests for the pages under `/me/sprint/roles`. Everyone on the team can open them, so they
 never say who did something. How the badge is going stays with the one who has the role.
 
 - **DevOps:** main now, each time a workflow went red until its next green run, and the latest builds
@@ -130,7 +130,7 @@ never say who did something. How the badge is going stays with the one who has t
 
 ## Try it on your computer
 
-`pnpm db:seed` makes up repos for the Night Owls, the Day Larks and the two platform teams. Nothing asks GitHub. To see it, sign in as Maya and open `/me/team`.
+`pnpm db:seed` makes up repos for the Night Owls, the Day Larks and the two platform teams. Nothing asks GitHub. To see it, sign in as Maya and open `/me/sprint`.
 `lib/github/webhook-db.test.ts` sends signed events to the route, and it's a good place to start when you add one.
 
 ## Register it
@@ -159,7 +159,7 @@ Then:
 2. Under **Private keys**, press **Generate a private key**. Put it and the app's ID on the production Worker as `GITHUB_APP_PRIVATE_KEY` and `GITHUB_APP_ID`, and delete the file. GitHub's file works as it is. Until then there's no **Publish**, and everything else works
 3. Install it with **Only select repositories**, and pick `CUNYTechPrep/ctp-platform`. Never pick **All repositories**. A team with a project of its own does the same with its one repo once this is live. Never install it on a partner's repo
 4. Put each team's repo on its form, and for the platform teams their labels too
-5. Add one issue with **New issue** in a throwaway repo that only one team has, a team without labels. In its Backlog it can't say "From outside your team", also after you change a label on it on GitHub. That's how you see that GitHub sends the app's ID with an issue
+5. With `pick_work` on for you, add one issue with **New issue** in a throwaway repo that only one team has, a team without labels. It has to be the platform's own form, where you see the issue before it goes out. GitHub's form opens while that's off, and then you're who opened it. Then look at what GitHub sent: on the app's **Advanced** page, open the newest `issues` event under **Recent Deliveries**. In its payload, `issue.performed_via_github_app.id` is the app's ID. The Backlog can't show you this, because GitHub's answer to the platform already said who opened the issue
 
 One app has one webhook address. To try it on staging, register a second one with its own secret and key.
 

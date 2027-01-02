@@ -13,7 +13,8 @@ export const sizeLabel = (size: Size) => `size: ${size}`;
 export const sizeOf = (labels: readonly string[]): Size | null => [...ORDER].reverse().find((size) => labels.some((label) => label.toLowerCase() === sizeLabel(size))) ?? null;
 /** One without a size counts as medium, and the page says so. */
 export const pointsOf = (size: Size | null): number => SIZES[size ?? "medium"].points;
-export const pointsIn = (features: readonly { size: Size | null }[]): number => features.reduce((sum, { size }) => sum + pointsOf(size), 0);
+/** What the team does itself. Live coding counts for none. */
+export const pointsIn = (features: readonly { size: Size | null; live?: boolean }[]): number => features.reduce((sum, { size, live }) => sum + (live ? 0 : pointsOf(size)), 0);
 
 const kept = z.record(z.string(), z.enum(ORDER).nullable());
 /** What a finished sprint keeps, by the number of each feature: `team_sprints.featureSizes`. A label that changes later changes nothing about it. */

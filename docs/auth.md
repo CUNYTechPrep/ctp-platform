@@ -363,11 +363,11 @@ they're signed in. The page-error gate's entry for `/sign-in` and a test in `red
 ## Route protection
 
 - Signed out, `/` is the sign-in choices, and the header has no links to other pages.
-- `proxy.ts` redirects requests to `/me`, `/admin`, `/directory` and `/docs` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[id]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
+- `proxy.ts` redirects requests to `/me`, `/admin`, `/directory`, `/docs` and `/dev-help` without a session cookie to `/sign-in?next=...`. This layer does not query the database. `/people/[id]` and `/api/avatars/*` are public routes: they apply the profile visibility rule instead (see [profiles.md](profiles.md#visibility)).
 - `lib/auth/session.ts` checks the session again in each page:
   - `requireUser(next)`: redirects to `/sign-in?next=...` when signed out.
   - `requireRole(next, ...roles)`: `forbidden()` (403) for the wrong role. Any one of the person's roles is enough.
-  - `requireDevelopmentHelp(next)` (`lib/auth/program.ts`): not found unless the platform runs on your own computer, and there a 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. The [development help](help-pages.md#development-help) and the code runner's own pages use it.
+  - `requireRunnerPages(next)` (`lib/auth/program.ts`): not found unless the platform runs on your own computer, and there a 403 for anyone who isn't a fellow, staff, or a TA or an instructor now. Only the code runner's own pages use it. [Docs](help-pages.md#docs) are for everyone who's signed in, so they use `requireUser(next)`.
   - `runsLocally()` (`lib/auth/sign-in-options.ts`): whether the app and its database are both on this computer, or in your Codespace. It reads only the app's settings, never a header of a request. It doesn't need `LOCAL_SIGN_IN`, and it opens no sign-in: `localSignInOn()` still asks for both.
   - `withViewer(fn)`: one database client for a page that also needs the viewer.
 - `getSession()` is memoised per request with React `cache()`, so the layout and the page share one lookup and one database client.

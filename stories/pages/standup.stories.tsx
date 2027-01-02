@@ -13,7 +13,7 @@ import type { OwnSprint } from "../../lib/team-plan/sprints";
 
 const put = createFetchStub(() => jsonResponse({ ok: true }));
 const sent = (at = 0) => JSON.parse(String((put.spy.mock.calls as unknown as [string, RequestInit][])[at]![1].body));
-const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
+const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const AT = "2027-03-05T20:10:00.000Z";
 const note = { did: "Drew the tables.", next: "Search.", inTheWay: "Waits for a list of buildings.", at: AT, by: "Ana Lima" };
 
@@ -44,8 +44,8 @@ const withNotes = (standup: TeamStandup): OwnSprint => ({
 const meta = {
   title: "Pages/Standup",
   component: OwnPlanView,
-  args: { frame: { pages, current: "/me/team" }, on: "standup", teams: [withNotes(owls)] },
-  parameters: { pathname: "/me/team/standup" },
+  args: { frame: { pages, current: "/me/sprint" }, on: "standup", teams: [withNotes(owls)] },
+  parameters: { pathname: "/me/sprint/standup" },
   decorators: [
     (Story) => (
       <>
@@ -228,7 +228,7 @@ export const TheNextWeekOpens: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^Week 7 opens Friday, March 12/)).toBeVisible();
     await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
-    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team/standup?week=7");
+    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/sprint/standup?week=7");
     await expect(window.location.search).toBe("?week=6");
     await expect(canvas.getByRole("textbox", { name: "Next about Ben Cole" })).toHaveValue("Search");
   },
@@ -240,7 +240,7 @@ export const KeepsTheSprint: Story = {
   args: { teams: [withNotes(asTpm)] },
   beforeEach: () => {
     const before = window.location.href;
-    window.history.replaceState(null, "", "/me/team/standup");
+    window.history.replaceState(null, "", "/me/sprint/standup");
     return () => window.history.replaceState(null, "", before);
   },
   play: async ({ canvasElement }) => {
@@ -306,10 +306,10 @@ export const OpensItselfFromAnAddress: Story = {
   args: { teams: [withNotes({ ...owls, opens: { ...opens, wait: 0 } })] },
   beforeEach: () => {
     const before = window.location.href;
-    window.history.replaceState(null, "", "/me/team/standup?week=1");
+    window.history.replaceState(null, "", "/me/sprint/standup?week=1");
     return () => window.history.replaceState(null, "", before);
   },
-  play: async () => waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(`/me/team/standup?week=${opens.week}`), { timeout: 4000 }),
+  play: async () => waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(`/me/sprint/standup?week=${opens.week}`), { timeout: 4000 }),
 };
 
 function GetsANote(args: ComponentProps<typeof OwnPlanView>) {

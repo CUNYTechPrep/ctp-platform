@@ -12,7 +12,7 @@ type Results = { query: string; found: Found[] | null };
 /** The search gives back Markdown. This is one line in a list, so only its words count. */
 const plain = (text: string) => text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]+>/g, "").replace(/[*`]/g, "").trim();
 
-/** Finds help pages by their words, as someone types. Or pages of the development help. */
+/** Finds help pages by their words, as someone types. Or pages of Docs. */
 export function DocsSearch({ development = false }: { development?: boolean }) {
   const id = useId();
   const [text, setText] = useState("");
@@ -36,7 +36,7 @@ export function DocsSearch({ development = false }: { development?: boolean }) {
   const shown = query && results?.query === query ? results : null;
   return (
     <search className="grid gap-2">
-      <Label htmlFor={id}>{development ? "Search development help" : "Search help"}</Label>
+      <Label htmlFor={id}>{development ? "Search docs" : "Search help"}</Label>
       <Input id={id} type="search" value={text} maxLength={100} autoComplete="off" onChange={(event) => setText(event.target.value)} />
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
         {shown && (shown.found === null ? "Search isn't working right now. Try again in a moment." : shown.found.length === 0 ? `Nothing about “${shown.query}” here.` : `${shown.found.length} found`)}

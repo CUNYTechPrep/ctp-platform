@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import type { IssueNow, IssueWrite } from "../github/write";
+import { INSTRUCTOR, isLive, LIVE } from "../team-plan/live";
 import { SIZES, sizeLabel, type Size } from "../team-plan/sizes";
 import { spotOf, type Board, type BoardIssue, type Facts } from "./board";
 
@@ -20,7 +21,7 @@ export const carriedFrom = (labels: readonly string[]): number | null => labels.
 /** The only labels that Publish makes. The ones of this repo are in .github/labels.json. */
 export function newLabel(name: string): { name: string; color: string; description: string } | null {
   const kinds: Record<string, [string, string]> = { "type: feature": ["1d76db", "New behaviour for users"], "type: bug": ["d73a4a", "Something does not work as described"], "type: chore": ["c5def5", "Tooling, refactors, dependencies"], "type: docs": ["0075ca", "Documentation only"], "size: small": ["c2e0c6", `${SIZES.small.points} point`], "size: medium": ["7fc98a", `${SIZES.medium.points} points`], "size: large": ["2f8f46", `${SIZES.large.points} points. The whole sprint`] };
-  const [color, description] = kinds[name] ?? (CARRIED.test(name) ? ["fbca04", "Planned for that sprint and not done in it"] : []);
+  const [color, description] = kinds[name] ?? (name === LIVE ? ["bfdadc", "For the instructor to code live in class"] : CARRIED.test(name) ? ["fbca04", "Planned for that sprint and not done in it"] : []);
   return color && description ? { name, color, description } : null;
 }
 
@@ -48,7 +49,7 @@ const itemSchema = z.discriminatedUnion("is", [
   z.object({ is: z.literal("new"), card: z.string(), title: z.string(), body: z.string(), mark: z.string(), labels: z.array(z.string()), /** Null in the Backlog. */ week: z.number().nullable(), who: person.nullable(), result }),
   z.object({
     is: z.literal("change"), card: z.string(), number: z.number(), title: z.string(), seen,
-    set: z.object({ title: z.string().optional(), size: z.enum(["small", "medium", "large"]).nullable().optional(), week: z.number().nullable().optional(), who: person.nullable().optional(), /** Who on the team doesn't have it anymore, by GitHub's number for them. */ instead: z.array(z.string()).optional(), /** Their names. */ off: z.array(z.string()).optional(), add: z.string().optional(), carried: z.number().optional(), close: z.literal(true).optional() }),
+    set: z.object({ title: z.string().optional(), size: z.enum(["small", "medium", "large"]).nullable().optional(), week: z.number().nullable().optional(), who: person.nullable().optional(), /** Who on the team doesn't have it anymore, by GitHub's number for them. */ instead: z.array(z.string()).optional(), /** Their names. */ off: z.array(z.string()).optional(), add: z.string().optional(), /** Whether it's for live coding from now on. */ live: z.boolean().optional(), carried: z.number().optional(), close: z.literal(true).optional() }),
     result,
   }),
   z.object({ is: z.literal("take"), card: z.string(), number: z.number(), title: z.string(), /** Who gets it: the team's own label, as GitHub writes it, and the one who asked. */ team: z.string(), label: z.string(), who: person, /** The other team that has it, and its labels that are on it, and which of its open issues wait for this one. Null when no team does. */ from: z.object({ id: z.string(), name: z.string(), labels: z.array(z.string()), waits: z.array(z.string()).default([]) }).nullish().transform((from) => from ?? null), result }),
@@ -59,6 +60,13 @@ export type NewItem = Extract<Item, { is: "new" }>;
 export type ChangeItem = Extract<Item, { is: "change" }>;
 export type Seen = z.infer<typeof seen>;
 export const readItems = (value: unknown): Item[] => z.array(itemSchema).safeParse(value).data ?? [];
+
+/** Whether two lists would do the same, by the same state of GitHub. Each new issue has another mark with each list, and that's no difference. */
+export function sameList(one: readonly Item[], other: readonly Item[]): boolean {
+  // Both come out of the same reader, because the database gives the parts of an item in another order.
+  const said = (items: readonly Item[]) => JSON.stringify(readItems(items).map((item) => (item.is === "new" ? { ...item, mark: "", body: item.body.replaceAll(item.mark, "") } : item)));
+  return one.length === other.length && said(one) === said(other);
+}
 
 const lower = (labels: readonly string[]) => labels.map((label) => label.toLowerCase()).sort();
 export const seenOf = (issue: IssueNow): Seen => ({ title: issue.title, labels: lower(issue.labels), milestone: issue.milestone, assignees: issue.assignees.map(({ id }) => id).sort(), body: createHash("sha256").update(issue.body).digest("hex") });
@@ -93,11 +101,12 @@ export const bodyWith = (body: string, sprint: number, words: string) => [body.t
 /** The one request that makes a change. Everything it doesn't say stays as it is. */
 export function writeOf({ set }: ChangeItem, issue: IssueNow, { sprint, milestone, login }: { sprint: number; milestone: number | null; login: string | null }): IssueWrite {
   if (set.close) return { state: "closed", state_reason: "not_planned" };
-  const labels = [...(set.size === undefined ? issue.labels : [...issue.labels.filter((label) => !isSize(label)), ...(set.size ? [sizeLabel(set.size)] : [])]), ...(set.carried !== undefined && !issue.labels.some((label) => label.toLowerCase() === carriedLabel(set.carried!)) ? [carriedLabel(set.carried)] : [])];
+  const kept = [...(set.size === undefined ? issue.labels : [...issue.labels.filter((label) => !isSize(label)), ...(set.size ? [sizeLabel(set.size)] : [])]), ...(set.carried !== undefined && !issue.labels.some((label) => label.toLowerCase() === carriedLabel(set.carried!)) ? [carriedLabel(set.carried)] : [])];
+  const labels = [...(set.live === undefined ? kept : kept.filter((label) => !isLive([label]))), ...(set.live ? [LIVE] : [])];
   const stay = issue.assignees.filter(({ id }) => !set.instead?.includes(id)).map((one) => one.login);
   return {
     ...(set.title !== undefined && { title: set.title }),
-    ...((set.size !== undefined || set.carried !== undefined) && { labels }),
+    ...((set.size !== undefined || set.carried !== undefined || set.live !== undefined) && { labels }),
     ...(set.week !== undefined && { milestone }),
     ...((set.instead !== undefined || login !== null) && { assignees: [...new Set([...stay, ...(login ? [login] : [])])] }),
     ...(set.add !== undefined && { body: bodyWith(issue.body, sprint, set.add) }),
@@ -139,7 +148,7 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
   };
 
   for (const draft of board.drafts) {
-    const names = [draft.type, ...(draft.size ? [sizeLabel(draft.size)] : []), ...team.own];
+    const names = [draft.type, ...(draft.size ? [sizeLabel(draft.size)] : []), ...(spotOf(draft.place)?.member === INSTRUCTOR ? [LIVE] : []), ...team.own];
     const why = draft.place === null ? "It has no place yet. Give it a week, or put it in the Backlog." : (problemIn(draft.title, true) ?? problemIn(draft.done) ?? missing(names));
     if (why !== null) { left.push({ title: draft.title, why }); stays.add(`d${draft.id}`); continue; }
     const at = spotOf(draft.place);
@@ -156,7 +165,7 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
       if (change.add) left.push({ title: issue.title, why: "GitHub has the words you added already. Undo the changes on the card." });
       continue;
     }
-    const names = set.close ? [] : [...(set.size ? [sizeLabel(set.size)] : []), ...(set.carried !== undefined ? [carriedLabel(set.carried)] : [])];
+    const names = set.close ? [] : [...(set.size ? [sizeLabel(set.size)] : []), ...(set.carried !== undefined ? [carriedLabel(set.carried)] : []), ...(set.live ? [LIVE] : [])];
     const why = now === null ? "We can't find it on GitHub now." : (notTheirs(now, team.own, team.others) ?? (set.title !== undefined ? problemIn(set.title, true) : null) ?? (set.add !== undefined ? problemIn(set.add) : null) ?? missing(names) ?? (set.add !== undefined && bodyWith(now.body, sprint, set.add).length > MAX_BODY ? "Its text on GitHub is too long to add something." : null));
     if (why !== null) { left.push({ title: issue.title, why }); stays.add(key); continue; }
     need(names, set.week);
@@ -187,8 +196,10 @@ function setOf({ title, size, place, add, close }: Board["changes"][string], iss
   const was = facts.weeks.some(({ week }) => week === issue.week) ? (on[0] ?? null) : null;
   const at = spotOf(place ?? null);
   const next = at ? (facts.members.find(({ id }) => id === at.member) ?? null) : null;
-  // Nobody on the team does what's in the Backlog.
-  const off = place === "backlog" ? on : at && was && was !== next ? [was] : [];
+  const live = at?.member === INSTRUCTOR;
+  const hasLive = now ? isLive(now.labels) : issue.live === true;
+  // Nobody on the team does what's in the Backlog, or what their instructor does.
+  const off = place === "backlog" || live ? on : at && was && was !== next ? [was] : [];
   const gone = off.flatMap(({ gitHubIds }) => gitHubIds).filter((id) => (now ? now.assignees.some((one) => one.id === id) : issue.assigneeIds.includes(id)));
   // The milestone it has on GitHub right now, which we may not have heard of yet.
   const week = now === null ? issue.week : now.milestone === null ? null : milestones.find(({ number }) => number === now.milestone)?.week;
@@ -200,7 +211,8 @@ function setOf({ title, size, place, add, close }: Board["changes"][string], iss
     ...(place !== undefined && {
       ...((at?.week ?? null) !== week && { week: at?.week ?? null }),
       ...(next && !on.includes(next) && { who: { member: next.id, name: next.name, accountId: next.gitHubIds[0] ?? null } }),
-      ...(gone.length > 0 && { instead: gone, off: off.map(({ name }) => name), ...(!next && { who: null }) }),
+      ...(gone.length > 0 && { instead: gone, off: off.map(({ name }) => name), ...(!next && !live && { who: null }) }),
+      ...(live !== hasLive && { live }),
       ...(place && issue.week !== null && issue.week < from && { carried: facts.sprintOf(issue.week) }),
     }),
     ...(add && !hasWords && { add }),
@@ -211,6 +223,7 @@ export type PublishList = { is: "list"; /** Empty when there's nothing to send. 
 export type Published = { is: "published"; rows: Row[] };
 /** One row of the list on the page. */
 export type Row = { is: Item["is"]; title: string; url: string | null; /** What it does, in words. */ does: string[]; /** Words that go out. */ text: string | null; /** What the issue says on GitHub now, while someone looks at the list. */ before: string | null; /** The team that they take it from. */ from?: string | null; /** The issues of that team that wait for it, by title. */ waits?: string[]; result: Item["result"] };
+const FOR_LIVE = "Your instructor codes it in class";
 export function rowsOf(items: readonly Item[], sprint: number, repoUrl: string, bodies: ReadonlyMap<number, string> = new Map()): Row[] {
   return items.map((item): Row => {
     const base = { is: item.is, url: item.result.url ?? null, text: null, before: null, result: item.result };
@@ -218,14 +231,14 @@ export function rowsOf(items: readonly Item[], sprint: number, repoUrl: string, 
     switch (item.is) {
       case "label": return { ...base, title: `The label “${item.name}”`, does: [`Makes it in the repo, and says about it: “${newLabel(item.name)?.description ?? ""}”`] };
       case "milestone": return { ...base, title: `The milestone “Week ${item.week}”`, does: ["Makes it in the repo"] };
-      case "new": return { ...base, title: item.title, does: [...(item.week === null ? ["In the Backlog, without a milestone"] : [`Milestone: Week ${item.week}`, whom(item.who)]), `Labels: ${item.labels.join(", ")}`], text: item.body };
+      case "new": return { ...base, title: item.title, does: [...(item.week === null ? ["In the Backlog, without a milestone"] : [`Milestone: Week ${item.week}`, item.labels.includes(LIVE) ? FOR_LIVE : whom(item.who)]), `Labels: ${item.labels.join(", ")}`], text: item.body };
       case "take": return { ...base, title: item.title, url: `${repoUrl}/issues/${item.number}`, does: [`Label: ${item.label}`, ...(item.from ? [`Takes the label ${new Intl.ListFormat("en-US").format(item.from.labels)} off it`] : []), whom(item.who)], from: item.from?.name ?? null, waits: item.from?.waits ?? [] };
       case "link": return { ...base, title: item.title, does: [`Blocked by “${item.byTitle}”`] };
       case "change": {
         const { set, number } = item;
         return {
           ...base, title: item.title, url: `${repoUrl}/issues/${number}`,
-          does: [set.close && "Closes it as not planned", set.title !== undefined && `New title: “${set.title}”`, set.size !== undefined && (set.size ? `Label: ${sizeLabel(set.size)}` : "No size label"), set.week !== undefined && (set.week === null ? "No milestone, so it's in the Backlog" : `Milestone: Week ${set.week}`), set.carried !== undefined && `Label: ${carriedLabel(set.carried)}`, set.off !== undefined && `Takes ${new Intl.ListFormat("en-US").format(set.off)} off it`, set.who !== undefined && whom(set.who), set.add !== undefined && "Adds words at the end"].filter((one): one is string => typeof one === "string"),
+          does: [set.close && "Closes it as not planned", set.title !== undefined && `New title: “${set.title}”`, set.size !== undefined && (set.size ? `Label: ${sizeLabel(set.size)}` : "No size label"), set.week !== undefined && (set.week === null ? "No milestone, so it's in the Backlog" : `Milestone: Week ${set.week}`), set.carried !== undefined && `Label: ${carriedLabel(set.carried)}`, set.live !== undefined && (set.live ? `Label: ${LIVE}. ${FOR_LIVE}` : `Takes the label ${LIVE} off it`), set.off !== undefined && `Takes ${new Intl.ListFormat("en-US").format(set.off)} off it`, set.who !== undefined && whom(set.who), set.add !== undefined && "Adds words at the end"].filter((one): one is string => typeof one === "string"),
           text: set.add === undefined ? null : addition(sprint, set.add), before: set.add === undefined ? null : (bodies.get(number) ?? null),
         };
       }

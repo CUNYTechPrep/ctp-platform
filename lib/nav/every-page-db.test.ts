@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Db } from "../auth/store";
 import { createNodeClient } from "../db-node";
-import { inSemester, teaches, twoSemesters } from "../dev-data/test-cohort";
+import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import type { StaffRole, TrackName } from "../permissions";
 import type { Role } from "../roles";
 
@@ -39,6 +39,7 @@ const { getSession } = await import("../auth/session");
 type Someone = { role: Role; teach?: ["TA" | "INSTRUCTOR", TrackName]; staff?: StaffRole[]; section?: "web" | "data"; as?: "FELLOW" | "TA" | "INSTRUCTOR"; badge?: boolean };
 const PEOPLE: Record<string, Someone> = {
   "a fellow": { role: "FELLOW", section: "web", as: "FELLOW" },
+  "a fellow whose team plans somewhere else": { role: "FELLOW", section: "web", as: "FELLOW" },
   "a data science fellow": { role: "FELLOW", section: "data", as: "FELLOW" },
   "a fellow without a section": { role: "FELLOW" },
   "a TA": { role: "MENTOR", teach: ["TA", "WEB_DEV"], section: "web", as: "TA" },
@@ -59,6 +60,7 @@ const PEOPLE: Record<string, Someone> = {
   "an alum with a badge": { role: "ALUMNI", badge: true },
 };
 const ids: Record<string, string> = {};
+let [owls, elsewhere] = ["", ""];
 let cohortId = "";
 
 beforeAll(async () => {
@@ -75,7 +77,11 @@ beforeAll(async () => {
     if (section && as) await db.sectionMember.create({ data: { sectionId: sections[section], githubLogin: login, role: as, userId: user.id } });
     if (badge) await db.badge.create({ data: { userId: user.id, kind: "TPM", shown: true } });
   }
-  await db.team.create({ data: { ...inSemester(cohortId), name: `Owls ${RUN}`, track: "WEB_DEV", sectionId: sections.web, members: { create: { userId: ids["a fellow"]! } } } });
+  const team = (name: string, people: string[], plansHere = true) => db.team.create({ data: { ...inSemester(cohortId), name: `${name} ${RUN}`, track: "WEB_DEV", sectionId: sections.web, plansHere, members: { create: people.map((person) => ({ userId: ids[person]! })) } } });
+  // Only someone who's enrolled in the cohort has a team.
+  for (const name of ["a fellow", "a fellow whose team plans somewhere else"]) await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(cohortId, { SPRING: "WEB_DEV" }) } });
+  ({ id: owls } = await team("Owls", ["a fellow"]));
+  ({ id: elsewhere } = await team("Partners", ["a fellow whose team plans somewhere else", "a fellow"], false));
 });
 afterAll(async () => {
   await db.cohort.deleteMany({ where: { id: cohortId } });
@@ -83,9 +89,11 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-const open = async (url: string) => {
-  const { default: Page } = (await import(/* @vite-ignore */ new URL(`../../app${url}/page.tsx`, import.meta.url).pathname)) as { default: (props: object) => Promise<unknown> };
-  return Page({ searchParams: Promise.resolve({}), params: Promise.resolve({}) }).then((page) => ((page as { type?: { name?: string } } | null)?.type?.name === "DirectoryClosed" ? "closed for them" : "open"), (error: Error) => error.message);
+const open = async (url: string, search: Record<string, string> = {}, params: object = {}) => {
+  // The class docs share one page.tsx, and the entry opens the first one.
+  const [, page] = /^\/class-docs\/(.+)$/.exec(url) ?? [];
+  const { default: Page } = (await import(/* @vite-ignore */ new URL(`../../app${page ? "/class-docs/[page]" : url}/page.tsx`, import.meta.url).pathname)) as { default: (props: object) => Promise<unknown> };
+  return Page({ searchParams: Promise.resolve(search), params: Promise.resolve({ page, ...params }) }).then((page) => ((page as { type?: { name?: string } } | null)?.type?.name === "DirectoryClosed" ? "closed for them" : "open"), (error: Error) => error.message);
 };
 
 describe("every entry of the menu opens", () => {
@@ -100,4 +108,36 @@ describe("every entry of the menu opens", () => {
     if (answers["/admin/cohorts"]?.startsWith("to /admin/cohorts/")) answers["/admin/cohorts"] = "open";
     expect(answers).toEqual(Object.fromEntries(urls.map((url) => [url, "open"])));
   }, 60_000);
+});
+
+describe("Sprint", () => {
+  const PAGES = ["/me/sprint", "/me/sprint/planning", "/me/sprint/planning/roles", "/me/sprint/planning/start", "/me/sprint/standup"];
+
+  it("is only for teams that plan here", async () => {
+    reader = ids["a fellow whose team plans somewhere else"]!;
+    expect((await siteMenu()).main.map(({ title }) => title)).toContain("Your team");
+    expect((await siteMenu()).main.map(({ title }) => title)).not.toContain("Sprint");
+    for (const url of PAGES) expect([url, await open(url)]).toEqual([url, "to /me/team"]);
+    expect(await open("/me/team")).toBe("open");
+  }, 60_000);
+
+  it("opens the team that plans here for someone on two, and leads to the other one's own page", async () => {
+    reader = ids["a fellow"]!;
+    for (const url of PAGES) {
+      expect([url, await open(url), await open(url, { team: owls })]).toEqual([url, "open", "open"]);
+      expect([url, await open(url, { team: elsewhere })]).toEqual([url, `to /me/team?team=${elsewhere}`]);
+    }
+  }, 60_000);
+
+  it("is where the old addresses lead, with the team, the sprint and the week", async () => {
+    const old = (path: string, search: Record<string, string> = {}) => open("/me/team/[...old]", search, { old: path.split("/") });
+    expect(await old("planning/work", { team: owls, sprint: "2" })).toBe(`to /me/sprint/planning?sprint=2&team=${owls}`);
+    expect(await old("brainstorm", { next: "https://elsewhere.example" })).toBe("to /me/sprint/planning");
+    expect(await old("plan", { week: "3" })).toBe("to /me/sprint/standup?week=3");
+    expect(await old("backlog", { show: "all" })).toBe("to /me/sprint/planning/all-teams");
+    expect(await old("timeline", { show: "all" })).toBe("to /me/team/others?show=all");
+    expect(await old("people")).toBe("to /me/team");
+    expect([await old("nothing"), await old("constructor")]).toEqual(["not found", "not found"]);
+    expect(await open("/me/team", { sprint: "2", team: owls })).toBe(`to /me/sprint?sprint=2&team=${owls}`);
+  });
 });

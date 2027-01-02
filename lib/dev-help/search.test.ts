@@ -10,7 +10,7 @@ const pages = [
   page("/b", "# Tokens\n\nWhat a token costs.\n\n## Token limits\n\nOne for each key, and `the limit` is per day."),
 ];
 
-describe("the search of the development help", () => {
+describe("the search of Docs", () => {
   it("has pages with the word in the title first, then where it is", () => {
     expect(searchPages(pages, "TOKEN", 12).map(({ url, type }) => [url, type])).toEqual([["/b", "page"], ["/b#token-limits", "heading"], ["/b", "text"], ["/a", "page"], ["/a", "text"]]);
   });

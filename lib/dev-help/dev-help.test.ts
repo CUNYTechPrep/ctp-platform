@@ -1,4 +1,5 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { linkFrom } from "./links";
@@ -6,7 +7,15 @@ import { devMenu, recordsOf } from "./menu";
 import { DEV_MENU, DEV_PAGES, findPage } from "./pages";
 import { readDoc } from "./text";
 
-describe("the development help", () => {
+describe("docs", () => {
+  // They're most of a megabyte of text.
+  it("is only in its own pages and its own search", () => {
+    const files = ["app", "components", "lib"].flatMap((dir) => readdirSync(dir, { recursive: true, encoding: "utf8" }).map((file) => `${dir}/${file}`)).filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
+    // However a file names it: from the top, or from where it is itself.
+    const named = (file: string) => [...readFileSync(file, "utf8").matchAll(/(?:from|import\()\s*"([^"]+)"/g)].map(([, name]) => (name!.startsWith("@/") ? name!.slice(2) : name!.startsWith(".") ? posix.join(posix.dirname(file), name!) : name!));
+    expect(files.filter((file) => named(file).includes("lib/dev-help/pages")).sort()).toEqual(["app/api/dev-help-search/route.ts", "app/dev-help/[[...slug]]/page.tsx"]);
+  });
+
   it("has every file in docs/ and every design system page, each with a title and an address of its own", () => {
     const files = [...readdirSync("docs", { recursive: true, encoding: "utf8" }).map((file) => `docs/${file}`), ...readdirSync("content/dev-help/design").map((file) => `content/dev-help/design/${file}`)].filter((file) => /\.mdx?$/.test(file));
     expect(DEV_PAGES.map(({ file }) => file).sort()).toEqual(files.sort());

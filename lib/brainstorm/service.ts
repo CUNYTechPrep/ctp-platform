@@ -47,8 +47,8 @@ export const SILENT = 90 * 1000;
 export const isGoing = (now: Date) => ({ startedAt: { not: null }, endedAt: null, beatAt: { gt: new Date(now.getTime() - SILENT) } });
 const asksToday = (db: Db | Tx, teamId: string, now: Date, forHelp = false) => db.brainstormAsk.count({ where: { teamId, forHelp, createdAt: { gte: startOfDayInNewYork(now) } } });
 
-/** Whether someone can open it, for the buttons that lead there. */
-export const canBrainstorm = async (db: Db, { userId, roles }: { userId: string; roles: readonly Role[] }, now: Date) => (await db.team.count({ where: brainstormsOnTeam(userId, now) })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
+/** Whether someone can open the board of this team, or of any of theirs, for what leads there. */
+export const canBrainstorm = async (db: Db, { userId, roles, teamId }: { userId: string; roles: readonly Role[]; teamId?: string }, now: Date) => (await db.team.count({ where: { AND: [brainstormsOnTeam(userId, now), { id: teamId }] } })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
 
 /** Who's on a team, and the other teams of its app. Those are looked up each time, so it stops when the sharing does. */
 async function around(db: Db, team: Team) {
@@ -102,7 +102,7 @@ function shownOf(rows: readonly Row[], { sprint, sprints, later }: Sprint): Show
   return { row, board, gave: gave.map((one) => ({ row: others.find((other) => other.sprint === one.sprint)!, board: one.board })), versions: rows.map((one) => `${one.sprint}-${one.version}`).join("_") };
 }
 const rowsOf = (db: Db | Tx, teamId: string): Promise<Row[]> => db.sprintBoard.findMany({ where: { teamId }, orderBy: { sprint: "asc" }, select: ROW });
-const showBoard = async (db: Db, { team, ...sprint }: About): Promise<Shown> => shownOf(await rowsOf(db, team.id), sprint);
+const showBoard = async (db: Db | Tx, { team, ...sprint }: About): Promise<Shown> => shownOf(await rowsOf(db, team.id), sprint);
 
 /** How far a teammate's press of Publish is. Null while nobody is at it. */
 async function publishingOf(db: Db, teamId: string, now: Date): Promise<BoardPage["publishing"]> {
@@ -141,6 +141,7 @@ async function toPage(db: Db, about: About, shown: Shown, hasAi: boolean, now: D
     members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === userId })),
     repoUrl: team.repoUrl,
     hasIssues: facts.hasIssues,
+    canLive: facts.canLive === true,
     labels: team.repoLabels,
     others: othersOf(facts, view.cards),
     shares,
@@ -224,9 +225,19 @@ async function changeBoard<T extends { board: Board }>(db: Db, { team, way, user
   });
 }
 
+/** Whether part of the team's Backlog is still kept with the board of another sprint. */
+export const backlogElsewhere = async (db: Db | Tx, about: About): Promise<boolean> => (await showBoard(db, about)).gave.length > 0;
+/** The board as it's saved, or that part of the Backlog is with another sprint now. It looks under the same lock as `changeBoard`, and changes nothing. */
+export const boardAsItIs = (db: Db, about: About): Promise<{ board: Board; version: number } | "elsewhere" | null> =>
+  db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${about.team.id} FOR NO KEY UPDATE`;
+    if (await backlogElsewhere(tx, about)) return "elsewhere";
+    const row = await rowOf(tx, about.team.id, about.sprint);
+    return row && { board: readBoard(row.board), version: row.version };
+  });
 /** Keeps the team's whole Backlog with this board. Null when there's no board yet, and nothing to put on one. */
 export async function takeBacklog(db: Db, about: About, now: Date): Promise<{ board: Board; version: number } | null> {
-  if ((await showBoard(db, about)).gave.length > 0) await changeBoard(db, about, now, (board) => ({ board }));
+  if (await backlogElsewhere(db, about)) await changeBoard(db, about, now, (board) => ({ board }));
   const row = await rowOf(db, about.team.id, about.sprint);
   return row && { board: readBoard(row.board), version: row.version };
 }
@@ -245,8 +256,7 @@ async function toPick(db: Db, about: About, now: Date): Promise<PickPage | null>
   const all = pickOf(board, facts);
   // Someone on the team can still plan one of those, on GitHub or in Brainstorm.
   const picks = { ...all, cards: all.cards.filter(({ key, spot, changed }) => spot !== null || changed || !facts.outside.has(key)) };
-  return { teamId: team.id, sprint, weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })), members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === about.userId })), ...picks, // Without Brainstorm they can't open what else is there.
-    waits: team.brainstorms ? picks.waits : 0, publishing: await publishingOf(db, team.id, now) };
+  return { teamId: team.id, sprint, weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })), members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === about.userId })), ...picks, publishing: await publishingOf(db, team.id, now) };
 }
 
 /** Whether someone can add an issue to the Backlog of their team here, for the button that leads there. Anywhere else that button opens GitHub's own form. */

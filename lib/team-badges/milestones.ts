@@ -5,6 +5,7 @@
 import type { Db } from "../auth/store";
 import { repoOf } from "../github/repo-name";
 import { teamsWith } from "../github/repo-teams";
+import { isLive } from "../team-plan/live";
 import { sizeOf, type Size } from "../team-plan/sizes";
 
 const FEATURE = "type: feature";
@@ -17,8 +18,8 @@ export type OtherWork = PlannedFeature & { assigneeIds: string[]; /** Null for o
 export type RepoTeam = { id: string; repoUrl: string | null; repoLabels: readonly string[] };
 export type Feature = { number: number; title: string; url: string; assigneeIds: string[]; done: boolean };
 export type Plan = { url: string; features: Feature[]; /** The milestone has issues from before the app that the platform can't see yet. */ unseen: boolean; /** Something that wasn't done in time was moved on with Publish on the team's board. */ left?: boolean };
-/** `opened` is null for one from before the platform kept it. */
-export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | null; /** Null without a size label. */ size: Size | null; opened: Date | null; closed: Date | null };
+/** `opened` is null for one from before the platform kept it. `live` is for the instructor to code in class, so no plan, badge or point has it. */
+export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | null; /** Null without a size label. */ size: Size | null; opened: Date | null; closed: Date | null; live?: boolean };
 export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean; /** The issues it says it closes. */ closing: number[]; /** GitHub's number for who opened it. Null for one from before we looked. */ authorId: string | null };
 export type RepoWork = { url: string; /** GitHub's number for the repo. */ repoId: string; /** Also when no event has said it yet. */ isPrivate: boolean; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's issues of another kind, and the ones without a kind that have a week or the team's label. */ others: OtherWork[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { number: number; title: string; labels: string[]; assigneeIds: string[]; /** Null for one from before we looked. */ authorId: string | null; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
 
@@ -39,7 +40,7 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
       const isOwn = (labels: string[]) => repoLabels.length === 0 || labels.some((label) => repoLabels.includes(label));
       const planned = issues.filter(({ labels }) => labels.includes(FEATURE) && isOwn(labels));
       const url = `https://github.com/${name}`;
-      const show = ({ number, title, week, labels, openedAt, closedAt }: (typeof issues)[number]) => ({ number, title, url: `${url}/issues/${number}`, done: closedAt !== null, week, size: sizeOf(labels), opened: openedAt, closed: closedAt });
+      const show = ({ number, title, week, labels, openedAt, closedAt }: (typeof issues)[number]) => ({ number, title, url: `${url}/issues/${number}`, done: closedAt !== null, week, size: sizeOf(labels), opened: openedAt, closed: closedAt, ...(isLive(labels) && { live: true }) });
       const features = planned.map(show);
       // An issue template can put a kind on for anyone, so the Backlog says when someone else opened it (writers.ts).
       const others = issues.filter(({ labels, week }) => !labels.includes(FEATURE) && isOwn(labels) && (repoLabels.length > 0 || week !== null || kindOf(labels) !== null)).map((issue) => ({ ...show(issue), assigneeIds: issue.assigneeIds, kind: kindOf(issue.labels) }));
@@ -50,7 +51,7 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
       const plans = new Map<number, Plan>();
       for (const { number, week, issues: count } of [...repo.milestones].sort((a, b) => a.number - b.number)) {
         if (week === null) continue;
-        const its = planned.filter(({ milestone }) => milestone === number).map(({ number: issue, title, assigneeIds, closedAt }) => ({ number: issue, title, url: `https://github.com/${name}/issues/${issue}`, assigneeIds, done: closedAt !== null }));
+        const its = planned.filter(({ milestone, labels }) => milestone === number && !isLive(labels)).map(({ number: issue, title, assigneeIds, closedAt }) => ({ number: issue, title, url: `https://github.com/${name}/issues/${issue}`, assigneeIds, done: closedAt !== null }));
         const unseen = repo.issues.filter(({ milestone }) => milestone === number).length < count;
         // Two milestones for one week are one plan.
         const before = plans.get(week);
@@ -88,7 +89,8 @@ export function finishedWeeks({ plans }: RepoWork, classes: Classes, now: Date):
 export type PersonsWork = { /** Closed for this week, and what they're on. */ closed: string[]; open: string[]; closedInSprint: number; reviewedInSprint: number };
 /** What someone does for a week: the issues they're assigned to, and the pull requests they reviewed. */
 export function workOf({ issues, reviews }: RepoWork, gitHubIds: readonly string[], { classes, week, sprintFrom, until }: { classes: Classes; week: number; /** The first week of the sprint. */ sprintFrom: number; /** For a week that's over: what came later isn't counted. */ until?: Date }): PersonsWork {
-  const theirs = issues.filter(({ assigneeIds }) => assigneeIds.some((id) => gitHubIds.includes(id)));
+  // Nobody on the team does what's for live coding, whoever GitHub shows on it.
+  const theirs = issues.filter(({ assigneeIds, labels }) => !isLive(labels) && assigneeIds.some((id) => gitHubIds.includes(id)));
   // A milestone's week begins with the class before it.
   const [weekStart, sprintStart] = [week, sprintFrom].map((from) => startOf(classes, from - 1) ?? new Date(0)) as [Date, Date];
   const inTime = (at: Date, from: Date) => at >= from && (until === undefined || at <= until);

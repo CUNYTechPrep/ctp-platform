@@ -5,7 +5,7 @@ import type { OneTeamsNotes } from "@/lib/team-notes/service";
 import type { SprintToRead } from "@/lib/team-plan/sprints";
 
 import { DashboardFrame } from "../../../dashboard-frame";
-import { PlanToRead } from "../../../team/plan/plan-view";
+import { PlanToRead } from "../../../sprint/plan-view";
 
 export const NOTES_ARE_FOR = "Only the TAs, instructors and staff of this track see the notes. Fellows never do, and they aren't sent to any AI.";
 

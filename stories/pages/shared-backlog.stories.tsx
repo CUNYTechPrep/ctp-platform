@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { SharedBacklogPage } from "../../app/me/team/team-view";
+import { AllTeamsPage } from "../../app/me/sprint/planning/planning-steps";
 import { Toaster } from "../../components/ui/sonner";
 import type { PublishList, Row } from "../../lib/brainstorm/outgoing";
 import type { SharedIssue, SharedPage } from "../../lib/brainstorm/shared";
@@ -34,12 +34,12 @@ const dialog = async () => {
 
 const meta = {
   title: "Pages/Shared backlog",
-  component: SharedBacklogPage,
-  args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }], current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), shared, takes: true },
-  parameters: { pathname: "/me/team/backlog" },
+  component: AllTeamsPage,
+  args: { frame: { pages: [{ url: "/me", title: "Dashboard" }, { url: "/me/sprint", title: "Sprint" }, { url: "/me/team", title: "Your team" }], current: "/me/sprint" }, teams: [{ id: "owls", name: "Night Owls" }], team: teamOf(planning), sprint: planning, shares: true, shared, takes: true },
+  parameters: { pathname: "/me/sprint/planning/all-teams" },
   beforeEach: () => { const undo = post.install(); answers(became({ is: "done", number: 40 })); return undo; },
   decorators: [(Story) => <><Story /><Toaster /></>],
-} satisfies Meta<typeof SharedBacklogPage>;
+} satisfies Meta<typeof AllTeamsPage>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -104,6 +104,19 @@ export const FromAnotherTeam: Story = {
     await expect(await asks.findByRole("list", { name: "What changes on GitHub" })).toHaveTextContent("Label: module: owlsTakes the label module: birds off itAssigned to Ana Lima");
     await expect(asks.getByText("It moves to the Backlog of Night Owls, with your name on it. Early Birds see that your team took it, and that you have it.")).toBeVisible();
     await expect(asks.getByText("Early Birds wait for it with “Tell me when a room is free”. Tell them when you'll have it done.")).toBeVisible();
+  },
+};
+
+/** They never signed in with GitHub, so it gets no name, and it doesn't say that they have it. */
+export const WithoutAGitHubName: Story = {
+  tags: ["!design-system"],
+  args: { shared: theirs },
+  beforeEach: () => { answers(became({ is: "done", number: 36 }), () => jsonResponse({ ...list, rows: [{ ...moves, does: moves.does.slice(0, 2) }], people: [] })); },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /^Take it.*open data$/ }));
+    const asks = await dialog();
+    await asks.findByRole("list", { name: "What changes on GitHub" });
+    await expect(asks.getByText("It moves to the Backlog of Night Owls. Early Birds see that your team took it.")).toBeVisible();
   },
 };
 

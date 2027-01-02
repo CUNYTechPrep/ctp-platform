@@ -1,0 +1,103 @@
+---
+title: The Planning board
+description: Plan a sprint with your team, on one board.
+for: homework
+---
+
+Your team [plans a sprint](/docs/your-team#planning-a-sprint) on [Planning](/me/sprint/planning), and the board is there under the goal. You collect ideas, make cards of them, and say who does what in which week. It's there when your staff turned it on for your team. Without it you [tick the work in a list](/docs/your-team#picking-the-work), and publish it the same way. A team with an EPL partner plans the partner's way, and doesn't have it.
+
+It's for the sprint that you're planning, or that's on now. The next one opens an hour before the class where it starts. One of you can share a screen with it, like the TPM. Everyone else on the team can open it too, and sees each change a few seconds later.
+
+## Collect ideas
+
+Type an idea under **Your next idea**. Then there are two ways:
+
+- **Add as a card** puts it on the board. The first line is the title, and the rest is what's true when it's done.
+- **Ask the AI** gives you suggestions: a new card, a change to one you have, something that has to be done first, or a question. Press **Accept** or **Skip**. Nothing changes until one of you does. Your answer to a question goes on the card it's about.
+
+When you stop for a moment after changing the board, the AI looks at it by itself. It can be wrong, and your team decides.
+
+## Say who does what
+
+There's a lane for each of you and a column for each week. Drag a card to its place, or press **Move** and then **Put it here**.
+
+- Next to each name is how many points they have, or **Free**. [How big a feature is](/docs/your-team#how-big-a-feature-is) says what a point is.
+- A large card takes the whole sprint, so it goes across the weeks.
+- Not in this sprint? Put it in the [Backlog](#the-backlog).
+- Would you like to see it coded in class? Put it in the lane **Live coding**, and [your instructor gets it](/docs/your-team#live-coding).
+- What's left from an earlier sprint is at the top, marked **Carried over**. Do you still want it? If not, press **Change** and then **We don't need it**.
+- **Change** has a card's title, its size and what it waits for. When a teammate changes the same card, you see both and pick.
+
+When a card can't be done in time because it waits for another one, the board says so. [Two features in each other's way](/docs/your-team#two-features-in-each-others-way) has three ways out.
+
+## The Backlog
+
+The Backlog is for ideas that don't fit in this sprint, or that have to wait for something else. It's next to the lanes, and at the end of the page on a phone.
+
+- A card there has no week and no person, and it counts for no points. An issue that has someone on GitHub keeps them until you move it.
+- Every sprint's board shows the same Backlog, so the next time you plan, it's there.
+- **New issue** has [a form](/docs/your-team#a-new-issue) for one with everything in it. It goes to GitHub right away.
+- Open issues of your team without a week's milestone are there too, and so are the ones with a week after this sprint. They need one of these labels: `type: feature`, `type: bug`, `type: chore` or `type: docs`.
+- To take one out, move it to a week in someone's lane.
+- When a card in this sprint waits for one in the Backlog, the board says so.
+
+## Put it on GitHub
+
+The board is a plan. It counts once it's on GitHub, and that's what **Publish** under the lanes is for.
+
+### All at once
+
+**Publish** shows everything that isn't on GitHub yet, and one of you can put it all there:
+
+1. Scroll to it. You see every issue and every change, word for word, and who gets assigned. It takes a moment, because the page asks GitHub how things are.
+2. Read it together. Your repo is public, so **anyone can read it**, also people outside CTP.
+3. Press **Publish**. It makes one change a second, so leave the page open.
+
+Each change says whether it's done. When someone changed an issue on GitHub after you looked, yours isn't made, and you see both. When it says **Not sure**, look on GitHub before you try again.
+
+- A card under **No place yet** stays on the board, and so does one with a link, an @ or the number of an issue in it. The list says why.
+- A card in the Backlog becomes an issue without a milestone, and nobody gets assigned. Moving an issue there takes off its milestone and whoever of you is on it.
+- If the board changes while you read, the list gets new by itself, and nothing old is sent. It says that it changed and marks what's new, and you can press Publish a few seconds later.
+- Your team has one list at a time. If a teammate looked at another one after you did, yours isn't sent, and you look again.
+- No list, and a button **Look again**? The line above it says why. The page looks by itself 40 times a day for a team, and after that you press it.
+- It adds words at the end of an issue, and never changes what's there. It can close an issue as not planned when you pressed **We don't need it**, and never as done.
+- A feature from an earlier sprint gets a label that says which one, like `carried over: sprint 1`. That week's milestone badge doesn't come from moving it.
+- When GitHub can't assign someone, they aren't in your repo yet. Invite them there.
+
+### One at a time
+
+Open **Or put one card at a time on GitHub**. Without a list, that's what **Publish** shows.
+
+1. For a new card, press **Open on GitHub**. GitHub's form opens in a new tab, filled in. Nothing is sent before you press the button there.
+2. Assign it there, and check the milestone. One for the Backlog gets neither. GitHub leaves it empty when its name isn't just the week, like `Week 5`.
+3. Waits for something? Once the issue is there, pick **Relationships**, then **Mark as blocked by**.
+4. For an issue you already have, the list says what to change. Open it on GitHub and change it there.
+
+A card leaves the list once GitHub has it. For that your repo needs CTP's [GitHub app](/docs/your-team#your-milestone). Nothing goes to GitHub before one of you presses a button.
+
+## What the AI knows
+
+- It gets your idea, the cards on the board, how many of you there are, your project, your [North Star](/docs/your-team#your-teams-plan) and the titles of open issues. It can't see your code, and it doesn't get your names or who a card is for.
+- If your team shares an app, you and the AI get the titles of the other teams' issues too, so it can say what waits for them. A private repo's issues stay out, unless your teams share that repo.
+- It doesn't get issues that someone outside of your teams opened.
+
+## The limit
+
+- **100 answers a day** for the whole team. When the AI looks by itself, that's one too, and it stops doing that when 30 are left.
+- **100 checks a day** for the whole team, apart from the answers. That's the AI reading what you write on a card, to see whether [you may be in danger](#who-sees-it). It goes on when the answers are used up. After the 100, only the words we know are caught until midnight, New York time.
+- What you ask also counts toward [your own 150 a day](/docs/ai-limits#all-of-it-together). When the AI looks by itself, it doesn't.
+- When nothing comes back from the AI, it doesn't count for your team. An answer that the page can't use usually does.
+
+Without the AI, the board does all the rest.
+
+## Who sees it
+
+- **Everyone on your team** sees the board, with the suggestions and your answers. TAs, instructors and staff have no page with it. They see your plan once it's on GitHub, and the goal above the board right away. CTP staff can see who pressed **Publish**, and when.
+- **Your idea isn't saved.** It goes to the AI, and what the team makes of it stays.
+- The AI is run by a company, and CTP owns the account it goes through and may be able to read it there. So don't write about people, and leave out anything private.
+- We delete the board 30 days after the sprint's last class, the next time a team writes on theirs. What's in the Backlog goes on to the next sprint your team plans. We count how many tokens your team used, also for the checks, and not who asked.
+- If you write that you may be in danger, you see where to get help, and only you do. Nobody at CTP is told.
+  - Some words we know. Those don't go on the board, and nothing is saved.
+  - For other words, we ask the AI. If you wrote them on a card, the card is on your team's board by then, and your team can read it. You can change it or take it off.
+  - Neither one notices everything. You can call or text 988 at any hour.
+- It counts for nothing. Nobody gets a level, a badge or a score from it.

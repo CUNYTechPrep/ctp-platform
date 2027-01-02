@@ -2,6 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-27
+- **Changed since:** a drop needs a reason, in a note in the audit log, by [Some changes need a note that says why](2026-12-27-some-changes-need-a-note.md)
 
 ## Context
 

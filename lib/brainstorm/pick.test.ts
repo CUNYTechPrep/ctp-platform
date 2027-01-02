@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY, takeStep, type Board, type BoardIssue, type Facts } from "./board";
+import { INSTRUCTOR } from "../team-plan/live";
+import { EMPTY, takeStep, viewOf, type Board, type BoardIssue, type Facts } from "./board";
 import { firstWeek, onlyPicks, pickOf, picksToSend, pickStepSchema, toStep, type PickStep } from "./pick";
 
 const day = (date: number) => new Date(Date.UTC(2027, 0, date, 20));
@@ -45,6 +46,35 @@ describe("the work on the plan", () => {
   });
 });
 
+describe("live coding", () => {
+  const live = { ...facts(issue(1, "Map", { assigneeIds: ["1"] }), issue(2, "Sign-in", { live: true }), issue(3, "Old work", { week: 4, live: true }), issue(4, "Search", { week: null })), canLive: true };
+  const step = (what: What, by: Facts = live) => takeStep(EMPTY, toStep(what, by), by);
+  const boardOf = (what: What) => { const next = step(what); if (!next.ok) throw new Error(next.message); return next.board; };
+  const one = (board: Board, number: number) => pickOf(board, live).cards.find((card) => card.number === number);
+
+  it("has an issue in place of a teammate, and counts it for no points", () => {
+    expect(one(EMPTY, 2)).toMatchObject({ spot: { member: INSTRUCTOR, week: 5 }, with: [], live: false, changed: false });
+    const given = boardOf(into("r#1", INSTRUCTOR));
+    expect(one(given, 1)).toMatchObject({ spot: { member: INSTRUCTOR, week: 5 }, changed: true });
+    expect([pickOf(EMPTY, live).points, pickOf(given, live).points]).toEqual([{ ana: 2 }, {}]);
+  });
+  it("stays with the instructor until the team puts it back", () => {
+    // It wasn't done in its class, and nothing moves it by itself.
+    expect(one(EMPTY, 3)).toMatchObject({ spot: null, live: true, left: 1, changed: false });
+    const back = boardOf({ is: "move", card: "r#3", place: "backlog" });
+    expect(back.changes).toMatchObject({ "r#3": { place: "backlog" } });
+    expect(one(back, 3)).toMatchObject({ spot: null, live: false, changed: true });
+    expect(viewOf(back, live).cards.find(({ number }) => number === 3)!.changes).toEqual(["Into the Backlog, and not for live coding anymore"]);
+    // Or they give it another class.
+    expect(one(boardOf(into("r#3", INSTRUCTOR, 6)), 3)).toMatchObject({ spot: { member: INSTRUCTOR, week: 6 }, changed: true });
+  });
+  it("isn't there for a team without a class, and its label is only a label then", () => {
+    const without = { ...live, canLive: false };
+    expect(step(into("r#1", INSTRUCTOR), without)).toMatchObject({ ok: false, message: expect.stringContaining("Live coding isn't there for your team") });
+    expect(pickOf(EMPTY, without)).toMatchObject({ canLive: false, cards: expect.arrayContaining([expect.objectContaining({ number: 2, spot: { member: null, week: 5 }, live: false })]) });
+  });
+});
+
 it("asks for nothing when all that's left is someone without a GitHub account", () => {
   const members = [...about.members, { id: "cleo", name: "Cleo", gitHubIds: [] }];
   const [before, then] = [{ ...about, members }, { ...about, members, issues: [issue(2, "Search", { week: 5 })] }];
@@ -70,7 +100,6 @@ describe("the rest of the board", () => {
     const { points, cards } = pickOf(closed, about);
     expect([points, cards.map(({ number }) => number)]).toEqual([{}, [3, 2]]);
   });
-  it("is counted, so they know that it waits", () => expect([pickOf(board, about).waits, pickOf(EMPTY, about).waits]).toEqual([4, 0]));
 });
 
 it("takes the first class that's still to come", () => {
