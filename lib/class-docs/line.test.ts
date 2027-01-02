@@ -53,7 +53,7 @@ describe("the line of a semester", () => {
   });
 
   it("knows the sprint of a week on a track that has them", () => {
-    expect([2, 3, 4, 5, 13, 14].map((week) => sprintWords("WEB_DEV", week))).toEqual([null, "Sprint 1, week 1 of 2", "Sprint 1, week 2 of 2", "Sprint 2, week 1 of 2", "Sprint 5, week 3 of 3", null]);
+    expect([2, 3, 4, 5, 12, 13].map((week) => sprintWords("WEB_DEV", week))).toEqual([null, "Sprint 1, week 1 of 2", "Sprint 1, week 2 of 2", "Sprint 2, week 1 of 2", "Sprint 5, week 2 of 2", null]);
     expect(sprintWords("DATA_SCIENCE", 3)).toBeNull();
   });
 });

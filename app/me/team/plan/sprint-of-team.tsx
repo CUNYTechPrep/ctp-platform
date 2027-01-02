@@ -39,10 +39,10 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 /** Where the sprint is, and what comes next, in a line. */
-function StateLine({ team: { stage, ends, open, canStart, needs, starts, late }, own }: { team: TeamSprintPage; own: boolean }) {
+function StateLine({ team: { stage, ends, open, hasRetro, canStart, needs, starts, late }, own }: { team: TeamSprintPage; own: boolean }) {
   const words =
     stage === "plan" ? (late ? "It starts as soon as every role has someone." : `${canStart && !needs ? "Nobody has to press start: it" : "It"} starts by itself ${starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}${needs ? ", once every role has someone" : ""}.`)
-    : open.retro ? <>In progress. {own ? "Look back with your team, and then finish it." : "The team can finish it now."}</>
+    : open.retro ? <>In progress. {!own ? "The team can finish it now." : hasRetro ? "Look back with your team, and then finish it." : "You can finish it with your team now."}</>
     : `In progress. ${own ? "You" : "The team"} can finish it from an hour before class${ends ? ` on ${SHORT_DAY.format(ends)}` : ", the last one of the sprint"}.`;
   return <p className="text-sm text-muted-foreground">{words}</p>;
 }
@@ -147,7 +147,7 @@ const Goal = ({ text, none }: { text: string | undefined; none: string }) => <p 
 
 /** The sprint in one card: its goal, who has which role, and where it is. Without `own` someone only reads it. */
 function SprintCard({ team, own, reopens }: { team: TeamSprintPage; own?: Own; reopens: boolean }) {
-  const { id, sprint, weeks, stage, plan, retro, tryNow, work, closed, open, coming, needs } = team;
+  const { id, sprint, weeks, stage, plan, retro, hasRetro, tryNow, work, closed, open, coming, needs } = team;
   const title = `Sprint ${sprint}, ${weeksInWords(weeks)}`;
   /** A page of the plan. The address only has the team for someone with more than one. */
   const planAt = (step = "") => `/me/team/plan${step}?${new URLSearchParams({ sprint: String(sprint), ...(own?.several && { team: id }) })}`;
@@ -194,7 +194,7 @@ function SprintCard({ team, own, reopens }: { team: TeamSprintPage; own?: Own; r
         <Goal text={plan?.text.goal} none="No goal was written down." />
         {roles}
         <Finished closed={closed} />
-        {reopens && <ReopenSprint teamId={id} sprint={sprint} />}
+        {reopens && <ReopenSprint teamId={id} sprint={sprint} hasRetro={hasRetro} />}
         {retro && <Part title="Retro"><SprintRead part="retro" written={retro} /></Part>}
       </AdvancementCard>
     );

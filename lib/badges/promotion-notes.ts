@@ -10,7 +10,7 @@ import type { TrackName } from "../permissions";
 import { sprintWeeks } from "../team-badges/board";
 import { TEAM_BADGES } from "../team-badges/sets";
 import type { PromotionNote, PromotionNoteChange } from "./promotion-note";
-import { demosDone } from "./ready";
+import { sprintsOver } from "./ready";
 
 /** `sentAt` is when the note that's there now was sent, or null without one. */
 export type NoteResult = { ok: true; sentAt: string | null } | { ok: false; status: 404 | 409; message: string };
@@ -30,9 +30,9 @@ export async function sendNote(db: Db, { actorId, userId, semesterId, sprint, te
     const sprints = section && TEAM_BADGES[section.track]?.sprints;
     if (!section || !sprints || !managesTeams(manager, { semesterId, track: section.track })) return NOT_THERE;
     const last = sprintWeeks(sprints, sprint).at(-1);
-    // The classes they went to, as on the page that offers the note. Someone who changed sections can have had their demo in the other one.
+    // The classes they went to, as on the page that offers the note. Someone who changed sections can have had their last one in the other section.
     const classes = await loadOwnClasses(tx, userId, { semesterId, track: section.track, sectionId: section.id });
-    if (sprint > sprints.count || !demosDone(section.track, classes, now).some(({ weeks }) => weeks.at(-1) === last)) return { ok: false, status: 409, message: "That sprint's demo hasn't happened yet." };
+    if (sprint > sprints.count || !sprintsOver(section.track, classes, now).some(({ weeks }) => weeks.at(-1) === last)) return { ok: false, status: 409, message: "That sprint isn't over yet." };
 
     const where = { userId_semesterId_sprint: { userId, semesterId, sprint } };
     const before = await tx.promotionNote.findUnique({ where, select: { sentAt: true, text: true, northStar: true } });

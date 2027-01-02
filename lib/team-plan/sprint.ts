@@ -182,9 +182,10 @@ export function askAtStandup({ features, pulls }: RepoWork, classes: Classes, no
   return standupWords({ ...sorted, pullRequests }, { isToday: NEW_YORK_DAY.format(next.startsAt) === NEW_YORK_DAY.format(now), weekday: WEEKDAY.format(next.startsAt) }).question;
 }
 
+export const NO_RETRO = "The last sprint has no retro here. It's in that week's homework.";
 export const RETRO_EMPTY = "The retro is empty, and you can't write it once the sprint is finished.";
 /** What to look at before a sprint is finished. None of it has to be done first. `unwritten` has the weeks where someone has no standup note. */
-export function beforeClosing({ left, retro, unwritten, next }: { left: number; retro: boolean; unwritten: number[]; next: { sprint: number; goal: boolean; tpm: boolean } | null }): string[] {
+export function beforeClosing({ left, retro, unwritten, next }: { left: number; /** It's written, or this sprint has none. */ retro: boolean; unwritten: number[]; next: { sprint: number; goal: boolean; tpm: boolean } | null }): string[] {
   return [
     ...(left > 0 ? [`${left === 1 ? "1 issue isn't" : `${left} issues aren't`} done. ${left === 1 ? "It goes" : "They go"} back to the Backlog, and nothing changes on GitHub.`] : []),
     ...(retro ? [] : [RETRO_EMPTY]),

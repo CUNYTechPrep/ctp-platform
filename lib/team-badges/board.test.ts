@@ -4,14 +4,14 @@ import { expect, it } from "vitest";
 import { appInWords, appsTogether, sprintOf, sprintOfNotes, sprintWeeks, streakAt, streakOf, together, weeksInWords } from "./board";
 import { TEAM_BADGES } from "./sets";
 
-const sprints = { first: 3, weeks: 2, count: 5, last: 13 };
+const sprints = { first: 3, weeks: 2, count: 5, last: 12 };
 const team = (name: string, ...weeks: number[]) => ({ name, badges: weeks.map((week) => ({ badge: "HOMEWORK", week })) });
 
 it("puts each week in its sprint", () => {
   expect([1, 2, 3, 4, 5, 6, 10, 13].map((week) => sprintOf(sprints, week))).toEqual([0, 0, 1, 1, 2, 2, 4, 5]);
   // The notes from before the first sprint are on its page, and it locks them.
   expect([1, 2, 3, 12, 13].map((week) => sprintOfNotes(sprints, week))).toEqual([1, 1, 1, 5, 5]);
-  expect([1, 4, 5].map((sprint) => sprintWeeks(sprints, sprint))).toEqual([[3, 4], [9, 10], [11, 12, 13]]);
+  expect([1, 4, 5].map((sprint) => sprintWeeks(sprints, sprint))).toEqual([[3, 4], [9, 10], [11, 12]]);
   expect([[3], [5, 6]].map(weeksInWords)).toEqual(["Week 3", "Weeks 5 and 6"]);
 });
 
