@@ -45,7 +45,7 @@ export function DevDocText({ file, title, children }: { /** Its place in the rep
       const drawn = isValidElement<{ className?: string }>(block) && block.props.className === "language-mermaid";
       return (
         <div className="my-4">
-          <pre className="overflow-x-auto rounded-lg border border-border bg-muted p-4 text-sm leading-6 [&_code]:bg-transparent [&_code]:p-0" tabIndex={0} role="region" aria-label={drawn ? "Diagram, as text" : "Code"}>
+          <pre className="overflow-x-auto rounded-lg border border-border bg-muted p-4 text-sm leading-6 [&_code]:bg-transparent [&_code]:p-0" tabIndex={0} role="group" aria-label={drawn ? "Diagram, as text" : "Code"}>
             {block}
           </pre>
           {drawn && (
@@ -57,11 +57,15 @@ export function DevDocText({ file, title, children }: { /** Its place in the rep
       );
     },
     table: ({ children: rows }) => (
-      <div className="my-5 overflow-x-auto rounded-lg border border-border" tabIndex={0} role="region" aria-label="Table">
+      <div className="my-5 overflow-x-auto rounded-lg border border-border" tabIndex={0} role="group" aria-label="Table">
         <table className="w-full text-left text-sm">{rows}</table>
       </div>
     ),
-    th: ({ children: text }) => <th scope="col" className="border-b border-border bg-muted px-3 py-2 align-top font-semibold">{text}</th>,
+    th: ({ children: text }) => {
+      const look = "border-b border-border bg-muted px-3 py-2 align-top font-semibold";
+      // The corner of a table that has a name for each row is empty.
+      return words(text).trim() ? <th scope="col" className={look}>{text}</th> : <td className={look} />;
+    },
     td: ({ children: text }) => <td className="min-w-32 border-t border-border px-3 py-2 align-top leading-6">{text}</td>,
     hr: () => <hr className="my-8 border-border" />,
     img: ({ alt }) => <span className="text-muted-foreground">{alt}</span>,

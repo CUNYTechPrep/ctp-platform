@@ -144,7 +144,7 @@ export const TeamWithoutAProject: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Create key" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.type(dialog.getByRole("combobox", { name: "Person or team" }), "night{Enter}");
-    await expect(dialog.getByText(why)).toBeVisible();
+    await waitFor(() => expect(dialog.getByText(why)).toBeVisible());
     await expect(dialog.queryByRole("combobox", { name: "What the team uses it for" })).toBeNull();
     await expect(dialog.getByRole("button", { name: "Create key" })).toBeDisabled();
     await userEvent.keyboard("{Escape}{Escape}");

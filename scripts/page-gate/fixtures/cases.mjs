@@ -15,6 +15,7 @@ export const FIXTURE_PAGES = {
   "/gate-fixture/server-500": pageEntry("/gate-fixture/server-500"),
   "/gate-fixture/subresource-500": pageEntry("/gate-fixture/subresource-500"),
   "/gate-fixture/not-found": pageEntry("/gate-fixture/not-found"),
+  "/gate-fixture/accessibility": pageEntry("/gate-fixture/accessibility"),
   "/gate-fixture/refused": pageEntry("/gate-fixture/refused", {
     "signed-out": redirect("/sign-in"),
     fellow: status(403),
@@ -41,5 +42,7 @@ export const CASES = [
   { route: "/gate-fixture/subresource-500", reason: /unexpected HTTP 500 for GET/, label: "500 from a request the page makes" },
   { route: "/gate-fixture/refused", reason: /expected HTTP 403, got 200|expected a redirect to \/sign-in, got HTTP 200/, label: "refused page that is not refused" },
   { route: "/gate-fixture/not-found", reason: /not-found page rendered/, label: "not-found page where a page was expected" },
+  { route: "/gate-fixture/accessibility", reason: /accessibility \(heading-order\)/, label: "heading that skips a level" },
+  { route: "/gate-fixture/accessibility", reason: /accessibility \(color-contrast, in the dark\)/, label: "colours that only fail in the dark" },
   { route: "/api/gate-fixture/broken", reason: /expected HTTP 200, got 500/, label: "route handler answers 500" },
 ];

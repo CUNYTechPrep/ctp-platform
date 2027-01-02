@@ -6,7 +6,8 @@ const Table = React.forwardRef<
   HTMLTableElement,
   React.HTMLAttributes<HTMLTableElement>
 >(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
+  // In a named box that scrolls, the box does it, because that's what the keyboard reaches.
+  <div className="relative w-full overflow-auto [[role=region]>&]:overflow-visible">
     <table
       ref={ref}
       className={cn("w-full caption-bottom text-sm", className)}

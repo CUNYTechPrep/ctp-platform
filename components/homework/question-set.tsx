@@ -100,7 +100,7 @@ function CodeAnswer({ question, number, reply, readOnly, testsFolded, makeRunner
 }
 
 /** The questions of a set, to answer or to read. `answerKey` is for whoever may see it, and marks each one. */
-export function QuestionSet({ questions, replies, answerKey, readOnly, testsFolded = false, showUnanswered = true, makeRunner, onChange }: { questions: Question[]; replies: Replies; answerKey: KeyPart[] | null; readOnly: boolean; testsFolded?: boolean; /** Off where nobody has answered, like a preview. */ showUnanswered?: boolean; makeRunner?: () => Runner; onChange?: (changed: Replies) => void }) {
+export function QuestionSet({ questions, replies, answerKey, readOnly, testsFolded = false, showUnanswered = true, makeRunner, headings: Heading = "h2", onChange }: { questions: Question[]; replies: Replies; answerKey: KeyPart[] | null; readOnly: boolean; testsFolded?: boolean; /** Off where nobody has answered, like a preview. */ showUnanswered?: boolean; makeRunner?: () => Runner; /** One level below the heading it stands under. */ headings?: "h2" | "h3"; onChange?: (changed: Replies) => void }) {
   const id = useId();
   const [current, setCurrent] = useState(replies);
   const change = (number: number, reply: Reply) => {
@@ -118,9 +118,9 @@ export function QuestionSet({ questions, replies, answerKey, readOnly, testsFold
         return (
           <li key={number} className="grid min-w-0 gap-4 border-t border-border pt-6 first:border-t-0 first:pt-0">
             <div className="flex flex-wrap items-center gap-3">
-              <h3 id={heading} className="font-heading text-lg font-semibold">
+              <Heading id={heading} className="font-heading text-lg font-semibold">
                 Question {number}
-              </h3>
+              </Heading>
               {right !== null && (
                 <Badge variant="outline" className={right ? "border-success text-success" : "border-destructive text-destructive"}>
                   {right ? <Check className="mr-1 size-3.5" aria-hidden="true" /> : <X className="mr-1 size-3.5" aria-hidden="true" />}

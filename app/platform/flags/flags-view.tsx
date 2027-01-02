@@ -60,7 +60,7 @@ function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; ma
         </dl>
         {test && <p className="text-sm"><Link href="/platform/experiments" className="underline underline-offset-4">See what comes of the test</Link></p>}
         {counts === "off" || counts === "unavailable" ? <p className="text-muted-foreground">{WHY_NOT[counts]}</p> : checks === 0 ? <p className="text-muted-foreground">Nothing checked it in these days.</p> : (
-          <section aria-labelledby={`checks-${key}`} className="grid min-w-0 gap-2">
+          <section aria-labelledby={`flag-${key} checks-${key}`} className="grid min-w-0 gap-2">
             <div>
               <h3 id={`checks-${key}`} className="text-sm font-medium">Checks each day</h3>
               <p className="text-sm text-muted-foreground">Each time the site checked this flag, and whether the feature was on for that person.</p>

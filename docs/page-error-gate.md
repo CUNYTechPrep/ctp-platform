@@ -31,6 +31,7 @@ For every page, viewer and viewport/theme, the gate fails on any of these:
 | The status or redirect differs from the expectation | `expected HTTP 403, got 200`, `expected a redirect to /sign-in, got ...` |
 | The page did not load at all | `page did not load: ...` |
 | The theme did not apply (dark class on `<html>`) | `theme not applied: ...` |
+| Axe finds an accessibility problem on the page | `accessibility (heading-order): ...`, `accessibility (color-contrast, in the dark): ...` |
 
 Console warnings that are not React warnings are not failures. Browser messages
 of the form `Failed to load resource` are not counted from the console, because
@@ -41,6 +42,18 @@ expects) does not fail on the browser's own message.
 Route handlers under `app/api` are not visited as pages. Each one is called
 with each viewer's session, and its status code is checked against the
 expectation.
+
+### Accessibility
+
+The gate runs axe on the whole page (`scripts/page-gate/axe.mjs`), with every rule that's on by default, as the
+[stories](storybook.md) do on each part of one. It finds what only shows on a whole page: a heading that skips a
+level, two landmarks with one name, a wide table that the keyboard can't scroll on a phone, or a colour on a background that no story has.
+
+- **Once for each variant of a page,** as a fellow if a fellow may open it. Otherwise as the first of staff, partner and signed out who may (`markForAxe` in `discover.mjs`).
+- **In the light, and then the colours again in the dark,** on the same open page.
+- **Not inside a frame,** like the one that runs a fellow's code, and not what's closed, like a menu or a dialog. The stories open those.
+- **Only what axe is sure of.** It can't tell for words on a picture or a gradient, or in exactly the colour behind them.
+- **Fix the page rather than switching a rule off.** The reason in the report names the rule, the element and why.
 
 ### A whole class at once
 
@@ -278,6 +291,7 @@ The real `app/` is not changed, and the fixtures never reach the real build.
 | `gate-fixture/failed-request` | an image on a closed port | `failed request: GET http://127.0.0.1:59998/... (net::ERR_CONNECTION_REFUSED)` |
 | `gate-fixture/server-500` | the page throws on the server | HTTP 500 or error boundary |
 | `gate-fixture/subresource-500` | an image the API answers with 500 | `unexpected HTTP 500 for GET ...` |
+| `gate-fixture/accessibility` | a heading skips a level, and a colour can't be read in the dark | `accessibility (heading-order)` and `accessibility (color-contrast, in the dark)` |
 | `gate-fixture/refused` | no role check where one is expected | `expected HTTP 403, got 200` and a redirect expectation that is not met |
 | `gate-fixture/not-found` | calls `notFound()` | not-found page rendered where a page was expected |
 | `api/gate-fixture/broken` | returns 500 | `expected HTTP 200, got 500` |
@@ -308,9 +322,9 @@ secret generated in the run (`openssl rand`); nothing secret is committed.
 
 - The gate uses seeded data only. A page that works for the seed but fails for
   an unusual profile (empty fields, very long text) is not found by it.
-- It does not check looks: layout differences, contrast, focus order. Accessibility
-  of components and pages with fixture data is checked by the story tests in both
-  themes (`docs/storybook.md`). Pixel-level visual checks are not done.
+- It does not check looks or focus order, and axe finds only some of what can be wrong for
+  somebody with a screen reader or a keyboard. What's behind a click is checked by the story
+  tests (`docs/storybook.md`). Pixel-level visual checks are not done.
 - Route handlers are checked for status codes with fixed inputs (empty bodies,
   unknown ids). Mutating routes are not called with valid data; the tests in
   `lib/` do that.

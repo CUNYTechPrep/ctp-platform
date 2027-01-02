@@ -11,8 +11,9 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 
 import { COMBOS, SEEDED_WORK, VIEWERS, REQUIRED_PROFILES } from "./config.mjs";
-import { buildApiJobs, buildPageJobs, discoverRoutes, takePart, validateExpectations } from "./discover.mjs";
+import { buildApiJobs, buildPageJobs, discoverRoutes, markForAxe, takePart, validateExpectations } from "./discover.mjs";
 import { UNKNOWN_URL } from "./expect.mjs";
+import { axeReasons, findProblems } from "./axe.mjs";
 import { judgeApi, judgePage } from "./checks.mjs";
 import { judgeCrowd, openAtOnce } from "./crowd.mjs";
 import { launchChromium, visit } from "./browse.mjs";
@@ -87,7 +88,7 @@ export async function runGate(options) {
   }
 
   const matches = (text) => !only || text.includes(only);
-  let pageJobs = takePart(buildPageJobs(pageTable).filter((job) => matches(`${job.route} ${job.name} ${job.path}`)), part);
+  let pageJobs = takePart(markForAxe(buildPageJobs(pageTable)).filter((job) => matches(`${job.route} ${job.name} ${job.path}`)), part);
   const apiJobs = takePart(buildApiJobs(apiChecks).filter((job) => matches(`${job.method} ${job.path}`)), part);
 
   const crowdJob = crowd && part.number === 1 && matches(`${crowd.route} ${crowd.path} crowd`) ? crowd : null;
@@ -174,6 +175,7 @@ export async function runGate(options) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(job);
     }
+    let axeMs = 0;
     const tasks = [...groups.values()].map((group) => async () => {
       const combo = group[0].combo;
       const scheme = COMBOS[combo].scheme;
@@ -188,10 +190,23 @@ export async function runGate(options) {
             continue;
           }
           const shot = join(screenshotDir, `${safeName(`${job.route}-${job.name}-${job.viewer}-${combo}`)}.png`);
+          let problems = [];
           const { ok, reasons, obs } = await visit(context, {
             origin: worker.origin,
             path: job.path,
-            judge: (o) => judgePage({ expect: job.expect, scheme, obs: o }),
+            act: job.axe
+              ? async (tab) => {
+                  const from = Date.now();
+                  problems = await findProblems(tab, scheme);
+                  axeMs += Date.now() - from;
+                }
+              : undefined,
+            judge: (o) => {
+              const { reasons } = judgePage({ expect: job.expect, scheme, obs: o });
+              if (o.actError) reasons.push(`the accessibility check couldn't run: ${o.actError}`);
+              reasons.push(...axeReasons(problems));
+              return { ok: reasons.length === 0, reasons };
+            },
             screenshotPath: shot,
           });
           results.push({
@@ -213,6 +228,7 @@ export async function runGate(options) {
       }
     });
     await runPool(tasks, concurrency);
+    log(`accessibility: ${pageJobs.filter(({ axe }) => axe).length} pages, ${(axeMs / 1000).toFixed(1)} s, spread over ${concurrency} at once`);
 
     // Last, and alone, so the number of people is the only thing it depends on.
     if (crowdJob) {

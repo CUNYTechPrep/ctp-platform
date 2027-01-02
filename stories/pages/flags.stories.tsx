@@ -61,7 +61,7 @@ export const TurnOff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("17 of 94 people")).toBeVisible();
-    const checks = within(canvas.getByRole("region", { name: "Checks each day" }));
+    const checks = within(canvas.getByRole("region", { name: /Checks each day$/ }));
     for (const part of ["On", "Off"]) await expect(checks.getAllByText(part)[0]).toBeVisible();
     await expect(canvas.getByText("Fellow, 5% → Fellow, 25%", { selector: "li" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Turn off events_waitlist" }));

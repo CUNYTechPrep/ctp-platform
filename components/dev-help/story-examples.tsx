@@ -72,7 +72,7 @@ function Examples({ id, file }: { id: string; file: StoryFile }) {
   if (!oneAtATime(file, examples)) {
     return examples.map((example) => (
       <div key={example.id} className="grid min-w-0 gap-2">
-        {examples.length > 1 && <h3 className="text-sm text-muted-foreground">{example.name}</h3>}
+        {examples.length > 1 && <p className="text-sm text-muted-foreground">{example.name}</p>}
         <Safe>
           <OneExample example={example} />
         </Safe>
