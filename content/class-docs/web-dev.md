@@ -50,6 +50,8 @@ I drive, with Claude Duet, and you give the prompts out loud. I'll give you feed
 
 In Weeks 1 and 2 we build pieces of the homework platform. From Week 3 on, you vote on what we build, and it comes from real work: something the platform's Core needs next, or something your teams are building. So it won't always match the week's topic, and Tuesday and Friday might build different things. That's fine.
 
+Got something you want built live? When your team plans its sprint, you can give me an issue for live coding. What we don't get to goes back to your team's [Backlog](/docs/your-team#the-backlog).
+
 ### Working with AI
 
 Use it. Also, know when to put it down. AI is a lever, and a lever multiplies whatever understanding you bring to it, zero included. AI can write the code. Deciding what's worth building, and whether it's right, is your job. And no AI-generated code gets merged unread. You own every line in your PR, whoever typed it.
