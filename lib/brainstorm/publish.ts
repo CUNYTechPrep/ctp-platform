@@ -104,6 +104,9 @@ async function findLost(db: Db, repo: OpenRepo, teamId: string, repoId: string):
 const OF_BOARD: Way[] = ["BOARD", "PICK"];
 const ofBoard = (way: Way) => OF_BOARD.includes(way);
 
+/** Lists that nobody pressed go a day after the look. Every look of today stays until midnight in New York, so it's counted, also on the day in the fall that has 25 hours. */
+export const unpressedUntil = (now: Date) => new Date(Math.min(startOfDayInNewYork(now).getTime(), now.getTime() - DAY_MS));
+
 /** Saves a list for the press, and says what's in it. A team has one at a time, the last one that someone looked at. */
 async function keepList(db: Db, { team, sprint, way, endsAt }: About, repo: RepoRef, found: Item[], { version, left, bodies, byItself = false }: { version: number; left: PublishList["left"]; /** What the issues say on GitHub now. */ bodies: ReadonlyMap<number, string>; byItself?: boolean }, now: Date): Promise<PublishList> {
   const nothing = found.length === 0;
@@ -115,7 +118,7 @@ async function keepList(db: Db, { team, sprint, way, endsAt }: About, repo: Repo
     const same = before.find((one) => sameList(readItems(one.items), found));
     // The words of every other one that nobody sent are gone with this look, whatever it was about (docs/privacy.md). It still counts for the day.
     await tx.boardPublish.updateMany({ where: { ...unpressed, ...(same && { id: { not: same.id } }) }, data: { items: [] } });
-    await tx.boardPublish.deleteMany({ where: { OR: [{ ...unpressed, createdAt: { lt: new Date(now.getTime() - DAY_MS) }, ...(same && { id: { not: same.id } }) }, { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } }] } });
+    await tx.boardPublish.deleteMany({ where: { OR: [{ ...unpressed, createdAt: { lt: unpressedUntil(now) }, ...(same && { id: { not: same.id } }) }, { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } }] } });
     // One that the page made by itself counts for the day, also without anything in it.
     if (nothing && !byItself) return { id: "", items: found };
     // The one that stays moves to now, so the empty one takes its place. Otherwise a list from before midnight would count twice today.

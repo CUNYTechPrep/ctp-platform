@@ -16,7 +16,7 @@ import { practiceGitHub, type PracticeIssue, type PracticeRepo } from "../../scr
 import type { Step } from "./board";
 import type { PublishList, Published } from "./outgoing";
 import type { NewIssue } from "./new-issue";
-import { CHANGES_A_DAY, GOOD_FOR, KEPT_FOR_PRESSES, LISTS_A_DAY, makeIssue, makePublish, makeTake, runPublish } from "./publish";
+import { CHANGES_A_DAY, GOOD_FOR, KEPT_FOR_PRESSES, LISTS_A_DAY, makeIssue, makePublish, makeTake, runPublish, unpressedUntil } from "./publish";
 import type { PickStep } from "./pick";
 import { INSTRUCTOR, LIVE } from "../team-plan/live";
 import { loadLiveLists } from "../team-plan/live-list";
@@ -181,6 +181,10 @@ describe("a press", () => {
     expect(await press(hers.id, "ana", new Date(soon.getTime() + GOOD_FOR))).toMatchObject({ is: "published" });
     expect(await press(his.id, "ben", new Date(soon.getTime() + GOOD_FOR))).toMatchObject({ ok: false });
     expect(repo.issues.filter(({ title }) => title === "Photos")).toHaveLength(1);
+  });
+  it("counts every look of a day, also on the one in the fall that has 25 hours", () => {
+    expect(unpressedUntil(new Date("2026-11-02T04:10:00Z"))).toEqual(new Date("2026-11-01T04:00:00Z"));
+    expect(unpressedUntil(new Date("2026-11-03T04:10:00Z"))).toEqual(new Date("2026-11-02T04:10:00Z"));
   });
   it("isn't for a list from before a teammate's, when GitHub has something else by then", async () => {
     await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "New title", text: "", size: null });

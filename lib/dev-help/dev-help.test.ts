@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { linkFrom } from "./links";
@@ -7,13 +8,28 @@ import { devMenu, recordsOf } from "./menu";
 import { DEV_MENU, DEV_PAGES, findPage } from "./pages";
 import { readDoc } from "./text";
 
+/** What a file imports or passes on, whatever the quotes, and not what's only in a comment or in a text. From the top, without the ending. */
+function importsOf(file: string, text: string): string[] {
+  const found: string[] = [];
+  const look = (node: ts.Node) => {
+    const name = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined;
+    if (name && ts.isStringLiteralLike(name)) found.push(name.text);
+    ts.forEachChild(node, look);
+  };
+  look(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
+  return found.map((name) => (name.startsWith("@/") ? name.slice(2) : name.startsWith(".") ? posix.join(posix.dirname(file), name) : name).replace(/\.tsx?$/, ""));
+}
+
 describe("docs", () => {
   // They're most of a megabyte of text.
   it("is only in its own pages and its own search", () => {
     const files = ["app", "components", "lib"].flatMap((dir) => readdirSync(dir, { recursive: true, encoding: "utf8" }).map((file) => `${dir}/${file}`)).filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
+    const ITSELF = "lib/dev-help/pages";
+    const has = (file: string, text: string) => text.includes("pages") && importsOf(file, text).includes(ITSELF);
     // However a file names it: from the top, or from where it is itself.
-    const named = (file: string) => [...readFileSync(file, "utf8").matchAll(/(?:from|import\()\s*"([^"]+)"/g)].map(([, name]) => (name!.startsWith("@/") ? name!.slice(2) : name!.startsWith(".") ? posix.join(posix.dirname(file), name!) : name!));
-    expect(files.filter((file) => named(file).includes("lib/dev-help/pages")).sort()).toEqual(["app/api/dev-help-search/route.ts", "app/dev-help/[[...slug]]/page.tsx"]);
+    expect([`import { DEV_PAGES } from '@/lib/dev-help/pages';`, `import "./pages";`, `export * from "./pages.ts";`, "const all = await import(`./pages`);"].map((text) => has("lib/dev-help/other.ts", text))).toEqual([true, true, true, true]);
+    expect([`// import { DEV_PAGES } from "./pages";`, `const text = 'import "./pages"';`, `import "../pages";`].map((text) => has("lib/dev-help/other.ts", text))).toEqual([false, false, false]);
+    expect(files.filter((file) => has(file, readFileSync(file, "utf8"))).sort()).toEqual(["app/api/dev-help-search/route.ts", "app/dev-help/[[...slug]]/page.tsx"]);
   });
 
   it("has every file in docs/ and every design system page, each with a title and an address of its own", () => {
